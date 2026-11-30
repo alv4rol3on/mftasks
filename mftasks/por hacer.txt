@@ -1,5 +1,14 @@
-- si una solicitud llega para un equipo cuyo nivel del lider permite autoaprobacion, no se deberia permitir la aprobacion de los superiores
-- si un usuario colaborador envia una solicitud a un usuario de nivel mas bajo comparado al suyo este omite la aprobacion de superiores
-- al crearse niveles solo se pueden crear superiores al de mayor numero, por ejemplo si ya tengo 6 niveles por default el siguiente será el 7
-- estos niveles ya no deben ser configurables en su orden
-- opcion para borrar entidad
+debemos cambiar ciertas cosas con respecto a los estados de las solicitudes:
+en_espera_superiores = cuando la solicitud esta en espera de aprobacion de los superiores(solo aparece cuando el equipo que recibe la solicitud no tiene autoaprobacion)
+en_espera_equipo = cuando la solicitud esta en espera de aprobacion del lider de equipo ya sea porque los superiores ya aprobaron o el equipo tiene autoaprobacion
+aprobado = ya pasó por todos los estados de en_espera
+en_desarrollo = dejarlo como está
+stand_by = dejarlo como está
+en_revision_final = cuando ya se acabaron todas las subtareas de la solicitud y la opcion de "Plazo máximo de confirmación (horas laborales)" esta habilitada en mayor a 1(si 
+no se cumplen ambas condiciones pasa al estado de solucionado automaticamente)
+solucionado = ya no hay subtareas por completar
+cancelado = dejarlo como está
+rechazado = dejarlo como está 
+
+
+
