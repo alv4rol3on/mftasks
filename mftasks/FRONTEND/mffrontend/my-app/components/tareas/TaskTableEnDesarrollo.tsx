@@ -89,7 +89,7 @@ function FilaTarea({
 
   const rowClass = [
     styles.taskRow,
-    tarea.estado === "SOLUCIONADO" ? styles.rowSolucionado : "",
+    tarea.estado === "SOLUCIONADO" || tarea.estado === "EN_REVISION_FINAL" ? styles.rowSolucionado : "",
     tarea.estado === "STAND_BY" ? styles.rowStandBy : "",
     tarea.estado === "RECHAZADO" ? styles.rowRechazado : "",
     fueraDeTiempo ? styles.rowFueraDeTiempo : "",
@@ -120,8 +120,8 @@ function FilaTarea({
           ? "Tarea fuera de tiempo — clic para ver detalles"
           : conPendiente
             ? "Tienes subtareas pendientes — clic para ver detalles"
-            : tarea.estado === "SOLUCIONADO"
-              ? "Tarea solucionada — clic para ver detalles"
+            : tarea.estado === "SOLUCIONADO" || tarea.estado === "EN_REVISION_FINAL"
+              ? "Tarea finalizada — clic para ver detalles"
               : "Clic para ver detalles"
       }
     >
@@ -154,8 +154,10 @@ function FilaTarea({
       </td>
 
       <td data-label="Entrega / tiempo" data-col="entrega" className={styles.deliveryCell}>
-       {tarea.estado === "SOLUCIONADO" ?(
-        <span className={styles.deliveryDate}>Solucionado: {formatearFechaEntrega(tarea.fecha_solucion)}</span>
+       {tarea.estado === "SOLUCIONADO" || tarea.estado === "EN_REVISION_FINAL" ?(
+        <span className={styles.deliveryDate}>
+          {tarea.estado === "EN_REVISION_FINAL" ? "Finalizado" : "Solucionado"}: {formatearFechaEntrega(tarea.fecha_solucion)}
+        </span>
        ):
        tarea.estado === "CANCELADO" ?(
         <span className={styles.deliveryDate}>-</span>
@@ -204,7 +206,11 @@ export default function TaskTableEnDesarrollo({
       (s) => s.activo !== false && s.asignado === usuario?.id && (s.estado === "EN_ESPERA" || s.estado === "EN_DESARROLLO")
     );
 
-  const tareasVisibles = tareas.filter((tarea) => tarea.estado !== "EN_ESPERA");
+  const tareasVisibles = tareas.filter(
+    (tarea) =>
+      tarea.estado !== "EN_ESPERA_SUPERIORES" &&
+      tarea.estado !== "EN_ESPERA_EQUIPO"
+  );
 
   const tareasOrdenadas = useMemo(
     () =>

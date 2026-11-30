@@ -59,7 +59,10 @@ export default function TaskDetailClienteModal({ tarea, onClose, onRefresh }: Pr
   if (!tarea) return null;
   const progresoNum = parseFloat(String(tarea.progreso ?? 0)) || 0;
 
-  const sinAprobar = tarea.estado === "EN_ESPERA" || tarea.estado === "RECHAZADO"
+  const sinAprobar =
+    tarea.estado === "EN_ESPERA_SUPERIORES" ||
+    tarea.estado === "EN_ESPERA_EQUIPO" ||
+    tarea.estado === "RECHAZADO"
 
   const descargarConstancia = async () => {
     setDescargando(true);
@@ -104,7 +107,9 @@ export default function TaskDetailClienteModal({ tarea, onClose, onRefresh }: Pr
       }}
     >
 
-      {puedeCancelar && tarea.estado=="EN_ESPERA" &&(
+      {puedeCancelar &&
+        (tarea.estado === "EN_ESPERA_SUPERIORES" ||
+          tarea.estado === "EN_ESPERA_EQUIPO") && (
         <button
           type="button"
           onClick={() => setAccion("cancelar")}
@@ -217,7 +222,9 @@ export default function TaskDetailClienteModal({ tarea, onClose, onRefresh }: Pr
                       {tarea.estado_explicado}
                     </p>
                   )}
-                  {tarea.siguiente_paso && tarea.estado != "EN_ESPERA" && (
+                  {tarea.siguiente_paso &&
+                    tarea.estado !== "EN_ESPERA_SUPERIORES" &&
+                    tarea.estado !== "EN_ESPERA_EQUIPO" && (
                     <p style={{ margin: 0, fontSize: 12, color: "var(--color-text-secondary)" }}>
                       {tarea.siguiente_paso == "-" ? (
                         null
@@ -225,7 +232,9 @@ export default function TaskDetailClienteModal({ tarea, onClose, onRefresh }: Pr
                       }
                     </p>
                   )}
-                  {tarea.motivo_demora && tarea.estado != "EN_ESPERA" && (
+                  {tarea.motivo_demora &&
+                    tarea.estado !== "EN_ESPERA_SUPERIORES" &&
+                    tarea.estado !== "EN_ESPERA_EQUIPO" && (
                     <p style={{ margin: 0, fontSize: 12, color: "var(--color-waiting)" }}>
                       <strong>Motivo:</strong> {tarea.motivo_demora}
                     </p>
@@ -371,7 +380,16 @@ export default function TaskDetailClienteModal({ tarea, onClose, onRefresh }: Pr
 
                 {tarea.subtareas.length === 0 ? (
                   <p className={styles.sinSubtareas}>
-                    {tarea.estado === "EN_ESPERA" ? null : tarea.estado === "RECHAZADO" ? "Solicitud rechazada." : tarea.estado === "SOLUCIONADO" ? "Solicitud completada." : "Aprobada, en proceso de asignación de tareas."}
+                    {tarea.estado === "EN_ESPERA_SUPERIORES" ||
+                    tarea.estado === "EN_ESPERA_EQUIPO"
+                      ? null
+                      : tarea.estado === "RECHAZADO"
+                        ? "Solicitud rechazada."
+                        : tarea.estado === "EN_REVISION_FINAL"
+                          ? "Solicitud completada, pendiente de confirmación."
+                          : tarea.estado === "SOLUCIONADO"
+                            ? "Solicitud completada."
+                            : "Aprobada, en proceso de asignación de tareas."}
                   </p>
                 ) : (
                   <div className={styles.subtareasContainer}>

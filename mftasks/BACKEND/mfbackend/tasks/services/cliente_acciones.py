@@ -7,10 +7,11 @@ from .notificaciones import notificar_tarea
 
 
 ESTADOS_INFORMACION = {
-    Tarea.Estado.EN_ESPERA,
+    *Tarea.ESTADOS_EN_ESPERA,
     Tarea.Estado.APROBADO,
     Tarea.Estado.EN_DESARROLLO,
     Tarea.Estado.STAND_BY,
+    Tarea.Estado.EN_REVISION_FINAL,
 }
 
 
@@ -32,7 +33,7 @@ def puede_cancelar_cliente(tarea, usuario) -> bool:
     return (
         _es_duenio_o_admin(tarea, usuario)
         and bool(tarea.activo)
-        and tarea.estado in (Tarea.Estado.EN_ESPERA, Tarea.Estado.APROBADO)
+        and tarea.estado in (*Tarea.ESTADOS_EN_ESPERA, Tarea.Estado.APROBADO)
     )
 
 
@@ -42,7 +43,7 @@ def puede_agregar_informacion(tarea, usuario) -> bool:
     if tarea.estado in ESTADOS_INFORMACION:
         return True
     if (
-        tarea.estado == Tarea.Estado.SOLUCIONADO
+        tarea.estado == Tarea.Estado.EN_REVISION_FINAL
         and tarea.confirmacion_cliente == Tarea.ConfirmacionCliente.PENDIENTE
     ):
         return True

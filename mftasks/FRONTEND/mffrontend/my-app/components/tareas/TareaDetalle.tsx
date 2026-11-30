@@ -101,7 +101,12 @@ export default function TareaDetalle({
 
   const puedeMoverSubtarea = (subtarea: Subtarea) => {
     if (!tarea || soloLectura) return false;
-    if (tarea.estado === "SOLUCIONADO" || tarea.estado === "RECHAZADO") return false;
+    if (
+      tarea.estado === "EN_REVISION_FINAL" ||
+      tarea.estado === "SOLUCIONADO" ||
+      tarea.estado === "RECHAZADO"
+    )
+      return false;
     // Solicitud programada: se permite iniciar anticipadamente una subtarea en espera.
     if (tarea.estado === "APROBADO" && subtarea.estado !== "EN_ESPERA") return false;
     if (subtarea.activo === false) return false;
@@ -237,13 +242,14 @@ export default function TareaDetalle({
   const subtareasInactivas = tarea.subtareas.length - subtareasActivas.length;
   const progreso = Math.max(0, Math.min(100, Math.round(Number(tarea.progreso) || 0)));
   const fueraDeTiempo = tarea.estado === "EN_DESARROLLO" && !!tarea.fuera_de_tiempo;
-  const puedeVerAsignaciones = !soloLectura && !!tarea.puedo_operar && tarea.estado !== "APROBADO" && tarea.estado !== "RECHAZADO" && tarea.estado !== "CANCELADO";
+  const puedeVerAsignaciones = !soloLectura && !!tarea.puedo_operar && tarea.estado !== "APROBADO" && tarea.estado !== "RECHAZADO" && tarea.estado !== "CANCELADO" && tarea.estado !== "EN_REVISION_FINAL" && tarea.estado !== "SOLUCIONADO";
   const puedeTriage = !soloLectura && !!tarea.puede_triar;
   const puedeIniciar = tarea.estado === "APROBADO" && !soloLectura && tarea.puedo_operar && tarea.subtareas.length === 0;
   const puedeOperarDependencias =
     !soloLectura &&
     !!tarea.puedo_operar &&
     tarea.estado !== "APROBADO" &&
+    tarea.estado !== "EN_REVISION_FINAL" &&
     tarea.estado !== "SOLUCIONADO";
   {/*const tabsDisponibles: { key: TabKey; label: string }[] = [
     ...(puedeTriage ? [{ key: "triage" as TabKey, label: "Triage" }] : []),
@@ -293,9 +299,17 @@ export default function TareaDetalle({
               <span className={styles.headerTicket}>{tarea.ticket ?? `Tarea #${tarea.id}`}</span>
               <TaskStatusBadge estado={tarea.estado} fueraDeTiempo={fueraDeTiempo} />
               <PrioridadBadge prioridad={tarea.prioridad} compact />
-              {!fueraDeTiempo && tarea.estado === "SOLUCIONADO" && tarea.fecha_solucion && (
-                <span className={styles.headerSolved}>Solucionada {formatearFecha(tarea.fecha_solucion)}</span>
-              )}
+              {!fueraDeTiempo &&
+                (tarea.estado === "EN_REVISION_FINAL" ||
+                  tarea.estado === "SOLUCIONADO") &&
+                tarea.fecha_solucion && (
+                  <span className={styles.headerSolved}>
+                    {tarea.estado === "EN_REVISION_FINAL"
+                      ? "Trabajo finalizado"
+                      : "Solucionada"}{" "}
+                    {formatearFecha(tarea.fecha_solucion)}
+                  </span>
+                )}
             </div>
             <h2 className={styles.headerTitle}>{tarea.asunto}</h2>
             <div className={styles.headerMeta}>
@@ -304,7 +318,7 @@ export default function TareaDetalle({
                   ? "Aún no iniciada"
                   : tarea.estado === "RECHAZADO" || tarea.estado === "CANCELADO"
                     ? "Sin temporizador"
-                    : tarea.estado === "SOLUCIONADO"
+                    : tarea.estado === "EN_REVISION_FINAL" || tarea.estado === "SOLUCIONADO"
                       ? `Tiempo laboral utilizado: ${tarea.tiempo_tomado_formateado ?? "00:00:00"}`
                       : tarea.estado === "EN_DESARROLLO" && tarea.activo === false
                         ? "Tarea inactiva"
@@ -344,7 +358,7 @@ export default function TareaDetalle({
                 <tr><td>Prioridad</td><td><PrioridadBadge prioridad={tarea.prioridad} compact /></td></tr>
                 <tr><td>Fecha solicitud</td><td>{formatearFecha(tarea.fecha_creacion)}</td></tr>
                 {tarea.fecha_inicio && <tr><td>Fecha de inicio aprox.</td><td>{formatearFecha(tarea.fecha_inicio)}</td></tr>}
-                {tarea.estado == "SOLUCIONADO" ? (
+                {tarea.estado == "EN_REVISION_FINAL" || tarea.estado == "SOLUCIONADO" ? (
                   <tr><td>Fecha de solución</td><td>{formatearFecha(tarea.fecha_solucion)}</td></tr>
                 ) : (
                   <tr><td>Fecha de entrega aproximada</td><td>{formatearFecha(tarea.fecha_entrega_aproximada)}</td></tr>

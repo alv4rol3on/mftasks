@@ -26,47 +26,43 @@ def _ahora():
 
 def programar_confirmacion(tarea: Tarea) -> Tarea:
     """
-    Programa la confirmación del cliente utilizando horas laborales.
-    Si la configuración es 0 horas, confirma automáticamente.
+    Marca el trabajo como terminado y decide el estado final.
+
+    - Si el plazo configurado es 0, la solicitud pasa directo a Solucionado.
+    - Si es mayor a 0, pasa a En revisión final y espera la confirmación del
+      cliente durante ese plazo en horas laborales.
     """
     ahora = _ahora()
     horas = ConfiguracionAprobacion.obtener().horas_confirmacion
 
-    # Si el plazo es 0, confirmar inmediatamente.
+    if not tarea.fecha_solucion:
+        tarea.fecha_solucion = ahora
+
     if horas == 0:
+        tarea.estado = Tarea.Estado.SOLUCIONADO
         tarea.confirmacion_cliente = Tarea.ConfirmacionCliente.CONFIRMADA
         tarea.fecha_confirmacion_cliente = ahora
         tarea.fecha_limite_confirmacion = None
-
-        tarea.save(
-            update_fields=[
-                "confirmacion_cliente",
-                "fecha_confirmacion_cliente",
-                "fecha_limite_confirmacion",
-            ]
+    else:
+        tarea.estado = Tarea.Estado.EN_REVISION_FINAL
+        tarea.confirmacion_cliente = Tarea.ConfirmacionCliente.PENDIENTE
+        tarea.fecha_limite_confirmacion = sumar_tiempo_laboral(
+            tarea.fecha_solucion,
+            timedelta(hours=horas),
         )
-
-        transaction.on_commit(lambda: notificar_tarea(tarea))
-
-        return tarea
-
-    # Programar el plazo en horas laborales.
-    tarea.confirmacion_cliente = Tarea.ConfirmacionCliente.PENDIENTE
-
-    tarea.fecha_limite_confirmacion = sumar_tiempo_laboral(
-        tarea.fecha_solucion or ahora,
-        timedelta(hours=horas),
-    )
-
-    tarea.fecha_confirmacion_cliente = None
+        tarea.fecha_confirmacion_cliente = None
 
     tarea.save(
         update_fields=[
+            "estado",
+            "fecha_solucion",
             "confirmacion_cliente",
             "fecha_limite_confirmacion",
             "fecha_confirmacion_cliente",
         ]
     )
+
+    transaction.on_commit(lambda: notificar_tarea(tarea))
 
     return tarea
 
@@ -75,7 +71,7 @@ def puede_confirmar_solucion(tarea: Tarea, usuario) -> bool:
         return False
     if tarea.solicitante_id != usuario.id:
         return False
-    if tarea.estado != Tarea.Estado.SOLUCIONADO:
+    if tarea.estado != Tarea.Estado.EN_REVISION_FINAL:
         return False
     if tarea.confirmacion_cliente != Tarea.ConfirmacionCliente.PENDIENTE:
         return False
@@ -99,10 +95,13 @@ def confirmar_solucion(tarea: Tarea, usuario) -> Tarea:
                 "La solicitud no está pendiente de confirmación o el plazo venció."
             )
 
+        estado_anterior = actual.estado
         actual.confirmacion_cliente = Tarea.ConfirmacionCliente.CONFIRMADA
         actual.fecha_confirmacion_cliente = _ahora()
+        actual.estado = Tarea.Estado.SOLUCIONADO
         actual.save(
             update_fields=[
+                "estado",
                 "confirmacion_cliente",
                 "fecha_confirmacion_cliente",
             ]
@@ -112,7 +111,7 @@ def confirmar_solucion(tarea: Tarea, usuario) -> Tarea:
             tarea=actual,
             usuario=usuario,
             tipo_evento=TareaLog.TipoEvento.CONFIRMACION_CLIENTE,
-            estado_anterior=actual.estado,
+            estado_anterior=estado_anterior,
             estado_nuevo=actual.estado,
             detalle="El cliente confirmó que la solución fue satisfactoria.",
         )
@@ -354,14 +353,30 @@ def rechazar_reapertura(tarea: Tarea, usuario, motivo: str) -> Tarea:
             )
 
         estado_anterior = actual.estado
-        actual.estado = Tarea.Estado.SOLUCIONADO
-        actual.confirmacion_cliente = Tarea.ConfirmacionCliente.PENDIENTE
+        ahora = _ahora()
+
+        # Si el cliente aún tiene plazo para confirmar, vuelve a revisión
+        # final; de lo contrario la solicitud queda solucionada.
+        if (
+            ConfiguracionAprobacion.obtener().horas_confirmacion > 0
+            and actual.confirmacion_cliente == Tarea.ConfirmacionCliente.PENDIENTE
+            and actual.fecha_limite_confirmacion
+            and actual.fecha_limite_confirmacion > ahora
+        ):
+            actual.estado = Tarea.Estado.EN_REVISION_FINAL
+        else:
+            actual.estado = Tarea.Estado.SOLUCIONADO
+            if actual.confirmacion_cliente == Tarea.ConfirmacionCliente.PENDIENTE:
+                actual.confirmacion_cliente = Tarea.ConfirmacionCliente.CONFIRMADA
+                actual.fecha_confirmacion_cliente = ahora
+
         actual.motivo_rechazo_reapertura = motivo
         actual.plazo_reapertura_dias = None
         actual.save(
             update_fields=[
                 "estado",
                 "confirmacion_cliente",
+                "fecha_confirmacion_cliente",
                 "motivo_rechazo_reapertura",
                 "plazo_reapertura_dias",
             ]
@@ -384,7 +399,7 @@ def confirmar_automaticamente(tarea: Tarea) -> Tarea:
     with transaction.atomic():
         actual = Tarea.objects.select_for_update().get(pk=tarea.pk)
 
-        if actual.estado != Tarea.Estado.SOLUCIONADO:
+        if actual.estado != Tarea.Estado.EN_REVISION_FINAL:
             return actual
         if actual.confirmacion_cliente != Tarea.ConfirmacionCliente.PENDIENTE:
             return actual
@@ -393,10 +408,13 @@ def confirmar_automaticamente(tarea: Tarea) -> Tarea:
         if timezone.now() <= actual.fecha_limite_confirmacion:
             return actual
 
+        estado_anterior = actual.estado
         actual.confirmacion_cliente = Tarea.ConfirmacionCliente.CONFIRMADA
         actual.fecha_confirmacion_cliente = _ahora()
+        actual.estado = Tarea.Estado.SOLUCIONADO
         actual.save(
             update_fields=[
+                "estado",
                 "confirmacion_cliente",
                 "fecha_confirmacion_cliente",
             ]
@@ -406,7 +424,7 @@ def confirmar_automaticamente(tarea: Tarea) -> Tarea:
             tarea=actual,
             usuario=None,
             tipo_evento=TareaLog.TipoEvento.CONFIRMACION_AUTOMATICA,
-            estado_anterior=actual.estado,
+            estado_anterior=estado_anterior,
             estado_nuevo=actual.estado,
             detalle=(
                 "La solución se confirmó automáticamente al vencer el plazo "

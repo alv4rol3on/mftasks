@@ -43,7 +43,7 @@ class ClienteAccionesTestCase(APITestCase):
             descripcion="Descripcion",
             equipo=self.equipo,
             solicitante=self.cliente,
-            estado=Tarea.Estado.EN_ESPERA,
+            estado=Tarea.Estado.EN_ESPERA_SUPERIORES,
         )
 
     def _auth(self, user=None):
@@ -167,7 +167,7 @@ class ClienteAccionesTestCase(APITestCase):
             "descripcion": "Descripcion",
             "equipo": self.equipo,
             "solicitante": self.cliente,
-            "estado": Tarea.Estado.SOLUCIONADO,
+            "estado": Tarea.Estado.EN_REVISION_FINAL,
             "fecha_solucion": ahora,
             "confirmacion_cliente": Tarea.ConfirmacionCliente.PENDIENTE,
             "fecha_limite_confirmacion": ahora + timedelta(days=5),
@@ -182,6 +182,7 @@ class ClienteAccionesTestCase(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         tarea.refresh_from_db()
         self.assertEqual(tarea.confirmacion_cliente, "CONFIRMADA")
+        self.assertEqual(tarea.estado, Tarea.Estado.SOLUCIONADO)
         self.assertIsNotNone(tarea.fecha_confirmacion_cliente)
         self.assertTrue(
             TareaLog.objects.filter(
@@ -290,7 +291,7 @@ class ClienteAccionesTestCase(APITestCase):
         )
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         tarea.refresh_from_db()
-        self.assertEqual(tarea.estado, Tarea.Estado.SOLUCIONADO)
+        self.assertEqual(tarea.estado, Tarea.Estado.EN_REVISION_FINAL)
         self.assertEqual(tarea.confirmacion_cliente, "PENDIENTE")
         self.assertEqual(
             tarea.motivo_rechazo_reapertura,
@@ -563,13 +564,13 @@ class RecalculoPlazosConfiguracionTestCase(APITestCase):
             asunto="Pendiente aprobacion",
             descripcion="d",
             equipo=self.equipo,
-            estado=Tarea.Estado.EN_ESPERA,
+            estado=Tarea.Estado.EN_ESPERA_SUPERIORES,
         )
         self.tarea_confirmacion = Tarea.objects.create(
             asunto="Pendiente confirmacion",
             descripcion="d",
             equipo=self.equipo,
-            estado=Tarea.Estado.SOLUCIONADO,
+            estado=Tarea.Estado.EN_REVISION_FINAL,
             fecha_solucion=timezone.localtime(timezone.now()),
             confirmacion_cliente=Tarea.ConfirmacionCliente.PENDIENTE,
         )
@@ -634,5 +635,106 @@ class RecalculoPlazosConfiguracionTestCase(APITestCase):
             self.tarea_confirmacion.confirmacion_cliente,
             Tarea.ConfirmacionCliente.CONFIRMADA,
         )
+        self.assertEqual(
+            self.tarea_confirmacion.estado,
+            Tarea.Estado.SOLUCIONADO,
+        )
         self.assertIsNotNone(self.tarea_confirmacion.fecha_confirmacion_cliente)
         self.assertIsNone(self.tarea_confirmacion.fecha_limite_confirmacion)
+
+
+class RevisionFinalTestCase(APITestCase):
+    def setUp(self):
+        self.lider = User.objects.create_user(
+            email="lider-revision@test.com",
+            nombres="Lider",
+            apellidos="Revision",
+            password="segura-123",
+        )
+        self.equipo = Equipo.objects.create(
+            nombre="Equipo Revision",
+            lider=self.lider,
+        )
+        config = ConfiguracionAprobacion.obtener()
+        config.horas_confirmacion = 45
+        config.save()
+
+        ahora = timezone.localtime(timezone.now())
+        self.tarea = Tarea.objects.create(
+            asunto="Solicitud revision",
+            descripcion="d",
+            equipo=self.equipo,
+            estado=Tarea.Estado.EN_DESARROLLO,
+            fecha_inicio=ahora,
+            fecha_entrega_aproximada=ahora + timedelta(days=1),
+        )
+        self.subtarea = Subtarea.objects.create(
+            tarea=self.tarea,
+            descripcion="Trabajo",
+            asignado=self.lider,
+            peso=1,
+            estado=Subtarea.Estado.EN_DESARROLLO,
+            fecha_inicio=ahora,
+        )
+        self.url_completar = (
+            f"/api/tasks/tasks/{self.tarea.id}/"
+            f"subtareas/{self.subtarea.id}/completar/"
+        )
+
+    def _completar(self):
+        self.client.force_authenticate(user=self.lider)
+        return self.client.post(self.url_completar)
+
+    def test_ultima_subtarea_pasa_a_revision_final(self):
+        res = self._completar()
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+
+        self.tarea.refresh_from_db()
+        self.assertEqual(self.tarea.estado, Tarea.Estado.EN_REVISION_FINAL)
+        self.assertEqual(
+            self.tarea.confirmacion_cliente,
+            Tarea.ConfirmacionCliente.PENDIENTE,
+        )
+        self.assertIsNotNone(self.tarea.fecha_limite_confirmacion)
+
+    def test_sin_plazo_pasa_directo_a_solucionado(self):
+        config = ConfiguracionAprobacion.obtener()
+        config.horas_confirmacion = 0
+        config.save()
+
+        res = self._completar()
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+
+        self.tarea.refresh_from_db()
+        self.assertEqual(self.tarea.estado, Tarea.Estado.SOLUCIONADO)
+        self.assertEqual(
+            self.tarea.confirmacion_cliente,
+            Tarea.ConfirmacionCliente.CONFIRMADA,
+        )
+        self.assertIsNone(self.tarea.fecha_limite_confirmacion)
+
+    def test_rechazo_reapertura_con_plazo_vencido_queda_solucionado(self):
+        ahora = timezone.localtime(timezone.now())
+        Tarea.objects.filter(pk=self.tarea.pk).update(
+            estado=Tarea.Estado.REAPERTURA_PENDIENTE,
+            confirmacion_cliente=Tarea.ConfirmacionCliente.PENDIENTE,
+            fecha_solucion=ahora,
+            fecha_limite_confirmacion=ahora - timedelta(hours=1),
+        )
+        self.subtarea.estado = Subtarea.Estado.SOLUCIONADO
+        self.subtarea.save(update_fields=["estado"])
+
+        self.client.force_authenticate(user=self.lider)
+        res = self.client.post(
+            f"/api/tasks/tasks/{self.tarea.id}/rechazar-reapertura/",
+            {"motivo": "El plazo de confirmación ya venció"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+
+        self.tarea.refresh_from_db()
+        self.assertEqual(self.tarea.estado, Tarea.Estado.SOLUCIONADO)
+        self.assertEqual(
+            self.tarea.confirmacion_cliente,
+            Tarea.ConfirmacionCliente.CONFIRMADA,
+        )

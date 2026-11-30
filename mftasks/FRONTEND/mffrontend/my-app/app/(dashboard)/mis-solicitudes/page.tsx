@@ -111,10 +111,7 @@ export default function MisSolicitudesPage() {
         .filter((t) =>
           t.estado === "EN_DESARROLLO" ||
           t.estado === "REAPERTURA_PENDIENTE" ||
-          (
-            t.estado === "SOLUCIONADO" &&
-            t.confirmacion_cliente === "PENDIENTE"
-          )
+          t.estado === "EN_REVISION_FINAL"
         )
         .map((t) => t.id),
     [tareas]

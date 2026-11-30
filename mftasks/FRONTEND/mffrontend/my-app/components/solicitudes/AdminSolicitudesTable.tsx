@@ -39,7 +39,8 @@ type Props = {
 };
 
 const ESTADOS_CANCELABLES = new Set([
-  "EN_ESPERA",
+  "EN_ESPERA_SUPERIORES",
+  "EN_ESPERA_EQUIPO",
   "APROBADO",
   "EN_DESARROLLO",
   "STAND_BY",

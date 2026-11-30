@@ -9,7 +9,9 @@ type EstadoInfo = {
 };
 
 const ESTADOS: Record<string, EstadoInfo> = {
-    EN_ESPERA: { label: "En espera", icon: "◷", tone: "espera" },
+    EN_ESPERA_SUPERIORES: { label: "En espera de superiores", icon: "◷", tone: "espera" },
+    EN_ESPERA_EQUIPO: { label: "En espera del equipo", icon: "◷", tone: "espera" },
+    EN_REVISION_FINAL: { label: "En revisión final", icon: "⌛", tone: "espera" },
     EN_DESARROLLO: { label: "En desarrollo", icon: "▶", tone: "desarrollo" },
     STAND_BY: { label: "Stand-by", icon: "Ⅱ", tone: "pausa" },
     SOLUCIONADO: { label: "Solucionado", icon: "✓", tone: "solucionado" },

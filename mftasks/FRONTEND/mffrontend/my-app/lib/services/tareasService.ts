@@ -9,10 +9,12 @@ interface IniciarPayload {
 }
 
 export type EstadoFiltro =
-  | "EN_ESPERA"
+  | "EN_ESPERA_SUPERIORES"
+  | "EN_ESPERA_EQUIPO"
   | "APROBADO"
   | "EN_DESARROLLO"
   | "STAND_BY"
+  | "EN_REVISION_FINAL"
   | "SOLUCIONADO"
   | "RECHAZADO"
   | "FUERA_DE_TIEMPO"

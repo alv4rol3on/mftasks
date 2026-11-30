@@ -83,7 +83,7 @@ def check_confirmaciones_vencidas():
 
     ahora = timezone.now()
     candidatas = Tarea.objects.filter(
-        estado=Tarea.Estado.SOLUCIONADO,
+        estado=Tarea.Estado.EN_REVISION_FINAL,
         confirmacion_cliente=Tarea.ConfirmacionCliente.PENDIENTE,
         fecha_limite_confirmacion__lte=ahora,
     )
@@ -111,7 +111,7 @@ def check_aprobaciones_vencidas():
     ahora = timezone.now()
 
     candidatas = Tarea.objects.filter(
-        estado=Tarea.Estado.EN_ESPERA,
+        estado__in=Tarea.ESTADOS_EN_ESPERA,
     ).filter(
         Q(fecha_limite_aprobacion__lte=ahora)
         |

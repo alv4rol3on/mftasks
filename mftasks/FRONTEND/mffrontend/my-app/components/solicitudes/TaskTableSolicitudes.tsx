@@ -121,7 +121,8 @@ export default function TaskTableSolicitudes({
                 <div>{tarea.equipo_nombre}</div>
 
                 <div>
-                  {tarea.estado === "EN_ESPERA" ? (
+                  {tarea.estado === "EN_ESPERA_SUPERIORES" ||
+                  tarea.estado === "EN_ESPERA_EQUIPO" ? (
                     <ApprovalCountdown fechaLimite={tarea.fecha_limite_aprobacion} />
                   ) : (
                     "—"

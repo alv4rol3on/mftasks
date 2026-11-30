@@ -46,15 +46,15 @@ def explicar_estado_cliente(tarea: Tarea) -> dict:
     siguiente = ""
     motivo = None
 
-    if estado == Tarea.Estado.EN_ESPERA:
-        if tarea.paso_aprobacion == Tarea.PasoAprobacion.LIDER:
-            explicacion = "Tu solicitud está en revisión del líder del equipo."
-            siguiente = "El líder debe aprobarla o rechazarla para continuar."
-            motivo = "Pendiente de revisión del líder."
-        else:
-            explicacion = "Tu solicitud está en proceso de revisión"
-            siguiente = "Un aprobador debe revisar y aprobar la solicitud."
-            motivo = "Pendiente de aprobación jerárquica."  
+    if estado == Tarea.Estado.EN_ESPERA_SUPERIORES:
+        explicacion = "Tu solicitud está en proceso de revisión por los superiores."
+        siguiente = "Un aprobador jerárquico debe revisar y aprobar la solicitud."
+        motivo = "Pendiente de aprobación jerárquica."
+
+    elif estado == Tarea.Estado.EN_ESPERA_EQUIPO:
+        explicacion = "Tu solicitud está en revisión del líder del equipo."
+        siguiente = "El líder debe aprobarla o rechazarla para continuar."
+        motivo = "Pendiente de revisión del líder."
 
     elif estado == Tarea.Estado.APROBADO:
         explicacion = "Tu solicitud fue aprobada y está pendiente de planificación."
@@ -84,25 +84,25 @@ def explicar_estado_cliente(tarea: Tarea) -> dict:
         siguiente = "El equipo debe reanudar el trabajo para continuar."
         motivo = (tarea.motivo_standby or "").strip() or "Pausa sin motivo registrado."
 
-    elif estado == Tarea.Estado.SOLUCIONADO:
-        if tarea.confirmacion_cliente == Tarea.ConfirmacionCliente.PENDIENTE:
-            explicacion = "La solicitud fue solucionada y está pendiente de tu confirmación."
-            if tarea.fecha_limite_confirmacion:
-                siguiente = (
-                    "Confirma la solución o reabre la solicitud antes del "
-                    f"{_fmt_fecha(tarea.fecha_limite_confirmacion)}."
-                )
-            else:
-                siguiente = "Confirma la solución o reabre la solicitud si no quedó resuelta."
-            motivo = "Pendiente de confirmación del cliente."
-            if tarea.motivo_rechazo_reapertura:
-                motivo = (
-                    "El equipo rechazó la reapertura: "
-                    f"{tarea.motivo_rechazo_reapertura}"
-                )
+    elif estado == Tarea.Estado.EN_REVISION_FINAL:
+        explicacion = "La solicitud fue solucionada y está pendiente de tu confirmación."
+        if tarea.fecha_limite_confirmacion:
+            siguiente = (
+                "Confirma la solución o reabre la solicitud antes del "
+                f"{_fmt_fecha(tarea.fecha_limite_confirmacion)}."
+            )
         else:
-            explicacion = "La solicitud fue solucionada."
-            siguiente = "-"
+            siguiente = "Confirma la solución o reabre la solicitud si no quedó resuelta."
+        motivo = "Pendiente de confirmación del cliente."
+        if tarea.motivo_rechazo_reapertura:
+            motivo = (
+                "El equipo rechazó la reapertura: "
+                f"{tarea.motivo_rechazo_reapertura}"
+            )
+
+    elif estado == Tarea.Estado.SOLUCIONADO:
+        explicacion = "La solicitud fue solucionada."
+        siguiente = "-"
 
     elif estado == Tarea.Estado.REAPERTURA_PENDIENTE:
         explicacion = "Solicitaste reabrir la solicitud y está pendiente de aprobación del equipo."

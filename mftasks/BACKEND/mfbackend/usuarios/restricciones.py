@@ -37,7 +37,11 @@ def tiene_solicitudes_en_proceso(user):
         solicitante=user,
         activo=True,
     ).exclude(
-        estado__in=[Tarea.Estado.SOLUCIONADO, Tarea.Estado.RECHAZADO],
+        estado__in=[
+            Tarea.Estado.EN_REVISION_FINAL,
+            Tarea.Estado.SOLUCIONADO,
+            Tarea.Estado.RECHAZADO,
+        ],
     ).exists()
 
 

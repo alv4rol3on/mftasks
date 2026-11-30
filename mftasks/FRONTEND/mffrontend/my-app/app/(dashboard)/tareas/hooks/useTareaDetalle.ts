@@ -48,10 +48,7 @@ export function useTareaDetalle(tareaId: number | null) {
     const necesitaWebSocket =
       tarea.estado === "EN_DESARROLLO" ||
       tarea.estado === "REAPERTURA_PENDIENTE" ||
-      (
-        tarea.estado === "SOLUCIONADO" &&
-        tarea.confirmacion_cliente === "PENDIENTE"
-      );
+      tarea.estado === "EN_REVISION_FINAL";
 
     if (!necesitaWebSocket) return;
 

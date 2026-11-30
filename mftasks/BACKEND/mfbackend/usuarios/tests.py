@@ -610,7 +610,7 @@ class EquipoAdminAccionesTestCase(APITestCase):
         self.Tarea.objects.create(
             asunto="Solicitud abierta",
             descripcion="d",
-            estado=self.Tarea.Estado.EN_ESPERA,
+            estado=self.Tarea.Estado.EN_ESPERA_SUPERIORES,
             equipo=self.equipo,
             solicitante=self.lider,
         )

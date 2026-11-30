@@ -1,6 +1,5 @@
-- si una solicitud llega para un equipo cuyo lider tiene autoaprobacion, no se deberia permitir la aprobacion de los superiores
+- si una solicitud llega para un equipo cuyo nivel del lider permite autoaprobacion, no se deberia permitir la aprobacion de los superiores
 - si un usuario colaborador envia una solicitud a un usuario de nivel mas bajo comparado al suyo este omite la aprobacion de superiores
-- hay problemas con la aprobacion de superiores, esta persiste cuando el usuario receptor de la solicitud tiene autoaprobacion
 - al crearse niveles solo se pueden crear superiores al de mayor numero, por ejemplo si ya tengo 6 niveles por default el siguiente será el 7
 - estos niveles ya no deben ser configurables en su orden
 - opcion para borrar entidad

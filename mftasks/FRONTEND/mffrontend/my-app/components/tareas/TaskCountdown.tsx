@@ -114,7 +114,7 @@ export default function TaskCountdown({
     };
   }, [tareaId, conProvider, requiereContadorEnVivo]);
 
-  if (estado === "SOLUCIONADO") {
+  if (estado === "SOLUCIONADO" || estado === "EN_REVISION_FINAL") {
     return (
       <span style={{ display: "inline-flex", alignItems: "center", flexWrap: "wrap", gap: 4 }}>
         Tiempo tomado: {tiempoTomadoFormateado ?? "00:00:00"}
@@ -127,7 +127,9 @@ export default function TaskCountdown({
   if (estado === "REAPERTURA_PENDIENTE") return <span>En reapertura</span>;
   if (estado === "STAND_BY") return <span>En pausa</span>;
   if (estado === "APROBADO") return <span>Aún no iniciada</span>;
-  if (estado === "EN_ESPERA") return <span>Sin temporizador</span>;
+  if (estado === "EN_ESPERA_SUPERIORES" || estado === "EN_ESPERA_EQUIPO") {
+    return <span>Sin temporizador</span>;
+  }
 
   if (conProvider) {
     if (ctxData === null) return <span>Calculando...</span>;

@@ -79,7 +79,10 @@ export default function TaskStateSection({
     styles,
 }: Props) {
 
-    if (tarea.estado === "EN_ESPERA") {
+    if (
+        tarea.estado === "EN_ESPERA_SUPERIORES" ||
+        tarea.estado === "EN_ESPERA_EQUIPO"
+    ) {
         return (
             <div>
                 {/* Aquí irá el componente de aprobación */}
@@ -101,6 +104,7 @@ export default function TaskStateSection({
                 )}
 
                 {puedeVerAsignaciones &&
+                    tarea.estado !== "EN_REVISION_FINAL" &&
                     tarea.estado !== "SOLUCIONADO" &&
                     tarea.estado !== "APROBADO" && (
                         <button onClick={() => setTab("asignaciones")}>
@@ -156,7 +160,7 @@ export default function TaskStateSection({
                         </div>
                     )}
 
-                    {tarea.estado !== "SOLUCIONADO" ? (
+                    {tarea.estado !== "EN_REVISION_FINAL" && tarea.estado !== "SOLUCIONADO" ? (
                         <>
                             {subtareasProgreso.length > 1 && tarea.puedo_operar && (
                                 <div style={{ marginTop: 12, border: "1px solid var(--color-border)", borderRadius: 8, padding: 12, background: "var(--color-surface)" }}>

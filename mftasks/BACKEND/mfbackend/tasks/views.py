@@ -243,7 +243,7 @@ def _tiene_dependencias_pendientes_subtarea(subtarea):
 def _tiene_dependencias_pendientes_tarea(tarea):
     from .models import DependenciaTarea
     deps = DependenciaTarea.objects.filter(bloqueada=tarea).select_related("bloqueadora")
-    pendientes = [d.bloqueadora for d in deps if d.bloqueadora.estado != Tarea.Estado.SOLUCIONADO]
+    pendientes = [d.bloqueadora for d in deps if d.bloqueadora.estado not in Tarea.ESTADOS_FINALIZADOS]
     return pendientes
 
 
@@ -349,14 +349,17 @@ class TaskViewSet(viewsets.ModelViewSet):
 
             if ids_subcampanas:
                 pendientes_aprobables = Q(
-                    estado=Tarea.Estado.EN_ESPERA,
+                    estado=Tarea.Estado.EN_ESPERA_SUPERIORES,
                     paso_aprobacion=Tarea.PasoAprobacion.APROBADORES,
                 )
 
                 condicion |= (
                     Q(equipo_id__in=equipos_aprobables)
                     & Q(subcampana_id__in=ids_subcampanas)
-                    & (pendientes_aprobables | ~Q(estado=Tarea.Estado.EN_ESPERA))
+                    & (
+                        pendientes_aprobables
+                        | ~Q(estado__in=Tarea.ESTADOS_EN_ESPERA)
+                    )
                 )
 
         return base_qs.filter(condicion).distinct()
@@ -382,7 +385,7 @@ class TaskViewSet(viewsets.ModelViewSet):
         if params.get("bandeja") in ("1", "true", "yes"):
             queryset = queryset.filter(
                 estado__in=[
-                    Tarea.Estado.EN_ESPERA,
+                    *Tarea.ESTADOS_EN_ESPERA,
                     Tarea.Estado.REAPERTURA_PENDIENTE,
                 ]
             )
@@ -432,7 +435,7 @@ class TaskViewSet(viewsets.ModelViewSet):
         if params.get("excluir_espera") in ("1", "true", "yes"):
             queryset = queryset.exclude(
                 estado__in=[
-                    Tarea.Estado.EN_ESPERA,
+                    *Tarea.ESTADOS_EN_ESPERA,
                     Tarea.Estado.REAPERTURA_PENDIENTE,
                 ]
             )
@@ -478,7 +481,9 @@ class TaskViewSet(viewsets.ModelViewSet):
             limite = timezone.now() - timedelta(days=3)
             queryset = queryset.annotate(
                 _fecha_ref=Coalesce("fecha_solucion", "fecha_creacion")
-            ).exclude(Q(estado=Tarea.Estado.SOLUCIONADO) & Q(_fecha_ref__lt=limite))
+            ).exclude(
+                Q(estado__in=Tarea.ESTADOS_FINALIZADOS) & Q(_fecha_ref__lt=limite)
+            )
 
         # Estados (OR). FUERA_DE_TIEMPO es derivado (jornada + standby + logs),
         # por eso se resuelve al final, después de los demás filtros.
@@ -582,7 +587,7 @@ class TaskViewSet(viewsets.ModelViewSet):
         with transaction.atomic():
             tarea = serializer.save(
                 solicitante=user,
-                estado=Tarea.Estado.EN_ESPERA,
+                estado=Tarea.Estado.EN_ESPERA_SUPERIORES,
                 progreso=0,
                 activo=True,
             )
@@ -731,7 +736,7 @@ class TaskViewSet(viewsets.ModelViewSet):
 
         tarea = self.get_object()
 
-        if not tarea.activo or tarea.estado != Tarea.Estado.EN_ESPERA:
+        if not tarea.activo or tarea.estado not in Tarea.ESTADOS_EN_ESPERA:
             return Response(
                 {
                     "detail": (
@@ -782,6 +787,7 @@ class TaskViewSet(viewsets.ModelViewSet):
 
             if paso_actual == Tarea.PasoAprobacion.APROBADORES:
                 tarea.paso_aprobacion = Tarea.PasoAprobacion.LIDER
+                tarea.estado = Tarea.Estado.EN_ESPERA_EQUIPO
             else:
                 tarea.paso_aprobacion = Tarea.PasoAprobacion.COMPLETADO
                 tarea.estado = Tarea.Estado.APROBADO
@@ -826,7 +832,7 @@ class TaskViewSet(viewsets.ModelViewSet):
 
         tarea = self.get_object()
 
-        if not tarea.activo or tarea.estado != Tarea.Estado.EN_ESPERA:
+        if not tarea.activo or tarea.estado not in Tarea.ESTADOS_EN_ESPERA:
             return Response(
                 {
                     "detail": (
@@ -1219,6 +1225,7 @@ class TaskViewSet(viewsets.ModelViewSet):
             )
 
         if tarea.estado in (
+            Tarea.Estado.EN_REVISION_FINAL,
             Tarea.Estado.SOLUCIONADO,
             Tarea.Estado.RECHAZADO,
             Tarea.Estado.CANCELADO,
@@ -1467,7 +1474,7 @@ class TaskViewSet(viewsets.ModelViewSet):
                 )
 
                 total = Tarea.objects.filter(
-                    estado=Tarea.Estado.EN_ESPERA,
+                    estado=Tarea.Estado.EN_ESPERA_SUPERIORES,
                     equipo__nivel_id__in=ids_niveles_sub,
                     subcampana_id__in=ids_subcampanas,
                     paso_aprobacion=Tarea.PasoAprobacion.APROBADORES,
@@ -1476,7 +1483,7 @@ class TaskViewSet(viewsets.ModelViewSet):
             # Las tareas en fase LIDER (con o sin autoaprobación) corresponden
             # únicamente al líder del equipo.
             total += Tarea.objects.filter(
-                estado=Tarea.Estado.EN_ESPERA,
+                estado=Tarea.Estado.EN_ESPERA_EQUIPO,
                 paso_aprobacion=Tarea.PasoAprobacion.LIDER,
                 equipo__lider=usuario,
             ).count()
@@ -1502,7 +1509,7 @@ class TaskViewSet(viewsets.ModelViewSet):
         if es_administrador(user):
             por_aprobar = Tarea.objects.filter(
                 estado__in=[
-                    Tarea.Estado.EN_ESPERA,
+                    *Tarea.ESTADOS_EN_ESPERA,
                     Tarea.Estado.REAPERTURA_PENDIENTE,
                 ]
             ).count()
@@ -2273,6 +2280,7 @@ class TaskViewSet(viewsets.ModelViewSet):
         # Si todas las activas solucionadas, marcar tarea solucionada (requiere al menos 1 activa)
 
         estado_tarea_anterior = tarea.estado
+        solicitud_resuelta = False
         if subtareas_activas.exists() and all(
             s.estado == Subtarea.Estado.SOLUCIONADO
             for s in subtareas_activas
@@ -2281,6 +2289,9 @@ class TaskViewSet(viewsets.ModelViewSet):
 
             tarea.estado = Tarea.Estado.SOLUCIONADO
             tarea.fecha_solucion = ahora
+            solicitud_resuelta = (
+                estado_tarea_anterior not in Tarea.ESTADOS_FINALIZADOS
+            )
         # Si tarea estaba en STAND_BY y ya no quedan subtareas activas en STAND_BY, volver a EN_DESARROLLO
         elif tarea.estado == Tarea.Estado.STAND_BY and not any(s.estado == Subtarea.Estado.STAND_BY for s in subtareas_activas):
             tarea.estado = Tarea.Estado.EN_DESARROLLO
@@ -2290,7 +2301,7 @@ class TaskViewSet(viewsets.ModelViewSet):
 
         tarea.save()
 
-        if tarea.estado == Tarea.Estado.SOLUCIONADO and estado_tarea_anterior != Tarea.Estado.SOLUCIONADO:
+        if solicitud_resuelta:
             programar_confirmacion(tarea)
 
             registrar_log(
@@ -2316,11 +2327,6 @@ class TaskViewSet(viewsets.ModelViewSet):
 
         notificar_subtarea(tarea, subtarea)
         notificar_tarea(tarea)
-
-        solicitud_resuelta = (
-            tarea.estado == Tarea.Estado.SOLUCIONADO
-            and estado_tarea_anterior != Tarea.Estado.SOLUCIONADO
-        )
 
         return Response({
             **SubtareaSerializer(subtarea).data,
@@ -2524,7 +2530,7 @@ class TaskViewSet(viewsets.ModelViewSet):
             return Response({"detail": "La subtarea ya está inactivada."}, status=status.HTTP_400_BAD_REQUEST)
         if subtarea.estado == Subtarea.Estado.SOLUCIONADO:
             return Response({"detail": "No se puede inactivar una subtarea solucionada."}, status=status.HTTP_400_BAD_REQUEST)
-        if tarea.estado == Tarea.Estado.SOLUCIONADO:
+        if tarea.estado in Tarea.ESTADOS_FINALIZADOS:
             return Response({"detail": "No se puede inactivar subtarea de tarea solucionada."}, status=status.HTTP_400_BAD_REQUEST)
         ahora = timezone.localtime(timezone.now())
         solicitud_resuelta = False
@@ -2564,9 +2570,12 @@ class TaskViewSet(viewsets.ModelViewSet):
                 update_fields=["progreso", "estado", "fecha_solucion"]
             )
 
-            solicitud_resuelta = estado_ant != Tarea.Estado.SOLUCIONADO
+            solicitud_resuelta = estado_ant not in Tarea.ESTADOS_FINALIZADOS
 
             if solicitud_resuelta:
+                # Aplicar configuración de confirmación del cliente
+                programar_confirmacion(tarea)
+
                 registrar_log(
                     tarea=tarea,
                     usuario=request.user,
@@ -2575,9 +2584,6 @@ class TaskViewSet(viewsets.ModelViewSet):
                     estado_nuevo=tarea.estado,
                     detalle="Tarea finalizada tras inactivar subtareas pendientes.",
                 )
-
-                # Aplicar configuración de confirmación del cliente
-                programar_confirmacion(tarea)
 
             else:
                 # si no quedan activas en STAND_BY y tarea estaba STAND_BY, reanudar
@@ -2630,7 +2636,7 @@ class TaskViewSet(viewsets.ModelViewSet):
         subtarea = get_object_or_404(Subtarea, id=subtarea_id, tarea=tarea)
         if subtarea.activo:
             return Response({"detail": "La subtarea ya está activa."}, status=status.HTTP_400_BAD_REQUEST)
-        if tarea.estado == Tarea.Estado.SOLUCIONADO:
+        if tarea.estado in Tarea.ESTADOS_FINALIZADOS:
             return Response({"detail": "No se puede reactivar subtarea de tarea solucionada."}, status=status.HTTP_400_BAD_REQUEST)
         subtarea.activo = True
         subtarea.fecha_inactivacion = None
@@ -2643,11 +2649,23 @@ class TaskViewSet(viewsets.ModelViewSet):
             detalle=f"Subtarea reactivada por {request.user.nombres} {request.user.apellidos}",
         )
         _recalcular_progreso_tarea(tarea)
-        # si tarea estaba SOLUCIONADO y ahora hay activa no solucionada, reabrir
-        if tarea.estado == Tarea.Estado.SOLUCIONADO:
+        # si tarea estaba finalizada y ahora hay activa no solucionada, reabrir
+        if tarea.estado in Tarea.ESTADOS_FINALIZADOS:
             tarea.estado = Tarea.Estado.EN_DESARROLLO
             tarea.fecha_solucion = None
-            tarea.save(update_fields=["progreso", "estado", "fecha_solucion"])
+            tarea.confirmacion_cliente = None
+            tarea.fecha_limite_confirmacion = None
+            tarea.fecha_confirmacion_cliente = None
+            tarea.save(
+                update_fields=[
+                    "progreso",
+                    "estado",
+                    "fecha_solucion",
+                    "confirmacion_cliente",
+                    "fecha_limite_confirmacion",
+                    "fecha_confirmacion_cliente",
+                ]
+            )
         else:
             tarea.save(update_fields=["progreso"])
 

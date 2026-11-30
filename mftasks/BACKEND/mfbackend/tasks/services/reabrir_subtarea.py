@@ -69,7 +69,7 @@ def reabrir_subtarea(tarea, subtarea, usuario, motivo):
         )
 
         estado_tarea_anterior = actual_tarea.estado
-        if actual_tarea.estado == Tarea.Estado.SOLUCIONADO:
+        if actual_tarea.estado in Tarea.ESTADOS_FINALIZADOS:
             actual_tarea.estado = Tarea.Estado.EN_DESARROLLO
             actual_tarea.fecha_solucion = None
             actual_tarea.confirmacion_cliente = Tarea.ConfirmacionCliente.REABIERTA

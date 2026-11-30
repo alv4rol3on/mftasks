@@ -7,14 +7,17 @@ export interface OpcionEstado {
 
 /** Estados que componen el grupo "en proceso" y su selección por defecto. */
 export const ESTADOS_EN_PROCESO: EstadoFiltro[] = [
-  "EN_ESPERA",
+  "EN_ESPERA_SUPERIORES",
+  "EN_ESPERA_EQUIPO",
   "APROBADO",
   "EN_DESARROLLO",
   "STAND_BY",
+  "EN_REVISION_FINAL",
   "FUERA_DE_TIEMPO",
 ];
 
 export const OPCIONES_ESTADO_TAREA: OpcionEstado[] = [
+  { value: "EN_REVISION_FINAL", label: "En revisión final" },
   { value: "APROBADO", label: "Aprobado" },
   { value: "EN_DESARROLLO", label: "En desarrollo" },
   { value: "STAND_BY", label: "Stand-by" },
@@ -25,7 +28,8 @@ export const OPCIONES_ESTADO_TAREA: OpcionEstado[] = [
 ];
 
 export const OPCIONES_ESTADO_SOLICITUD: OpcionEstado[] = [
-  { value: "EN_ESPERA", label: "En espera" },
+  { value: "EN_ESPERA_SUPERIORES", label: "En espera de superiores" },
+  { value: "EN_ESPERA_EQUIPO", label: "En espera del equipo" },
   ...OPCIONES_ESTADO_TAREA,
   { value: "REAPERTURA_PENDIENTE", label: "Reapertura pendiente" },
 ];

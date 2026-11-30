@@ -53,6 +53,7 @@ def _carga_actual(usuario):
         )
         .exclude(
             tarea__estado__in=[
+                Tarea.Estado.EN_REVISION_FINAL,
                 Tarea.Estado.SOLUCIONADO,
                 Tarea.Estado.RECHAZADO,
                 Tarea.Estado.CANCELADO,

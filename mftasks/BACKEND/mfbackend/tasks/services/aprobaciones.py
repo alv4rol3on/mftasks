@@ -48,7 +48,7 @@ def rechazar_solicitud_vencida(tarea_id):
         except Tarea.DoesNotExist:
             return False
 
-        if tarea.estado != Tarea.Estado.EN_ESPERA:
+        if tarea.estado not in Tarea.ESTADOS_EN_ESPERA:
             return False
 
         if not aprobacion_vencida(tarea):

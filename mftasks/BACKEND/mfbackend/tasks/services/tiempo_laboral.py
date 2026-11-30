@@ -752,7 +752,7 @@ def obtener_contador_tarea(
     incluye = _get_incluye_sabado(tarea)
 
     # TAREA SOLUCIONADA
-    if tarea.estado == Tarea.Estado.SOLUCIONADO:
+    if tarea.estado in Tarea.ESTADOS_FINALIZADOS:
         tiempo_tomado = calcular_tiempo_tomado_tarea(tarea)
         tiempo_planificado = calcular_tiempo_planificado_tarea(tarea)
         tiempo_planificado_ef = calcular_tiempo_planificado_efectivo_tarea(tarea)
@@ -858,7 +858,7 @@ def obtener_contador_tarea(
         }
 
     # Programada pero aún no en desarrollo: no activa hasta APScheduler (o inicio anticipado)
-    if tarea.estado in (Tarea.Estado.EN_ESPERA, Tarea.Estado.APROBADO):
+    if tarea.estado in (*Tarea.ESTADOS_EN_ESPERA, Tarea.Estado.APROBADO):
         extra = calcular_tiempo_extra_tarea(tarea)
         inicio_ef = obtener_inicio_efectivo_tarea(tarea)
         # si fecha_inicio futura, mostrar planificado sin descontar (incluye extra si ya hubo anticipado)
@@ -957,6 +957,7 @@ def obtener_contador_subtarea(
     # debe reportar un contador activo.
     tarea_padre = getattr(subtarea, "tarea", None)
     if tarea_padre is not None and tarea_padre.estado in (
+        Tarea.Estado.EN_REVISION_FINAL,
         Tarea.Estado.SOLUCIONADO,
         Tarea.Estado.CANCELADO,
         Tarea.Estado.RECHAZADO,
@@ -968,6 +969,7 @@ def obtener_contador_subtarea(
             "pausado": estado_padre == Tarea.Estado.REAPERTURA_PENDIENTE,
             "finalizado": estado_padre
             in (
+                Tarea.Estado.EN_REVISION_FINAL,
                 Tarea.Estado.SOLUCIONADO,
                 Tarea.Estado.CANCELADO,
                 Tarea.Estado.RECHAZADO,

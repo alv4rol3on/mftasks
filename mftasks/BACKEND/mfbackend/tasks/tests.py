@@ -126,7 +126,7 @@ class TareaFlujoTestCase(APITestCase):
             asunto="Solicitud 1",
             descripcion="d1",
             subcampana=self.subcampana,
-            estado=Tarea.Estado.EN_ESPERA,
+            estado=Tarea.Estado.EN_ESPERA_SUPERIORES,
             equipo=self.equipo1,
         )
 
@@ -134,7 +134,7 @@ class TareaFlujoTestCase(APITestCase):
             asunto="Solicitud 2",
             descripcion="d2",
             subcampana=self.subcampana,
-            estado=Tarea.Estado.EN_ESPERA,
+            estado=Tarea.Estado.EN_ESPERA_SUPERIORES,
             equipo=self.equipo2,
         )
 
@@ -834,7 +834,7 @@ class TaskFiltrosTestCase(APITestCase):
 
         self.t_espera = Tarea.objects.create(
             asunto="En espera", descripcion="d", subcampana=sub,
-            estado=Tarea.Estado.EN_ESPERA, equipo=self.equipo,
+            estado=Tarea.Estado.EN_ESPERA_SUPERIORES, equipo=self.equipo,
         )
         # Vencida: inicio y entrega en el pasado.
         self.t_dev = Tarea.objects.create(
@@ -880,7 +880,7 @@ class TaskFiltrosTestCase(APITestCase):
     def test_filtra_multiples_estados(self):
         self.assertEqual(
             self._ids(
-                estado=["APROBADO", "EN_DESARROLLO", "EN_ESPERA"],
+                estado=["APROBADO", "EN_DESARROLLO", "EN_ESPERA_EQUIPO"],
             ),
             {self.t_dev.id, self.t_aprob.id, self.t_espera.id},
         )
@@ -894,7 +894,7 @@ class TaskFiltrosTestCase(APITestCase):
     def test_multiples_estados_puede_excluir_espera(self):
         self.assertEqual(
             self._ids(
-                estado=["APROBADO", "EN_DESARROLLO", "EN_ESPERA"],
+                estado=["APROBADO", "EN_DESARROLLO", "EN_ESPERA_EQUIPO"],
                 excluir_espera="1",
             ),
             {self.t_dev.id, self.t_aprob.id},
@@ -1170,7 +1170,7 @@ class NotificacionesDiariasTestCase(APITestCase):
             asunto="Pendiente",
             descripcion="d",
             subcampana=self.sub,
-            estado=Tarea.Estado.EN_ESPERA,
+            estado=Tarea.Estado.EN_ESPERA_SUPERIORES,
             equipo=self.equipo,
         )
 
@@ -1311,7 +1311,7 @@ class VisibilidadEquiposTestCase(APITestCase):
                 asunto=nombre,
                 descripcion="d",
                 subcampana=self.sub,
-                estado=Tarea.Estado.EN_ESPERA,
+                estado=Tarea.Estado.EN_ESPERA_SUPERIORES,
                 equipo=equipo,
             )
 
@@ -1379,7 +1379,7 @@ class AprobacionPorEquipoTestCase(APITestCase):
             asunto="Solicitud AE",
             descripcion="d",
             subcampana=self.sub,
-            estado=Tarea.Estado.EN_ESPERA,
+            estado=Tarea.Estado.EN_ESPERA_SUPERIORES,
             equipo=self.equipo,
         )
 
@@ -1387,12 +1387,15 @@ class AprobacionPorEquipoTestCase(APITestCase):
         return reverse(f"task-{accion}", args=[self.tarea.id])
 
     def test_flujo_aprobador_y_lider(self):
+        self.assertEqual(
+            self.tarea.estado, Tarea.Estado.EN_ESPERA_SUPERIORES
+        )
         # Un aprobador (cualquiera) aprueba -> pasa a revisión del líder.
         self.client.force_authenticate(user=self.jefe)
         res = self.client.post(self._url("aprobar"))
         self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
         self.tarea.refresh_from_db()
-        self.assertEqual(self.tarea.estado, Tarea.Estado.EN_ESPERA)
+        self.assertEqual(self.tarea.estado, Tarea.Estado.EN_ESPERA_EQUIPO)
         self.assertEqual(self.tarea.paso_aprobacion, "LIDER")
 
         # El líder finaliza.
@@ -1439,7 +1442,7 @@ class AprobacionPorEquipoTestCase(APITestCase):
             asunto="Sin aprobadores con permiso",
             descripcion="d",
             subcampana=sub_sin_permiso,
-            estado=Tarea.Estado.EN_ESPERA,
+            estado=Tarea.Estado.EN_ESPERA_SUPERIORES,
             equipo=self.equipo,
         )
         tarea2.refresh_from_db()
@@ -1463,7 +1466,7 @@ class AprobacionPorEquipoTestCase(APITestCase):
             asunto="Otra subcampana",
             descripcion="d",
             subcampana=otra_sub,
-            estado=Tarea.Estado.EN_ESPERA,
+            estado=Tarea.Estado.EN_ESPERA_SUPERIORES,
             equipo=self.equipo,
         )
 
@@ -1486,11 +1489,12 @@ class AprobacionPorEquipoTestCase(APITestCase):
             asunto="Solicitud gerente",
             descripcion="d",
             subcampana=self.sub,
-            estado=Tarea.Estado.EN_ESPERA,
+            estado=Tarea.Estado.EN_ESPERA_SUPERIORES,
             equipo=equipo_ger,
         )
         tarea_ger.refresh_from_db()
         self.assertEqual(tarea_ger.paso_aprobacion, "LIDER")
+        self.assertEqual(tarea_ger.estado, Tarea.Estado.EN_ESPERA_EQUIPO)
 
         self.client.force_authenticate(user=self.gerente)
         res = self.client.post(reverse("task-aprobar", args=[tarea_ger.id]))
@@ -1509,11 +1513,12 @@ class AprobacionPorEquipoTestCase(APITestCase):
             asunto="Solicitud auto",
             descripcion="d",
             subcampana=self.sub,
-            estado=Tarea.Estado.EN_ESPERA,
+            estado=Tarea.Estado.EN_ESPERA_SUPERIORES,
             equipo=equipo_auto,
         )
         tarea_auto.refresh_from_db()
         self.assertEqual(tarea_auto.paso_aprobacion, "LIDER")
+        self.assertEqual(tarea_auto.estado, Tarea.Estado.EN_ESPERA_EQUIPO)
 
     def _crear_equipo_auto(self, nombre="Equipo Auto Sub"):
         """Crea un equipo con rol autoaprobado que sí tiene superiores reales."""
@@ -1532,7 +1537,7 @@ class AprobacionPorEquipoTestCase(APITestCase):
             asunto="Solicitud auto con superiores",
             descripcion="d",
             subcampana=self.sub,
-            estado=Tarea.Estado.EN_ESPERA,
+            estado=Tarea.Estado.EN_ESPERA_SUPERIORES,
             equipo=equipo_auto,
         )
         tarea.refresh_from_db()
@@ -1543,7 +1548,7 @@ class AprobacionPorEquipoTestCase(APITestCase):
         self.assertEqual(tarea.paso_aprobacion, "LIDER")
 
         self.client.force_authenticate(user=self.jefe)
-        res = self.client.get(reverse("task-list"), {"estado": "EN_ESPERA"})
+        res = self.client.get(reverse("task-list"), {"estado": "EN_ESPERA_SUPERIORES,EN_ESPERA_EQUIPO"})
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertNotIn(tarea.id, {t["id"] for t in res.data})
 
@@ -1556,7 +1561,7 @@ class AprobacionPorEquipoTestCase(APITestCase):
             (status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND),
         )
         tarea.refresh_from_db()
-        self.assertEqual(tarea.estado, Tarea.Estado.EN_ESPERA)
+        self.assertEqual(tarea.estado, Tarea.Estado.EN_ESPERA_EQUIPO)
         self.assertEqual(tarea.paso_aprobacion, "LIDER")
 
     def test_superior_rechaza_autoaprobada(self):
@@ -1572,7 +1577,7 @@ class AprobacionPorEquipoTestCase(APITestCase):
             (status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND),
         )
         tarea.refresh_from_db()
-        self.assertEqual(tarea.estado, Tarea.Estado.EN_ESPERA)
+        self.assertEqual(tarea.estado, Tarea.Estado.EN_ESPERA_EQUIPO)
 
     def test_lider_sigue_aprobando_autoaprobada(self):
         lider_auto, tarea = self._crear_equipo_auto("Equipo Auto Lider")
@@ -1608,7 +1613,7 @@ class AprobacionPorEquipoTestCase(APITestCase):
         # Queda en revisión del líder; no vuelve a contarse como pendiente para
         # el resto de superiores (solo seguimiento).
         self.client.force_authenticate(user=self.gerente)
-        res = self.client.get(reverse("task-list"), {"estado": "EN_ESPERA"})
+        res = self.client.get(reverse("task-list"), {"estado": "EN_ESPERA_SUPERIORES,EN_ESPERA_EQUIPO"})
         self.assertNotIn(self.tarea.id, {t["id"] for t in res.data})
 
 
@@ -1701,7 +1706,7 @@ class CancelacionTareaTestCase(APITestCase):
             descripcion="d",
             subcampana=self.subcampana,
             equipo=self.equipo,
-            estado=Tarea.Estado.EN_ESPERA,
+            estado=Tarea.Estado.EN_ESPERA_SUPERIORES,
         )
 
     def _url(self):
@@ -1745,7 +1750,7 @@ class CancelacionTareaTestCase(APITestCase):
 
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
         self.tarea.refresh_from_db()
-        self.assertEqual(self.tarea.estado, Tarea.Estado.EN_ESPERA)
+        self.assertEqual(self.tarea.estado, Tarea.Estado.EN_ESPERA_EQUIPO)
 
     def test_cancelar_exige_motivo(self):
         self.client.force_authenticate(user=self.admin)
@@ -1754,7 +1759,7 @@ class CancelacionTareaTestCase(APITestCase):
 
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
         self.tarea.refresh_from_db()
-        self.assertEqual(self.tarea.estado, Tarea.Estado.EN_ESPERA)
+        self.assertEqual(self.tarea.estado, Tarea.Estado.EN_ESPERA_EQUIPO)
 
     def test_no_cancela_solucionada_ni_repetida(self):
         self.client.force_authenticate(user=self.admin)

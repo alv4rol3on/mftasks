@@ -88,7 +88,9 @@ export default function TaskModal({
 
     const esReapertura = tarea.estado === "REAPERTURA_PENDIENTE";
     const puedeOperar =
-        Boolean(tarea.puedo_aprobar) && tarea.estado === "EN_ESPERA";
+        Boolean(tarea.puedo_aprobar) &&
+        (tarea.estado === "EN_ESPERA_SUPERIORES" ||
+            tarea.estado === "EN_ESPERA_EQUIPO");
     const puedeResolverReapertura =
         esReapertura && Boolean(tarea.puedo_resolver_reapertura);
 
@@ -314,7 +316,9 @@ export default function TaskModal({
                         }}
                     ><h3>Flujo de aprobación</h3>
 
-                        {tarea.estado === "EN_ESPERA" && tarea.fecha_limite_aprobacion && (
+                        {(tarea.estado === "EN_ESPERA_SUPERIORES" ||
+                            tarea.estado === "EN_ESPERA_EQUIPO") &&
+                            tarea.fecha_limite_aprobacion && (
                             <p
                                 style={{
                                     margin: "0 0 12px",

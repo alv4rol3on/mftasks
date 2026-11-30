@@ -308,7 +308,10 @@ export default function TaskModal({
 
     const puedeVerHistorial = true;
     const puedeVerAsignaciones = !soloLectura && !!tarea?.puedo_operar;
-    const solicitudNoEmpieza = tarea?.estado === "APROBADO" || tarea?.estado === "EN_ESPERA"
+    const solicitudNoEmpieza =
+        tarea?.estado === "APROBADO" ||
+        tarea?.estado === "EN_ESPERA_SUPERIORES" ||
+        tarea?.estado === "EN_ESPERA_EQUIPO"
     const solicitudRechazada = tarea?.estado === "RECHAZADO"
 
     // opciones asignables (miembros ACTIVO + lider)
@@ -395,11 +398,11 @@ export default function TaskModal({
                             <h2>{tarea.ticket ?? `Tarea #${tarea.id}`}</h2>
                             <p style={{ margin: "4px 0 0", opacity: 0.95 }}>{tarea.asunto}</p>
                             <div className={styles.headerMeta}>
-                                <span className={styles.headerBadge} style={fueraDeTiempo ? { background: "color-mix(in srgb, var(--color-danger) 10%, var(--color-background))", color: "var(--color-danger)", border: "1px solid var(--color-danger)" } : undefined}>{fueraDeTiempo ? "FUERA DE TIEMPO" : tarea.estado}{!fueraDeTiempo && tarea.estado === "SOLUCIONADO" && tarea.fecha_solucion ? ` · ${formatearFecha(tarea.fecha_solucion)}` : ""}</span>
+                                <span className={styles.headerBadge} style={fueraDeTiempo ? { background: "color-mix(in srgb, var(--color-danger) 10%, var(--color-background))", color: "var(--color-danger)", border: "1px solid var(--color-danger)" } : undefined}>{fueraDeTiempo ? "FUERA DE TIEMPO" : tarea.estado}{!fueraDeTiempo && (tarea.estado === "EN_REVISION_FINAL" || tarea.estado === "SOLUCIONADO") && tarea.fecha_solucion ? ` · ${formatearFecha(tarea.fecha_solucion)}` : ""}</span>
                                 <span className={styles.headerCountdown} title="Contador HH:MM:SS (tiempo laboral)">
                                     {fueraDeTiempo
                                         ? <span style={{ marginLeft: 4, color: "var(--color-danger)", fontWeight: 700 }}>⏱ +{formatearTiempo(segundosRetraso)} excedido</span>
-                                        : <span style={{ marginLeft: 4 }}>⏱ {tarea.tiempo_tomado_formateado && tarea.estado === "SOLUCIONADO" ? `Tomado ${tarea.tiempo_tomado_formateado}` : `Entrega ${formatearFecha(tarea.fecha_entrega_aproximada)}`}</span>}
+                                        : <span style={{ marginLeft: 4 }}>⏱ {tarea.tiempo_tomado_formateado && (tarea.estado === "EN_REVISION_FINAL" || tarea.estado === "SOLUCIONADO") ? `Tomado ${tarea.tiempo_tomado_formateado}` : `Entrega ${formatearFecha(tarea.fecha_entrega_aproximada)}`}</span>}
                                 </span>
                                 {tarea.estado === "APROBADO" && !soloLectura && tarea.puedo_operar && onIniciar && tarea.subtareas.length === 0 && (
                                     <button className={styles.btnIniciar} onClick={() => setMostrarIniciar(true)} disabled={accionando === tarea.id} style={{ marginLeft: 4 }}>
@@ -432,7 +435,7 @@ export default function TaskModal({
                                     )
 
                                     }
-                                    {tarea.tiempo_tomado_formateado && tarea.estado === "SOLUCIONADO" && (
+                                    {tarea.tiempo_tomado_formateado && (tarea.estado === "EN_REVISION_FINAL" || tarea.estado === "SOLUCIONADO") && (
                                         <tr><td><strong>tiempo laboral utilizado:</strong></td><td style={{ color: "var(--color-done)", fontWeight: 700 }}>{tarea.tiempo_tomado_formateado}</td></tr>
                                     )}
                                 </tbody>
@@ -484,7 +487,7 @@ export default function TaskModal({
                             <div className={styles.tabsHeader}>
                                 <button onClick={() => setTab("progreso")} className={tab === "progreso" ? styles.tabBtnActive : styles.tabBtn}>Progreso</button>
                                 {puedeVerHistorial && <button onClick={() => setTab("historial")} className={tab === "historial" ? styles.tabBtnActive : styles.tabBtn}>Historial</button>}
-                                {puedeVerAsignaciones && tarea.estado !== "SOLUCIONADO" && tarea.estado !== "APROBADO" && <button onClick={() => setTab("editar")} className={tab === "editar" ? styles.tabBtnActive : styles.tabBtn}>Editar asignaciones</button>}
+                                {puedeVerAsignaciones && tarea.estado !== "EN_REVISION_FINAL" && tarea.estado !== "SOLUCIONADO" && tarea.estado !== "APROBADO" && <button onClick={() => setTab("editar")} className={tab === "editar" ? styles.tabBtnActive : styles.tabBtn}>Editar asignaciones</button>}
                             </div>
                             {tab === "progreso" ? (
 
@@ -612,7 +615,7 @@ export default function TaskModal({
                                                                                 icon="ban"
                                                                                 variant="danger"
                                                                                 onClick={() => handleInactivar(subtarea.id)}
-                                                                                disabled={esSolucionada || inactivandoId === subtarea.id || tarea.estado === "SOLUCIONADO"}
+                                                                                disabled={esSolucionada || inactivandoId === subtarea.id || tarea.estado === "EN_REVISION_FINAL" || tarea.estado === "SOLUCIONADO"}
                                                                                 title={esSolucionada ? "No se puede inactivar solucionada" : "Inactivar subtarea"}
                                                                             />
                                                                         ) : (
@@ -620,7 +623,7 @@ export default function TaskModal({
                                                                                 icon="power"
                                                                                 variant="success"
                                                                                 onClick={() => handleReactivar(subtarea.id)}
-                                                                                disabled={inactivandoId === subtarea.id || tarea.estado === "SOLUCIONADO"}
+                                                                                disabled={inactivandoId === subtarea.id || tarea.estado === "EN_REVISION_FINAL" || tarea.estado === "SOLUCIONADO"}
                                                                                 title="Reactivar subtarea"
                                                                             />
                                                                         )}

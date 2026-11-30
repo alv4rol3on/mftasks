@@ -65,7 +65,7 @@ class _BaseTareas(APITestCase):
             asunto="Solicitud Seg",
             descripcion="d",
             subcampana=self.sub,
-            estado=Tarea.Estado.EN_ESPERA,
+            estado=Tarea.Estado.EN_ESPERA_SUPERIORES,
             equipo=self.equipo,
             solicitante=self.lider,
         )
@@ -144,7 +144,7 @@ class GuardsEstadoTestCase(_BaseTareas):
 
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
         self.tarea.refresh_from_db()
-        self.assertEqual(self.tarea.estado, Tarea.Estado.EN_ESPERA)
+        self.assertEqual(self.tarea.estado, Tarea.Estado.EN_ESPERA_EQUIPO)
 
     def test_completar_subtarea_de_cancelada_rechazado(self):
         self.tarea.estado = Tarea.Estado.EN_DESARROLLO

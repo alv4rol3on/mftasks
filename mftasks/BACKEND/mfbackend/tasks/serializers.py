@@ -327,7 +327,7 @@ class TaskSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         if request is None:
             return False
-        if obj.estado != Tarea.Estado.EN_ESPERA:
+        if obj.estado not in Tarea.ESTADOS_EN_ESPERA:
             return False
         from .permissions import es_aprobador_de_tarea
         return es_aprobador_de_tarea(request.user, obj)
@@ -359,6 +359,7 @@ class TaskSerializer(serializers.ModelSerializer):
         if request is None:
             return False
         if obj.estado in (
+            Tarea.Estado.EN_REVISION_FINAL,
             Tarea.Estado.SOLUCIONADO,
             Tarea.Estado.RECHAZADO,
             Tarea.Estado.CANCELADO,
@@ -426,7 +427,7 @@ class TaskSerializer(serializers.ModelSerializer):
         if tomado is None:
             return None
         if not obj.fecha_inicio or not obj.fecha_solucion:
-            return 0 if obj.estado == "SOLUCIONADO" else None
+            return 0 if obj.estado in Tarea.ESTADOS_FINALIZADOS else None
         return int(tomado.total_seconds())
 
     def get_tiempo_tomado_horas(self, obj):
@@ -479,7 +480,11 @@ class TaskSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         if request and request.method == "POST":
             # CLIENTE no puede setear estado/progreso/aprobador manualmente
-            if "estado" in self.initial_data and self.initial_data.get("estado") != "EN_ESPERA":
+            if (
+                "estado" in self.initial_data
+                and self.initial_data.get("estado")
+                not in Tarea.ESTADOS_EN_ESPERA
+            ):
                 raise serializers.ValidationError({"estado": "No puede definir el estado al crear."})
             # subcampana es obligatoria ahora (cliente derivado)
             subcampana = attrs.get("subcampana") or self.initial_data.get("subcampana")

@@ -89,14 +89,19 @@ def default_prioridad():
 class Tarea(models.Model):
 
     class Estado(models.TextChoices):
-        EN_ESPERA = "EN_ESPERA", "En espera"
+        EN_ESPERA_SUPERIORES = "EN_ESPERA_SUPERIORES", "En espera de superiores"
+        EN_ESPERA_EQUIPO = "EN_ESPERA_EQUIPO", "En espera del equipo"
         APROBADO = "APROBADO", "Aprobado"
         EN_DESARROLLO = "EN_DESARROLLO", "En desarrollo"
         RECHAZADO = "RECHAZADO", "Rechazado"
+        EN_REVISION_FINAL = "EN_REVISION_FINAL", "En revisión final"
         SOLUCIONADO = "SOLUCIONADO", "Solucionado"
         STAND_BY = "STAND_BY", "En pausa"
         CANCELADO = "CANCELADO", "Cancelado"
         REAPERTURA_PENDIENTE = "REAPERTURA_PENDIENTE", "Reapertura pendiente"
+
+    ESTADOS_EN_ESPERA = (Estado.EN_ESPERA_SUPERIORES, Estado.EN_ESPERA_EQUIPO)
+    ESTADOS_FINALIZADOS = (Estado.EN_REVISION_FINAL, Estado.SOLUCIONADO)
 
     class PasoAprobacion(models.TextChoices):
         APROBADORES = "APROBADORES", "Aprobadores"
@@ -133,7 +138,7 @@ class Tarea(models.Model):
     estado = models.CharField(
         max_length=20,
         choices=Estado.choices,
-        default=Estado.EN_ESPERA
+        default=Estado.EN_ESPERA_SUPERIORES
     )
 
     paso_aprobacion = models.CharField(
@@ -270,11 +275,12 @@ class Tarea(models.Model):
         ]
 
     def save(self, *args, **kwargs):
-        # La solicitud nace directamente en revisión del líder cuando:
+        # La solicitud nace directamente en espera del equipo (líder) cuando:
         #   - el nivel del equipo es la raíz (no tiene superiores), o
         #   - el nivel del equipo tiene autoaprobación, o
         #   - ningún superior de la cadena tiene permiso a la subcampaña.
-        if self._state.adding and self.equipo_id and self.estado == self.Estado.EN_ESPERA:
+        estado_en_espera = self.estado in self.ESTADOS_EN_ESPERA
+        if self._state.adding and self.equipo_id and estado_en_espera:
             from usuarios.jerarquia import niveles_aprobador_de_equipo
             from tasks.permissions import hay_aprobadores_con_permiso
 
@@ -290,6 +296,12 @@ class Tarea(models.Model):
                 or not hay_aprobadores_con_permiso(self)
             ):
                 self.paso_aprobacion = self.PasoAprobacion.LIDER
+
+            if self.paso_aprobacion == self.PasoAprobacion.LIDER:
+                self.estado = self.Estado.EN_ESPERA_EQUIPO
+            else:
+                self.estado = self.Estado.EN_ESPERA_SUPERIORES
+
         if not self.ticket:
             from .services.tickets import asignar_ticket_tarea
 
@@ -297,7 +309,7 @@ class Tarea(models.Model):
 
         if (
             self._state.adding
-            and self.estado == self.Estado.EN_ESPERA
+            and self.estado in self.ESTADOS_EN_ESPERA
             and not self.fecha_limite_aprobacion
         ):
 

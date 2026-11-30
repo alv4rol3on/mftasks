@@ -138,7 +138,7 @@ export default function SubtaskBoard({ tarea, puedeMover, procesandoId, onMove }
                 <p>
                     {tarea.estado === "APROBADO"
                         ? "Inicia la tarea para crear y asignar subtareas."
-                        : tarea.estado === "SOLUCIONADO"
+                        : tarea.estado === "EN_REVISION_FINAL" || tarea.estado === "SOLUCIONADO"
                             ? "La solicitud está solucionada."
                             : "No hay subtareas para mostrar en el tablero."}
                 </p>

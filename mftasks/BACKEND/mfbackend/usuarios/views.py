@@ -378,7 +378,11 @@ class UserViewSet(ModelViewSet):
                 solicitante=OuterRef("pk"),
                 activo=True,
             ).exclude(
-                estado__in=[Tarea.Estado.SOLUCIONADO, Tarea.Estado.RECHAZADO],
+                estado__in=[
+                    Tarea.Estado.EN_REVISION_FINAL,
+                    Tarea.Estado.SOLUCIONADO,
+                    Tarea.Estado.RECHAZADO,
+                ],
             )
             miembro = EquipoMiembro.objects.filter(usuario=OuterRef("pk"))
             lidera = Equipo.objects.filter(lider=OuterRef("pk"))
@@ -601,7 +605,7 @@ class EquipoViewSet(ModelViewSet):
 
         equipo = self.get_object()
         estados_abiertos = [
-            Tarea.Estado.EN_ESPERA,
+            *Tarea.ESTADOS_EN_ESPERA,
             Tarea.Estado.APROBADO,
             Tarea.Estado.EN_DESARROLLO,
             Tarea.Estado.STAND_BY,

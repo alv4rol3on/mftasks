@@ -403,7 +403,7 @@ export default function AssignmentPanel({
                                                         icon="power"
                                                         variant="success"
                                                         onClick={() => setReabrirTarget(subtarea)}
-                                                        disabled={inactivandoId === subtarea.id || !puedeOperar || tarea.estado === "RECHAZADO" || tarea.estado === "CANCELADO" || tarea.estado === "SOLUCIONADO"}
+                                                        disabled={inactivandoId === subtarea.id || !puedeOperar || tarea.estado === "RECHAZADO" || tarea.estado === "CANCELADO" || tarea.estado === "EN_REVISION_FINAL" || tarea.estado === "SOLUCIONADO"}
                                                         title="Reabrir subtarea solucionada"
                                                     />
                                                 ) : !inactiva ? (
@@ -427,7 +427,7 @@ export default function AssignmentPanel({
                                                     icon="edit"
                                                     variant="primary"
                                                     title="Cambiar nombre de la subtarea"
-                                                    disabled={!puedeOperar || inactiva || renombrando || subtarea.estado === "SOLUCIONADO"}
+                                                    disabled={!puedeOperar || inactiva || renombrando || subtarea.estado === "SOLUCIONADO" || tarea.estado === "EN_REVISION_FINAL"}
                                                     onClick={() => {
                                                         setNuevoNombre(subtarea.descripcion);
                                                         setRenombrarTarget(subtarea);

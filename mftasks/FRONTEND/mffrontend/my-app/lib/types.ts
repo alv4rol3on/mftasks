@@ -31,7 +31,14 @@ export interface Subtarea {
     descripcion: string;
     asignado: number;
     asignado_nombre: string;
-    estado: "EN_ESPERA" | "EN_DESARROLLO" | "SOLUCIONADO" | "STAND_BY" | string;
+    estado:
+      | "EN_ESPERA_SUPERIORES"
+      | "EN_ESPERA_EQUIPO"
+      | "EN_DESARROLLO"
+      | "EN_REVISION_FINAL"
+      | "SOLUCIONADO"
+      | "STAND_BY"
+      | string;
     peso: number;
     fecha_creacion: string;
     fecha_inicio: string | null;

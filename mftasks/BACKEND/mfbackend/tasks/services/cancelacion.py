@@ -7,7 +7,7 @@ from .notificaciones import notificar_tarea
 
 
 ESTADOS_CANCELABLES = frozenset({
-    Tarea.Estado.EN_ESPERA,
+    *Tarea.ESTADOS_EN_ESPERA,
     Tarea.Estado.APROBADO,
     Tarea.Estado.EN_DESARROLLO,
     Tarea.Estado.STAND_BY,
@@ -35,7 +35,7 @@ def cancelar_tarea(tarea, usuario, motivo, solo_antes_de_iniciar=False):
                 "Solo se pueden cancelar solicitudes abiertas."
             )
         if solo_antes_de_iniciar and actual.estado not in (
-            Tarea.Estado.EN_ESPERA,
+            *Tarea.ESTADOS_EN_ESPERA,
             Tarea.Estado.APROBADO,
         ):
             raise CancelacionInvalida(
