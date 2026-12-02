@@ -10,7 +10,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
-        ('campanas', '0001_initial'),
+        ('entidades', '0001_initial'),
         ('tasks', '0005_tarea_solicitante_alter_tarea_aprobador'),
     ]
 
@@ -45,7 +45,7 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='tarea',
             name='subcampana',
-            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='tareas', to='campanas.subcampana'),
+            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='tareas', to='entidades.subcampana'),
         ),
         migrations.AlterField(
             model_name='archivotarea',

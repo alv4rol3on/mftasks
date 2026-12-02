@@ -10,7 +10,7 @@ class Migration(migrations.Migration):
     dependencies = [
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
         ("usuarios", "0004_alter_equipo_unique_together_equipo_activo_and_more"),
-        ("clientes", "0001_initial"),
+        ("entidades", "0001_initial"),
         ("tasks", "0003_alter_task_fecha_fin_aproximada_and_more"),
     ]
 
@@ -131,7 +131,7 @@ class Migration(migrations.Migration):
                     models.ForeignKey(
                         on_delete=django.db.models.deletion.PROTECT,
                         related_name="tareas",
-                        to="clientes.cliente",
+                        to="entidades.entidad",
                     ),
                 ),
                 (

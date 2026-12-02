@@ -8,7 +8,7 @@ from usuarios.permissions import (
 )
 from usuarios.jerarquia import nivel_efectivo, cadena_aprobacion
 from usuarios.models import EquipoMiembro
-from campanas.models import PermisoCampana
+from entidades.models import PermisoCampana
 
 
 

@@ -34,9 +34,11 @@ from .models import (
     User,
 )
 from .jerarquia import (
+    eliminar_nivel,
     nivel_efectivo,
     nivel_tope,
     niveles_integrantes_requeridos,
+    previsualizar_eliminacion_nivel,
     puede_ser_lider,
     renumerar_niveles,
 )
@@ -432,7 +434,13 @@ class NivelViewSet(ModelViewSet):
 
         permisos = super().get_permissions()
 
-        if self.action in ("create", "update", "partial_update", "destroy"):
+        if self.action in (
+            "create",
+            "update",
+            "partial_update",
+            "destroy",
+            "previsualizar_eliminacion",
+        ):
             permisos += [EsAdministrador()]
 
         return permisos
@@ -473,21 +481,26 @@ class NivelViewSet(ModelViewSet):
         kwargs["partial"] = True
         return self.update(request, *args, **kwargs)
 
+    @action(
+        detail=True,
+        methods=["get"],
+        url_path="previsualizar-eliminacion",
+    )
+    def previsualizar_eliminacion(self, request, pk=None):
+        nivel = self.get_object()
+        return Response(previsualizar_eliminacion_nivel(nivel))
+
     def destroy(self, request, *args, **kwargs):
         from django.db.models import ProtectedError
 
         nivel = self.get_object()
-        cantidad = nivel.usuarios.count()
-        if cantidad:
+        try:
+            resultado = eliminar_nivel(nivel)
+        except ValueError as exc:
             return Response(
-                {"detail": f"Hay {cantidad} usuario(s) con este nivel."},
+                {"detail": str(exc)},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-
-        try:
-            respuesta = super().destroy(request, *args, **kwargs)
-            renumerar_niveles()
-            return respuesta
         except ProtectedError:
             return Response(
                 {
@@ -498,6 +511,7 @@ class NivelViewSet(ModelViewSet):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        return Response(resultado, status=status.HTTP_200_OK)
 
 
 class EquipoViewSet(ModelViewSet):
@@ -572,7 +586,7 @@ class EquipoViewSet(ModelViewSet):
     @staticmethod
     def _filtrar_por_permiso_lider(queryset, subcampana_id):
         """Limita los equipos a aquellos cuyo líder tenga permiso a la subcampaña."""
-        from campanas.models import PermisoCampana
+        from entidades.models import PermisoCampana
         from .models import TipoUsuario
 
         ids_lideres = set(

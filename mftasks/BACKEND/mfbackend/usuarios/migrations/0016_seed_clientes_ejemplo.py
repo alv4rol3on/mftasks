@@ -84,9 +84,9 @@ def seed_clientes(apps, schema_editor):
     User = apps.get_model("usuarios", "User")
     Rol = apps.get_model("usuarios", "Rol")
     UserRol = apps.get_model("usuarios", "UserRol")
-    Campana = apps.get_model("campanas", "Campana")
-    SubCampana = apps.get_model("campanas", "SubCampana")
-    PermisoCampana = apps.get_model("campanas", "PermisoCampana")
+    Campana = apps.get_model("entidades", "Campana")
+    SubCampana = apps.get_model("entidades", "SubCampana")
+    PermisoCampana = apps.get_model("entidades", "PermisoCampana")
 
     try:
         rol_cliente = Rol.objects.get(nombre__iexact="cliente")
@@ -138,7 +138,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("usuarios", "0015_rol_lider"),
-        ("campanas", "0003_seed_csc_full"),
+        ("entidades", "0001_initial"),
     ]
 
     operations = [

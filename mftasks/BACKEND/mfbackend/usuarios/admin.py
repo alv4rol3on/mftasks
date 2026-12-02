@@ -213,10 +213,9 @@ class NivelAdmin(admin.ModelAdmin):
         renumerar_niveles()
 
     def delete_model(self, request, obj):
-        super().delete_model(request, obj)
-        from .jerarquia import renumerar_niveles
+        from .jerarquia import eliminar_nivel
 
-        renumerar_niveles()
+        eliminar_nivel(obj)
 
 
 @admin.register(UserNivel)

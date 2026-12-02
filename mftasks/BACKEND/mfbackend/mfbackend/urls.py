@@ -25,12 +25,14 @@ from django.conf import settings
 from django.contrib.staticfiles.urls import staticfiles_urlpatterns
 from django.views.static import serve as static_serve
 
+from entidades import urls as entidades_urls
+
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/tasks/", include("tasks.urls")),
     path("api/usuarios/", include("usuarios.urls")),
-    path("api/entidades/", include("clientes.urls")),
-    path("api/campanas/", include("campanas.urls")),
+    path("api/entidades/", include(entidades_urls.entidad_urlpatterns)),
+    path("api/campanas/", include(entidades_urls.campana_urlpatterns)),
 ]
 
 

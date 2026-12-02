@@ -89,7 +89,7 @@ from .services.aprobaciones import (
     rechazar_solicitud_vencida,
 )
 
-from campanas.models import PermisoCampana
+from entidades.models import PermisoCampana
 from usuarios.models import EquipoMiembro
 from usuarios.disponibilidad import esta_disponible, excluir_no_disponibles
 

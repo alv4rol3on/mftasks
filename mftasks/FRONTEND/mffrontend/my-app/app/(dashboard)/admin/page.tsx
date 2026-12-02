@@ -15,13 +15,13 @@ import PermisosSection from "@/components/admin/PermisosSection";
 import AjustesSection from "@/components/admin/AjustesSection";
 import NivelesSection from "@/components/admin/NivelesSection";
 
-type Tab = "usuarios" | "niveles" | "permisos" | "campanas" | "ajustes";
+type Tab = "usuarios" | "niveles" | "permisos" | "entidades" | "ajustes";
 
 const TAB_TITULOS: Record<Tab, string> = {
   usuarios: "Usuarios",
   niveles: "Niveles",
   permisos: "Permisos",
-  campanas: "Campañas",
+  entidades: "Entidades",
   ajustes: "Ajustes",
 };
 
@@ -114,11 +114,11 @@ export default function AdminPage() {
 
         <button
           type="button"
-          onClick={() => setTab("campanas")}
-          className={`${styles.tabBtn} ${tab === "campanas" ? styles.tabBtnActive : ""
+          onClick={() => setTab("entidades")}
+          className={`${styles.tabBtn} ${tab === "entidades" ? styles.tabBtnActive : ""
             }`}
         >
-          Campañas
+          Entidades
         </button>
 
         <button
@@ -149,7 +149,7 @@ export default function AdminPage() {
           <NivelesSection setMsg={setMsg} />
         )}
 
-        {tab === "campanas" && (
+        {tab === "entidades" && (
           <CampanasSection setMsg={setMsg} />
         )}
 

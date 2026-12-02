@@ -335,6 +335,33 @@ export interface NivelInfo {
     usuarios_count?: number;
 }
 
+export interface NivelCambioEliminacion {
+    id: number;
+    nombre_actual: string;
+    nombre_nuevo: string;
+    superior_actual: number | null;
+    superior_nuevo: number | null;
+}
+
+export interface NivelEquipoAfectado {
+    id: number;
+    nombre: string;
+    nivel_actual: string;
+    nivel_nuevo: string | null;
+}
+
+export interface NivelPreviewEliminacion {
+    puede_eliminar: boolean;
+    motivo: string | null;
+    usuarios_count: number;
+    usuarios: { id: number; nombre: string; email: string }[];
+    nivel: { id: number; nombre: string };
+    nuevo_superior: { id: number; nombre: string | null } | null;
+    niveles_finales: NivelCambioEliminacion[];
+    niveles_afectados: NivelCambioEliminacion[];
+    equipos_afectados: NivelEquipoAfectado[];
+}
+
 export interface EquipoInfo {
     id: number;
     nombre: string;

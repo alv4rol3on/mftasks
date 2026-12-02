@@ -320,7 +320,7 @@ class UserCreateSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         from .models import TipoUsuario, UserNivel, Equipo, EquipoMiembro
-        from campanas.models import PermisoCampana
+        from entidades.models import PermisoCampana
 
         nivel = validated_data.pop("nivel", None)
         password = validated_data.pop("password", None)

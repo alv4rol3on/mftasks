@@ -3,9 +3,81 @@ from django.db import models
 from django.db.models import Q, CheckConstraint, UniqueConstraint
 
 
+class Entidad(models.Model):
+
+    nombre = models.CharField(
+        max_length=150
+    )
+
+    razon_social = models.CharField(
+        max_length=200,
+        blank=True
+    )
+
+    ruc = models.CharField(
+        max_length=20,
+        unique=True,
+        blank=True,
+        null=True
+    )
+
+    correo = models.EmailField(
+        blank=True
+    )
+
+    telefono = models.CharField(
+        max_length=20,
+        blank=True
+    )
+
+    direccion = models.CharField(
+        max_length=255,
+        blank=True
+    )
+
+    activo = models.BooleanField(
+        default=True
+    )
+
+    eliminado = models.BooleanField(
+        default=False,
+        db_index=True
+    )
+
+    fecha_eliminacion = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    eliminado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="entidades_eliminadas",
+    )
+
+    fecha_creacion = models.DateTimeField(
+        auto_now_add=True
+    )
+
+    class Meta:
+        db_table = "clientes_entidad"
+        constraints = [
+            UniqueConstraint(
+                fields=["nombre"],
+                condition=Q(eliminado=False),
+                name="uniq_entidad_nombre_activo",
+            ),
+        ]
+
+    def __str__(self):
+        return self.nombre
+
+
 class Campana(models.Model):
     entidad = models.ForeignKey(
-        "clientes.Entidad",
+        "Entidad",
         on_delete=models.PROTECT,
         related_name="campanas",
     )
@@ -24,6 +96,7 @@ class Campana(models.Model):
     fecha_creacion = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        db_table = "campanas_campana"
         constraints = [
             UniqueConstraint(
                 fields=["entidad", "nombre"],
@@ -49,8 +122,6 @@ class Campana(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.entidad_id:
-            from clientes.models import Entidad
-
             entidad = Entidad.objects.filter(
                 nombre=self.nombre,
                 eliminado=False,
@@ -90,6 +161,7 @@ class SubCampana(models.Model):
     fecha_creacion = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        db_table = "campanas_subcampana"
         constraints = [
             UniqueConstraint(
                 fields=["campana", "nombre"],
@@ -144,6 +216,7 @@ class PermisoCampana(models.Model):
     fecha_otorgado = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        db_table = "campanas_permisocampana"
         constraints = [
             CheckConstraint(
                 check=(Q(campana__isnull=False, subcampana__isnull=True) | Q(campana__isnull=True, subcampana__isnull=False)),

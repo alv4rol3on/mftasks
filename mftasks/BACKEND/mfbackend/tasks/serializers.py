@@ -491,7 +491,7 @@ class TaskSerializer(serializers.ModelSerializer):
             if not subcampana:
                 raise serializers.ValidationError({"subcampana": "La subcampaña es obligatoria."})
             # resolver id -> objeto
-            from campanas.models import SubCampana
+            from entidades.models import SubCampana
             subcampana_obj = None
             try:
                 if isinstance(subcampana, int):

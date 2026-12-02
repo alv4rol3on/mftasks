@@ -84,8 +84,7 @@ INSTALLED_APPS = [
     #apps
     "tasks",
     "usuarios",
-    "clientes",
-    "campanas"
+    "entidades",
 ]
 
 AUTH_USER_MODEL = "usuarios.User"

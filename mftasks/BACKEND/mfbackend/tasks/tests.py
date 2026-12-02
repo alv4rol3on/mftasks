@@ -12,7 +12,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from campanas.models import Campana, PermisoCampana, SubCampana
+from entidades.models import Campana, PermisoCampana, SubCampana
 from usuarios.models import (
     Equipo,
     EquipoMiembro,

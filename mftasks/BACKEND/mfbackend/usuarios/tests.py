@@ -6,7 +6,7 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from campanas.models import Campana, SubCampana
+from entidades.models import Campana, SubCampana
 
 from .azure import AzureTokenValidationError
 from .disponibilidad import excluir_no_disponibles
@@ -1560,3 +1560,86 @@ class NivelCreacionJerarquiaTestCase(APITestCase):
         self.assertIsNone(nuevo.superior_id)
         self.assertEqual(self.nivel_a.superior_id, nuevo.pk)
         self.assertEqual(nuevo.nombre, f"NIVEL {len(ordenados)}")
+
+
+class NivelEliminacionTestCase(APITestCase):
+    """Eliminación de niveles con reasignación y vista previa."""
+
+    def setUp(self):
+        from .jerarquia import renumerar_niveles
+
+        self.admin = _crear_usuario("admin-elimina-nivel@empresa.com")
+        self.admin.tipo_usuario = "ADMINISTRADOR"
+        self.admin.save(update_fields=["tipo_usuario"])
+
+        self.nivel6 = Nivel.objects.create(nombre="tmp6")
+        self.nivel5 = Nivel.objects.create(nombre="tmp5", superior=self.nivel6)
+        self.nivel4 = Nivel.objects.create(nombre="tmp4", superior=self.nivel5)
+        self.nivel3 = Nivel.objects.create(nombre="tmp3", superior=self.nivel4)
+        self.nivel2 = Nivel.objects.create(nombre="tmp2", superior=self.nivel3)
+        self.nivel1 = Nivel.objects.create(nombre="tmp1", superior=self.nivel2)
+
+        renumerar_niveles()
+        self.client.force_authenticate(user=self.admin)
+
+    def test_previsualiza_reasignacion_y_renumeracion(self):
+        total = Nivel.objects.filter(es_sistema=False).count()
+
+        res = self.client.get(
+            reverse("nivel-previsualizar-eliminacion", args=[self.nivel5.pk])
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.assertTrue(res.data["puede_eliminar"])
+
+        afectados = {item["id"]: item for item in res.data["niveles_afectados"]}
+        self.assertIn(self.nivel6.pk, afectados)
+        self.assertIn(self.nivel4.pk, afectados)
+
+        self.assertEqual(
+            afectados[self.nivel6.pk]["nombre_nuevo"], f"NIVEL {total - 1}"
+        )
+        self.assertEqual(
+            afectados[self.nivel4.pk]["superior_nuevo"], self.nivel6.pk
+        )
+
+    def test_elimina_nivel_intermedio_y_renumera(self):
+        preview = self.client.get(
+            reverse("nivel-previsualizar-eliminacion", args=[self.nivel5.pk])
+        )
+        self.assertEqual(preview.status_code, status.HTTP_200_OK, preview.data)
+        esperados = {
+            item["id"]: item for item in preview.data["niveles_finales"]
+        }
+
+        res = self.client.delete(
+            reverse("nivel-detail", args=[self.nivel5.pk])
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+
+        self.assertFalse(Nivel.objects.filter(pk=self.nivel5.pk).exists())
+        self.nivel6.refresh_from_db()
+        self.nivel4.refresh_from_db()
+        self.nivel3.refresh_from_db()
+
+        self.assertEqual(self.nivel6.nombre, esperados[self.nivel6.pk]["nombre_nuevo"])
+        self.assertIsNone(self.nivel6.superior_id)
+        self.assertEqual(self.nivel4.superior_id, self.nivel6.pk)
+        self.assertEqual(self.nivel4.nombre, esperados[self.nivel4.pk]["nombre_nuevo"])
+        self.assertEqual(self.nivel3.nombre, esperados[self.nivel3.pk]["nombre_nuevo"])
+
+    def test_no_elimina_si_hay_usuarios(self):
+        usuario = _crear_usuario("con-nivel@empresa.com")
+        UserNivel.objects.create(usuario=usuario, nivel=self.nivel5)
+
+        preview = self.client.get(
+            reverse("nivel-previsualizar-eliminacion", args=[self.nivel5.pk])
+        )
+        self.assertEqual(preview.status_code, status.HTTP_200_OK, preview.data)
+        self.assertFalse(preview.data["puede_eliminar"])
+        self.assertEqual(preview.data["usuarios_count"], 1)
+
+        res = self.client.delete(
+            reverse("nivel-detail", args=[self.nivel5.pk])
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertTrue(Nivel.objects.filter(pk=self.nivel5.pk).exists())

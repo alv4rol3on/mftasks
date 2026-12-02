@@ -251,3 +251,186 @@ def renumerar_niveles():
 def nombre_nivel(nivel):
     """Etiqueta legible de una fase de aprobación."""
     return NOMBRES_ROL.get(nivel, nivel)
+
+
+def _profundidad_mapa(nivel_id, padres, vistos=None):
+    """Profundidad de un nodo usando un mapa id -> superior_id."""
+    vistos = vistos or set()
+    distancia = 0
+    actual = padres.get(nivel_id)
+    while actual is not None and actual not in vistos:
+        vistos.add(actual)
+        distancia += 1
+        actual = padres.get(actual)
+    return distancia
+
+
+def _renumeracion_tras_eliminar(nivel):
+    """Simula la jerarquía sin `nivel` y devuelve los nombres resultantes.
+
+    Los hijos directos del nivel eliminado pasan a depender de su superior.
+    No modifica la base de datos.
+    """
+    from .models import Nivel
+
+    niveles = list(Nivel.objects.filter(es_sistema=False))
+    padres = {n.pk: n.superior_id for n in niveles}
+
+    for hijo in Nivel.objects.filter(superior=nivel):
+        padres[hijo.pk] = nivel.superior_id
+    padres.pop(nivel.pk, None)
+
+    restantes = [n for n in niveles if n.pk != nivel.pk]
+    total = len(restantes)
+    ordenados = sorted(
+        restantes,
+        key=lambda n: (_profundidad_mapa(n.pk, padres), -n.pk),
+    )
+
+    nombres = {}
+    superiores = {}
+    for indice, n in enumerate(ordenados):
+        nombres[n.pk] = f"NIVEL {total - indice}"
+        superiores[n.pk] = padres.get(n.pk)
+
+    return restantes, nombres, superiores
+
+
+def previsualizar_eliminacion_nivel(nivel):
+    """Resumen de los cambios que produciría eliminar un nivel."""
+    from .models import Equipo
+
+    if nivel.es_sistema:
+        return {
+            "puede_eliminar": False,
+            "motivo": "Los niveles de sistema no se pueden eliminar.",
+            "usuarios_count": 0,
+            "usuarios": [],
+            "nivel": {"id": nivel.pk, "nombre": nivel.nombre},
+            "niveles_afectados": [],
+            "equipos_afectados": [],
+        }
+
+    usuarios = list(
+        nivel.usuarios.select_related("usuario").all()
+    )
+    restantes, nombres, superiores = _renumeracion_tras_eliminar(nivel)
+
+    niveles_finales = []
+    niveles_afectados = []
+    for item in restantes:
+        nuevo_nombre = nombres.get(item.pk, item.nombre)
+        nuevo_superior = superiores.get(item.pk)
+        final = {
+            "id": item.pk,
+            "nombre_actual": item.nombre,
+            "nombre_nuevo": nuevo_nombre,
+            "superior_actual": item.superior_id,
+            "superior_nuevo": nuevo_superior,
+        }
+        niveles_finales.append(final)
+        if (
+            nuevo_nombre != item.nombre
+            or nuevo_superior != item.superior_id
+        ):
+            niveles_afectados.append(final)
+
+    equipos_afectados = []
+    for equipo in Equipo.objects.filter(nivel=nivel).select_related("lider"):
+        nuevo = None
+        if equipo.lider_id:
+            try:
+                nuevo = nivel_efectivo(equipo.lider)
+            except Exception:
+                nuevo = None
+        if nuevo is None or nuevo.pk == nivel.pk:
+            nuevo = nivel.superior
+        equipos_afectados.append(
+            {
+                "id": equipo.pk,
+                "nombre": equipo.nombre,
+                "nivel_actual": nivel.nombre,
+                "nivel_nuevo": (
+                    nombres.get(nuevo.pk, nuevo.nombre) if nuevo else None
+                ),
+            }
+        )
+
+    usuarios_data = [
+        {
+            "id": un.usuario_id,
+            "nombre": f"{un.usuario.nombres} {un.usuario.apellidos}".strip(),
+            "email": un.usuario.email,
+        }
+        for un in usuarios
+    ]
+
+    puede = not usuarios
+    return {
+        "puede_eliminar": puede,
+        "motivo": (
+            None
+            if puede
+            else f"Hay {len(usuarios)} usuario(s) con este nivel."
+        ),
+        "usuarios_count": len(usuarios),
+        "usuarios": usuarios_data,
+        "nivel": {"id": nivel.pk, "nombre": nivel.nombre},
+        "nuevo_superior": (
+            {
+                "id": nivel.superior_id,
+                "nombre": nombres.get(
+                    nivel.superior_id,
+                    nivel.superior.nombre if nivel.superior else None,
+                ),
+            }
+            if nivel.superior_id
+            else None
+        ),
+        "niveles_finales": niveles_finales,
+        "niveles_afectados": niveles_afectados,
+        "equipos_afectados": equipos_afectados,
+    }
+
+
+def eliminar_nivel(nivel):
+    """Elimina un nivel sin usuarios, reasignando su jerarquía.
+
+    Los hijos directos pasan a depender del superior del nivel eliminado y,
+    tras borrarlo, se renumeran las etiquetas de todos los niveles.
+    """
+    from django.db import transaction
+
+    from .models import Equipo, Nivel
+
+    if nivel.es_sistema:
+        raise ValueError("Los niveles de sistema no se pueden eliminar.")
+
+    cantidad = nivel.usuarios.count()
+    if cantidad:
+        raise ValueError(f"Hay {cantidad} usuario(s) con este nivel.")
+
+    resumen = previsualizar_eliminacion_nivel(nivel)
+
+    with transaction.atomic():
+        parent = nivel.superior
+        Nivel.objects.filter(superior=nivel).update(superior=parent)
+
+        for equipo in Equipo.objects.filter(nivel=nivel).select_related("lider"):
+            nuevo = None
+            if equipo.lider_id:
+                try:
+                    nuevo = nivel_efectivo(equipo.lider)
+                except Exception:
+                    nuevo = None
+            if nuevo is None or nuevo.pk == nivel.pk:
+                nuevo = parent
+            Equipo.objects.filter(pk=equipo.pk).update(nivel=nuevo)
+
+        nivel.delete()
+        renumerar_niveles()
+
+    return {
+        "detalle": "Nivel eliminado y niveles renumerados.",
+        "renombrados": resumen["niveles_afectados"],
+    }

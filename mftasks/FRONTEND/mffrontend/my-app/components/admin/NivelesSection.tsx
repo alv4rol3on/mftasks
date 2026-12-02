@@ -4,10 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 
 import { apiFetch } from "@/lib/api";
 
-import type { NivelInfo } from "@/lib/types";
+import type { NivelInfo, NivelPreviewEliminacion } from "@/lib/types";
 
 import styles from "./AdminSections.module.css";
 import NivelModal from "./NivelModal";
+import NivelEliminarModal from "./NivelEliminarModal";
 import IconButton from "@/components/ui/IconButton";
 
 type Props = {
@@ -64,6 +65,11 @@ export default function NivelesSection({ setMsg }: Props) {
 
   const [rolModalOpen, setRolModalOpen] = useState(false);
   const [rolEditando, setRolEditando] = useState<NivelInfo | null>(null);
+  const [previewEliminacion, setPreviewEliminacion] = useState<{
+    nivel: NivelInfo;
+    data: NivelPreviewEliminacion;
+  } | null>(null);
+  const [eliminando, setEliminando] = useState(false);
 
   // --------------------------------------------------
   // CARGA
@@ -127,26 +133,42 @@ export default function NivelesSection({ setMsg }: Props) {
     setRolModalOpen(true);
   };
 
-  const eliminar = async (rol: NivelInfo) => {
+  const solicitarEliminacion = async (rol: NivelInfo) => {
     const cantidad = contarUsuarios(rol);
     if (cantidad > 0) {
-      setMsg("Hay usuarios con este nivel");
-      return;
-    }
-    if (
-      !confirm(
-        `¿Eliminar el nivel "${rol.nombre}"? Esta acción no se puede deshacer.`
-      )
-    ) {
+      setMsg(`Hay ${cantidad} usuario(s) con este nivel`);
       return;
     }
     try {
-      await apiFetch(`/api/usuarios/niveles/${rol.id}/`, { method: "DELETE" });
-      setMsg("Nivel eliminado");
-      if (rolEditando?.id === rol.id) setRolModalOpen(false);
+      const data = await apiFetch<NivelPreviewEliminacion>(
+        `/api/usuarios/niveles/${rol.id}/previsualizar-eliminacion/`
+      );
+      if (!data.puede_eliminar) {
+        setMsg(data.motivo ?? "No se puede eliminar este nivel");
+        return;
+      }
+      setPreviewEliminacion({ nivel: rol, data });
+    } catch (e) {
+      setMsg(`Error: ${(e as Error).message}`);
+    }
+  };
+
+  const confirmarEliminacion = async () => {
+    if (!previewEliminacion) return;
+    const { nivel } = previewEliminacion;
+    setEliminando(true);
+    try {
+      await apiFetch(`/api/usuarios/niveles/${nivel.id}/`, {
+        method: "DELETE",
+      });
+      setMsg("Nivel eliminado y niveles renumerados");
+      if (rolEditando?.id === nivel.id) setRolModalOpen(false);
+      setPreviewEliminacion(null);
       await cargarRoles();
     } catch (e) {
       setMsg(`Error: ${(e as Error).message}`);
+    } finally {
+      setEliminando(false);
     }
   };
 
@@ -325,7 +347,7 @@ export default function NivelesSection({ setMsg }: Props) {
                               icon="trash"
                               variant="danger"
                               title="Eliminar nivel (solo si no está en uso)"
-                              onClick={() => eliminar(rol)}
+                              onClick={() => solicitarEliminacion(rol)}
                             />
                           </div>
                         </td>
@@ -348,6 +370,15 @@ export default function NivelesSection({ setMsg }: Props) {
             setMsg(m);
             await cargarRoles();
           }}
+        />
+      )}
+
+      {previewEliminacion && (
+        <NivelEliminarModal
+          preview={previewEliminacion.data}
+          onClose={() => setPreviewEliminacion(null)}
+          onConfirm={confirmarEliminacion}
+          confirmando={eliminando}
         />
       )}
     </div>

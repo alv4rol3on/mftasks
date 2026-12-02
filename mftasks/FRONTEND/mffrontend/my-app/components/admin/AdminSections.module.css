@@ -140,6 +140,34 @@
   cursor: not-allowed;
 }
 
+.btnDanger {
+  background: var(--color-danger, #d92d20);
+  color: #fff;
+  border: 1px solid var(--color-danger, #d92d20);
+  padding: 8px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.btnDanger:hover:not(:disabled) {
+  filter: brightness(0.92);
+}
+
+.btnDanger:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.dangerBox {
+  border: 1px solid color-mix(in srgb, var(--color-danger, #d92d20) 35%, var(--color-border));
+  background: color-mix(in srgb, var(--color-danger, #d92d20) 8%, var(--color-background));
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+
 .btnEdit {
   background: var(--color-background);
   color: var(--color-detail-header);

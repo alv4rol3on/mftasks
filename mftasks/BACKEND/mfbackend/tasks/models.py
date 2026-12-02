@@ -248,7 +248,7 @@ class Tarea(models.Model):
     )
 
     subcampana = models.ForeignKey(
-        "campanas.SubCampana",
+        "entidades.SubCampana",
         on_delete=models.PROTECT,
         related_name="tareas",
         null=True,
