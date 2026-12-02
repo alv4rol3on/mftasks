@@ -7,8 +7,7 @@ type Prioridad = string | null | undefined;
 const ETIQUETAS: Record<string, string> = {
   BAJA: "Baja",
   MEDIA: "Media",
-  ALTA: "Alta",
-  URGENTE: "Urgente",
+  ALTA: "Alta"
 };
 
 const ESTILOS: Record<string, { color: string; background: string; border: string }> = {
@@ -26,12 +25,7 @@ const ESTILOS: Record<string, { color: string; background: string; border: strin
     color: "var(--color-waiting)",
     background: "color-mix(in srgb, var(--color-waiting) 12%, var(--color-background))",
     border: "color-mix(in srgb, var(--color-waiting) 28%, var(--color-background))",
-  },
-  URGENTE: {
-    color: "var(--color-danger)",
-    background: "color-mix(in srgb, var(--color-danger) 12%, var(--color-background))",
-    border: "color-mix(in srgb, var(--color-danger) 28%, var(--color-background))",
-  },
+  }
 };
 
 export default function PrioridadBadge({
@@ -79,7 +73,6 @@ export default function PrioridadBadge({
 }
 
 export const PRIORIDAD_ORDEN: Record<string, number> = {
-  URGENTE: 4,
   ALTA: 3,
   MEDIA: 2,
   BAJA: 1,

@@ -25,8 +25,7 @@ const TIPOS_FALLBACK: TipoSolicitudCatalogo[] = [
 const PRIORIDADES_FALLBACK: PrioridadCatalogo[] = [
   { codigo: "BAJA", nombre: "Baja", orden: 1, color: "", activo: true },
   { codigo: "MEDIA", nombre: "Media", orden: 2, color: "", activo: true },
-  { codigo: "ALTA", nombre: "Alta", orden: 3, color: "", activo: true },
-  { codigo: "URGENTE", nombre: "Urgente", orden: 4, color: "", activo: true },
+  { codigo: "ALTA", nombre: "Alta", orden: 3, color: "", activo: true }
 ];
 
 type CatalogosContexto = {

@@ -222,19 +222,8 @@ export default function TaskDetailClienteModal({ tarea, onClose, onRefresh }: Pr
                       {tarea.estado_explicado}
                     </p>
                   )}
-                  {tarea.siguiente_paso &&
-                    tarea.estado !== "EN_ESPERA_SUPERIORES" &&
-                    tarea.estado !== "EN_ESPERA_EQUIPO" && (
-                    <p style={{ margin: 0, fontSize: 12, color: "var(--color-text-secondary)" }}>
-                      {tarea.siguiente_paso == "-" ? (
-                        null
-                      ) : (<strong style={{ color: "var(--color-text)" }}>Siguiente paso: {tarea.siguiente_paso}</strong>)
-                      }
-                    </p>
-                  )}
                   {tarea.motivo_demora &&
-                    tarea.estado !== "EN_ESPERA_SUPERIORES" &&
-                    tarea.estado !== "EN_ESPERA_EQUIPO" && (
+                    tarea.estado == "STAND_BY" && (
                     <p style={{ margin: 0, fontSize: 12, color: "var(--color-waiting)" }}>
                       <strong>Motivo:</strong> {tarea.motivo_demora}
                     </p>

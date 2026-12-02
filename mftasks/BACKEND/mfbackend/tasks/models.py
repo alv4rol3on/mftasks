@@ -274,25 +274,43 @@ class Tarea(models.Model):
             CheckConstraint(check=Q(progreso__gte=0, progreso__lte=100), name="chk_tarea_progreso_0_100"),
         ]
 
+
     def save(self, *args, **kwargs):
-        # La solicitud nace directamente en espera del equipo (líder) cuando:
-        #   - el nivel del equipo es la raíz (no tiene superiores), o
-        #   - el nivel del equipo tiene autoaprobación, o
-        #   - ningún superior de la cadena tiene permiso a la subcampaña.
         estado_en_espera = self.estado in self.ESTADOS_EN_ESPERA
+
         if self._state.adding and self.equipo_id and estado_en_espera:
-            from usuarios.jerarquia import niveles_aprobador_de_equipo
+            from usuarios.jerarquia import (
+                niveles_aprobador_de_equipo,
+                nivel_efectivo,
+            )
             from tasks.permissions import hay_aprobadores_con_permiso
 
-            nivel_equipo = getattr(self.equipo, "nivel", None)
-            auto_aprobar = bool(
-                nivel_equipo is not None
-                and getattr(nivel_equipo, "auto_aprobar", False)
+            # Obtener los niveles superiores del equipo.
+            niveles_superiores = niveles_aprobador_de_equipo(self.equipo)
+            ids_superiores = {nivel.pk for nivel in niveles_superiores}
+
+            # Obtener el nivel efectivo del solicitante.
+            nivel_solicitante = (
+                nivel_efectivo(self.solicitante)
+                if self.solicitante_id
+                else None
             )
 
+            # Solo se aplica autoaprobación si el solicitante
+            # pertenece a un nivel superior al del equipo.
+            auto_aprobar_solicitante = bool(
+                nivel_solicitante
+                and nivel_solicitante.pk in ids_superiores
+                and nivel_solicitante.auto_aprobar
+            )
+
+            # Pasa directamente al líder únicamente si:
+            # 1. El equipo no tiene niveles superiores.
+            # 2. El solicitante es superior y tiene autoaprobación.
+            # 3. Ningún superior tiene permiso para la subcampaña.
             if (
-                not niveles_aprobador_de_equipo(self.equipo)
-                or auto_aprobar
+                not niveles_superiores
+                or auto_aprobar_solicitante
                 or not hay_aprobadores_con_permiso(self)
             ):
                 self.paso_aprobacion = self.PasoAprobacion.LIDER
@@ -304,7 +322,6 @@ class Tarea(models.Model):
 
         if not self.ticket:
             from .services.tickets import asignar_ticket_tarea
-
             asignar_ticket_tarea(self)
 
         if (
@@ -312,7 +329,6 @@ class Tarea(models.Model):
             and self.estado in self.ESTADOS_EN_ESPERA
             and not self.fecha_limite_aprobacion
         ):
-
             from .services.tiempo_laboral import sumar_tiempo_laboral
 
             horas = ConfiguracionAprobacion.obtener().horas_limite
@@ -323,6 +339,7 @@ class Tarea(models.Model):
             )
 
         super().save(*args, **kwargs)
+
 
     def __str__(self):
         return f"[{self.ticket}] {self.asunto}" if self.ticket else self.asunto

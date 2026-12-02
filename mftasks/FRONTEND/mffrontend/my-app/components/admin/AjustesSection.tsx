@@ -569,7 +569,7 @@ export default function AjustesSection({ setMsg }: Props) {
 
             <div className={styles.settingsNote}>
               <strong>Importante:</strong>{" "}
-              La alerta se envía a esta hora a todos los equipos. Si se cambia
+              La alerta se envía a esta hora a todos usuarios con las notificaciones por correo habilitadas. Si se cambia
               la hora, el nuevo horario se aplica el mismo día.
             </div>
             <div className={styles.settingsActions}>

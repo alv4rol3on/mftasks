@@ -274,10 +274,15 @@ def es_aprobador_de_tarea(user, tarea):
     # =========================================================
     # FASE LÍDER
     # =========================================================
+    
     if paso == "LIDER":
-        # Con autoaprobación la solicitud nace directamente en revisión del
-        # líder y los superiores no pueden aprobar ni rechazar.
-        return es_lider_del_equipo(user, equipo)
+        # El líder y el sublíder activo del equipo pueden resolver
+        # solicitudes que estén en espera del equipo.
+        return (
+            es_lider_del_equipo(user, equipo)
+            or es_sub_lider(user, equipo)
+        )
+
 
     # =========================================================
     # FASE APROBACIÓN JERÁRQUICA

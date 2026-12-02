@@ -3220,12 +3220,41 @@ class ConfiguracionAprobacionViewSet(
         return obj
 
     def perform_update(self, serializer):
+        from datetime import timedelta
+        from .services.tiempo_laboral import sumar_tiempo_laboral
+
         with transaction.atomic():
+            # Recuperar configuración anterior
+            configuracion = ConfiguracionAprobacion.obtener()
+            horas_anteriores = configuracion.horas_limite
+
+            # Completar únicamente solicitudes antiguas
+            # que todavía no tengan fecha límite registrada.
+            pendientes = Tarea.objects.filter(
+                estado__in=Tarea.ESTADOS_EN_ESPERA,
+                activo=True,
+                fecha_limite_aprobacion__isnull=True,
+            )
+
+            tareas_actualizadas = []
+
+            for tarea in pendientes.iterator():
+                tarea.fecha_limite_aprobacion = sumar_tiempo_laboral(
+                    tarea.fecha_creacion,
+                    timedelta(hours=horas_anteriores),
+                )
+                tareas_actualizadas.append(tarea)
+
+            if tareas_actualizadas:
+                Tarea.objects.bulk_update(
+                    tareas_actualizadas,
+                    ["fecha_limite_aprobacion"],
+                    batch_size=200,
+                )
+
+            # Actualizar la configuración global.
+            # No recalcular las fechas ya existentes.
             serializer.save()
-
-            from .services.plazos import recalcular_plazos_pendientes
-
-            recalcular_plazos_pendientes()
 
 
 class TipoSolicitudViewSet(
