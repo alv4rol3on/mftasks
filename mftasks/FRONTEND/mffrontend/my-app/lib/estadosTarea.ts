@@ -18,7 +18,7 @@ export const ESTADOS_EN_PROCESO: EstadoFiltro[] = [
 
 export const OPCIONES_ESTADO_TAREA: OpcionEstado[] = [
   { value: "EN_REVISION_FINAL", label: "En revisión final" },
-  { value: "APROBADO", label: "Aprobado" },
+  //{ value: "APROBADO", label: "Aprobado" },
   { value: "EN_DESARROLLO", label: "En desarrollo" },
   { value: "STAND_BY", label: "Stand-by" },
   { value: "FUERA_DE_TIEMPO", label: "Fuera de tiempo" },

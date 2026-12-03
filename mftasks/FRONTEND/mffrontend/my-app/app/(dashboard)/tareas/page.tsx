@@ -68,6 +68,26 @@ export default function TareasPage() {
     hidratado
   );
 
+  // Consulta independiente: las solicitudes APROBADO no dependen de los
+  // filtros ni del rango de fechas de la tabla principal.
+  const {
+    tareas: tareasAprobadas,
+    cargando: cargandoAprobadas,
+    error: errorAprobadas,
+    cargar: cargarAprobadas,
+  } = useTareas({ estado: ["APROBADO"] }, hidratado);
+
+  // Mantiene actualizada la tabla de aprobadas incluso cuando los WebSockets
+  // están disponibles; así se reflejan los cambios de estado sin esperar
+  // a que el usuario modifique los filtros.
+  useEffect(() => {
+    if (!hidratado) return;
+    const intervalo = setInterval(() => {
+      void cargarAprobadas();
+    }, 30000);
+    return () => clearInterval(intervalo);
+  }, [hidratado, cargarAprobadas]);
+
   useEffect(() => {
     if (!hidratado || wsDisponible) return;
     const intervalo = setInterval(() => {
@@ -291,71 +311,117 @@ export default function TareasPage() {
 
   return (
     <div className={styles.page}>
-      <header className={styles.pageHeader}>
-        <div>
-          <h2 className={styles.title}>Tareas en desarrollo</h2>
-          <p className={styles.subtitle}>Seguimiento de solicitudes, subtareas, dependencias y tiempos de entrega.</p>
-        </div>
-        <div className={styles.headerMeta}>
-          <span className={styles.resultCount} aria-live="polite">
-            {tareas.length} resultado{tareas.length === 1 ? "" : "s"}
-          </span>
-        </div>
-      </header>
+      {(cargandoAprobadas || tareasAprobadas.length > 0 || errorAprobadas) && (
+        <section aria-labelledby="solicitudes-aprobadas-title">
+          <header className={styles.pageHeader}>
+            <div>
+              <h3 id="solicitudes-aprobadas-title" className={styles.title}>
+                Solicitudes aprobadas
+              </h3>
+              <p className={styles.subtitle}>
+                Solicitudes que ya fueron aprobadas y aún están pendientes de asignación.
+              </p>
+            </div>
+          </header>
 
-      <TaskFilters
-        entidadId={filtroEntidad}
-        onEntidadChange={setFiltroEntidad}
-        campanaId={filtroCampana}
-        subcampanaId={filtroSubcampana}
-        onCampanaChange={({ campanaId, subcampanaId }) => {
-          setFiltroCampana(campanaId);
-          setFiltroSubcampana(subcampanaId);
-        }}
-        estado={filtroEstado}
-        onEstadoChange={handleEstadoChange}
-        prioridad={filtroPrioridad}
-        onPrioridadChange={setFiltroPrioridad}
-        campoFecha={campoFecha}
-        onCampoFechaChange={setCampoFecha}
-        desde={desde}
-        onDesdeChange={setDesde}
-        hasta={hasta}
-        onHastaChange={setHasta}
-        busqueda={busqueda}
-        onBusquedaChange={setBusqueda}
-        onBuscar={handleBuscar}
-        onLimpiar={limpiarFiltros}
-        hayFiltros={hayFiltros}
-      />
+          {errorAprobadas && tareasAprobadas.length > 0 && (
+            <div className={styles.inlineError} role="alert">
+              No se pudo actualizar la lista de aprobadas: {errorAprobadas}
+            </div>
+          )}
 
-      {error && tareas.length > 0 && (
-        <div className={styles.inlineError} role="alert">
-          {error}
-        </div>
+          {cargandoAprobadas && tareasAprobadas.length === 0 ? (
+            <div className={styles.loadingPanel} aria-label="Cargando solicitudes aprobadas">
+              <span className={styles.srOnly}>Cargando solicitudes aprobadas…</span>
+              <div className={styles.skeletonRow} />
+              <div className={styles.skeletonRow} />
+            </div>
+          ) : errorAprobadas && tareasAprobadas.length === 0 ? (
+            <div className={`${styles.statePanel} ${styles.errorPanel}`} role="alert">
+              <div>
+                <strong>No se pudieron cargar las solicitudes aprobadas</strong>
+                <p>{errorAprobadas}</p>
+                <button type="button" className={styles.retryButton} onClick={() => cargarAprobadas()}>
+                  Reintentar
+                </button>
+              </div>
+            </div>
+          ) : tareasAprobadas.length > 0 ? (
+            <TaskTableEnDesarrollo tareas={tareasAprobadas} soloAprobadas/>
+          ) : null}
+        </section>
       )}
 
-      {mostrarCargando ? (
-        <div className={styles.loadingPanel} aria-label="Cargando tareas">
-          <span className={styles.srOnly}>Cargando tareas…</span>
-          <div className={styles.skeletonRow} />
-          <div className={styles.skeletonRow} />
-          <div className={styles.skeletonRow} />
-          <div className={styles.skeletonRow} />
-        </div>
-      ) : mostrarError ? (
-        <div className={`${styles.statePanel} ${styles.errorPanel}`} role="alert">
+      <section className={styles.taskSection}>
+
+        <header className={styles.pageHeader}>
           <div>
-            <strong>No se pudieron cargar las tareas</strong>
-            <p>{error}</p>
-            <button type="button" className={styles.retryButton} onClick={() => cargar()}>
-              Reintentar
-            </button>
+            <h3 id="tareas-desarrollo-title" className={styles.title}>
+              Tareas en desarrollo
+            </h3>
+            <p className={styles.subtitle}>
+              Seguimiento de solicitudes, subtareas, dependencias y tiempos de entrega.
+            </p>
           </div>
+        </header>
+        <div className={styles.filtersContainer}>
+          <TaskFilters
+            entidadId={filtroEntidad}
+            onEntidadChange={setFiltroEntidad}
+            campanaId={filtroCampana}
+            subcampanaId={filtroSubcampana}
+            onCampanaChange={({ campanaId, subcampanaId }) => {
+              setFiltroCampana(campanaId);
+              setFiltroSubcampana(subcampanaId);
+            }}
+            estado={filtroEstado}
+            onEstadoChange={handleEstadoChange}
+            prioridad={filtroPrioridad}
+            onPrioridadChange={setFiltroPrioridad}
+            campoFecha={campoFecha}
+            onCampoFechaChange={setCampoFecha}
+            desde={desde}
+            onDesdeChange={setDesde}
+            hasta={hasta}
+            onHastaChange={setHasta}
+            busqueda={busqueda}
+            onBusquedaChange={setBusqueda}
+            onBuscar={handleBuscar}
+            onLimpiar={limpiarFiltros}
+            hayFiltros={hayFiltros}
+          />
         </div>
-      ) : (
-        <TaskTableEnDesarrollo tareas={tareas} />
-      )}
+
+
+        {error && tareas.length > 0 && (
+          <div className={styles.inlineError} role="alert">
+            {error}
+          </div>
+        )}
+
+        {mostrarCargando ? (
+          <div className={styles.loadingPanel} aria-label="Cargando tareas">
+            <span className={styles.srOnly}>Cargando tareas…</span>
+            <div className={styles.skeletonRow} />
+            <div className={styles.skeletonRow} />
+            <div className={styles.skeletonRow} />
+            <div className={styles.skeletonRow} />
+          </div>
+        ) : mostrarError ? (
+          <div className={`${styles.statePanel} ${styles.errorPanel}`} role="alert">
+            <div>
+              <strong>No se pudieron cargar las tareas</strong>
+              <p>{error}</p>
+              <button type="button" className={styles.retryButton} onClick={() => cargar()}>
+                Reintentar
+              </button>
+            </div>
+          </div>
+        ) : (
+          <TaskTableEnDesarrollo tareas={tareas} />
+        )}
+      </section>
+
     </div>
   );
 }

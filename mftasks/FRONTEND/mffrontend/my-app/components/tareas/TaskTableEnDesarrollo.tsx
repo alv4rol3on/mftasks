@@ -67,7 +67,7 @@ function ProgresoTarea({ tarea }: { tarea: Task }) {
         aria-valuenow={porcentaje}
       >
         <span
-          className={`${tarea.estado === "CANCELADO" ? styles.progressBarCancelado : styles.progressBar } ${porcentaje === 100 ? styles.progressBarDone : ""}`}
+          className={`${tarea.estado === "CANCELADO" ? styles.progressBarCancelado : styles.progressBar} ${porcentaje === 100 ? styles.progressBarDone : ""}`}
           style={{ width: `${porcentaje}%` }}
         />
       </div>
@@ -79,10 +79,12 @@ function FilaTarea({
   tarea,
   conPendiente,
   onSelect,
+  soloAprobadas = false,
 }: {
   tarea: Task;
   conPendiente: boolean;
   onSelect: (tarea: Task) => void;
+  soloAprobadas?: boolean;
 }) {
   const contador = useContador(tarea.id);
   const fueraDeTiempo = tarea.estado === "EN_DESARROLLO" && !!contador?.con_retraso;
@@ -144,55 +146,68 @@ function FilaTarea({
           <span className={styles.pendingNote}>Tienes subtareas pendientes por completar</span>
         )}
       </td>
+      {soloAprobadas && (<td data-label="Solicitante" className={styles.subjectCell}>
+          {tarea.solicitante_nombre}
+      </td>)}
 
-      <td data-label="Equipo" data-col="equipo" className={styles.teamCell}>
-        {tarea.equipo_nombre || "Sin equipo"}
-      </td>
+      {!soloAprobadas && (
+        <td data-label="Equipo" data-col="equipo" className={styles.teamCell}>
+          {tarea.equipo_nombre || "Sin equipo"}
+        </td>
+      )}
 
-      <td data-label="Estado" data-col="estado">
-        <TaskStatusBadge estado={tarea.estado} fueraDeTiempo={fueraDeTiempo} />
-      </td>
+      {!soloAprobadas && (
+        <td data-label="Estado" data-col="estado">
+          <TaskStatusBadge estado={tarea.estado} fueraDeTiempo={fueraDeTiempo} />
+        </td>
+      )}
 
-      <td data-label="Entrega / tiempo" data-col="entrega" className={styles.deliveryCell}>
-       {tarea.estado === "SOLUCIONADO" || tarea.estado === "EN_REVISION_FINAL" ?(
-        <span className={styles.deliveryDate}>
-          {tarea.estado === "EN_REVISION_FINAL" ? "Finalizado" : "Solucionado"}: {formatearFechaEntrega(tarea.fecha_solucion)}
-        </span>
-       ):
-       tarea.estado === "CANCELADO" ?(
-        <span className={styles.deliveryDate}>-</span>
-       ):
-       (
-        <span className={styles.deliveryDate}>Entrega aprox: {formatearFechaEntrega(tarea.fecha_entrega_aproximada)}</span>
-       )}
-        <span className={styles.counter}>
-          {tarea.estado === "APROBADO"
-            ? "Por asignar"
-            : tarea.estado === "RECHAZADO"
-              ? "Rechazado"
-              : mostrarContador
-                ? (
-                  <TaskCountdown
-                    tareaId={tarea.id}
-                    estado={tarea.estado}
-                    tiempoTomadoFormateado={tarea.tiempo_tomado_formateado}
-                  />
-                )
-                : null}
-        </span>
-      </td>
+      {!soloAprobadas && (
+        <td data-label="Entrega / tiempo" data-col="entrega" className={styles.deliveryCell}>
+          {tarea.estado === "SOLUCIONADO" || tarea.estado === "EN_REVISION_FINAL" ? (
+            <span className={styles.deliveryDate}>
+              {tarea.estado === "EN_REVISION_FINAL" ? "Finalizado" : "Solucionado"}: {formatearFechaEntrega(tarea.fecha_solucion)}
+            </span>
+          ) :
+            tarea.estado === "CANCELADO" ? (
+              <span className={styles.deliveryDate}>-</span>
+            ) :
+              (
+                <span className={styles.deliveryDate}>Entrega aprox: {formatearFechaEntrega(tarea.fecha_entrega_aproximada)}</span>
+              )}
+          <span className={styles.counter}>
+            {tarea.estado === "APROBADO"
+              ? "Por asignar"
+              : tarea.estado === "RECHAZADO"
+                ? "Rechazado"
+                : mostrarContador
+                  ? (
+                    <TaskCountdown
+                      tareaId={tarea.id}
+                      estado={tarea.estado}
+                      tiempoTomadoFormateado={tarea.tiempo_tomado_formateado}
+                    />
+                  )
+                  : null}
+          </span>
+        </td>
+      )}
 
-      <td data-label="Progreso" data-col="progreso">
-        <ProgresoTarea tarea={tarea} />
-      </td>
+      {!soloAprobadas && (
+        <td data-label="Progreso" data-col="progreso">
+          <ProgresoTarea tarea={tarea} />
+        </td>
+      )}
     </tr>
   );
 }
 
 export default function TaskTableEnDesarrollo({
   tareas,
+  soloAprobadas = false,
 }: {
   tareas: Task[];
+  soloAprobadas?: boolean;
 }) {
   const router = useRouter();
   const { prioridadOrdenMap } = useCatalogos();
@@ -281,10 +296,11 @@ export default function TaskTableEnDesarrollo({
                 <tr>
                   <th scope="col">Fecha solicitud</th>
                   <th scope="col">Solicitud</th>
-                  <th scope="col" data-col="equipo">Equipo</th>
-                  <th scope="col" data-col="estado">Estado</th>
-                  <th scope="col" data-col="entrega">Entrega / tiempo</th>
-                  <th scope="col" data-col="progreso">Progreso</th>
+                  {soloAprobadas && <th scope="col">Solicitante</th>}
+                  {!soloAprobadas && <th scope="col" data-col="equipo">Equipo</th>}
+                  {!soloAprobadas && <th scope="col" data-col="estado">Estado</th>}
+                  {!soloAprobadas && <th scope="col" data-col="entrega">Entrega / tiempo</th>}
+                  {!soloAprobadas && <th scope="col" data-col="progreso">Progreso</th>}
                 </tr>
               </thead>
               <tbody>
@@ -294,6 +310,7 @@ export default function TaskTableEnDesarrollo({
                     tarea={tarea}
                     conPendiente={tienePendienteEnTarea(tarea)}
                     onSelect={abrirTarea}
+                    soloAprobadas={soloAprobadas}
                   />
                 ))}
               </tbody>

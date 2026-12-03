@@ -61,8 +61,8 @@ export default function TareaDetalle({
   const idsContador = useMemo(
     () =>
       tareaIdContador != null &&
-      estadoTarea === "EN_DESARROLLO" &&
-      activoTarea !== false
+        estadoTarea === "EN_DESARROLLO" &&
+        activoTarea !== false
         ? [tareaIdContador]
         : [],
     [tareaIdContador, estadoTarea, activoTarea]
@@ -313,23 +313,29 @@ export default function TareaDetalle({
             </div>
             <h2 className={styles.headerTitle}>{tarea.asunto}</h2>
             <div className={styles.headerMeta}>
-              <span className={styles.headerTimer} title="Tiempo laboral restante o utilizado">
-                {tarea.estado === "APROBADO"
-                  ? "Aún no iniciada"
-                  : tarea.estado === "RECHAZADO" || tarea.estado === "CANCELADO"
-                    ? "Sin temporizador"
-                    : tarea.estado === "EN_REVISION_FINAL" || tarea.estado === "SOLUCIONADO"
-                      ? `Tiempo laboral utilizado: ${tarea.tiempo_tomado_formateado ?? "00:00:00"}`
-                      : tarea.estado === "EN_DESARROLLO" && tarea.activo === false
-                        ? "Tarea inactiva"
-                        : (
-                          <TaskCountdown
-                            tareaId={tarea.id}
-                            estado={tarea.estado}
-                            tiempoTomadoFormateado={tarea.tiempo_tomado_formateado}
-                          />
-                        )}
-              </span>
+              {tarea.estado !== "RECHAZADO" &&
+                tarea.estado !== "CANCELADO" && (
+                  <span
+                    className={styles.headerTimer}
+                    title="Tiempo laboral restante o utilizado"
+                  >
+                    {tarea.estado === "APROBADO"
+                      ? "Aún no iniciada"
+                      : tarea.estado === "EN_REVISION_FINAL" ||
+                        tarea.estado === "SOLUCIONADO"
+                        ? `Tiempo laboral utilizado: ${tarea.tiempo_tomado_formateado ?? "00:00:00"
+                        }`
+                        : tarea.estado === "EN_DESARROLLO" && tarea.activo === false
+                          ? "Tarea inactiva"
+                          : (
+                            <TaskCountdown
+                              tareaId={tarea.id}
+                              estado={tarea.estado}
+                              tiempoTomadoFormateado={tarea.tiempo_tomado_formateado}
+                            />
+                          )}
+                  </span>
+                )}
               {puedeIniciar && (
                 <button
                   type="button"

@@ -1,7 +1,1 @@
-con respecto a Plazo para aprobar o rechazar solicitudes:
-cuando se realice un cambio, las solicitudes creadas previamente al cambio no se veran afectadas, no se reduciran ni aumentaran su tiempo de respuesta
-
-el Motivo en los modals de /mis-solicitudes no deberian estar a menos que sea un stand by mostrando el Motivo
-tampoco debe estar eso de siguiente paso
-
-Si un colaborador de nivel superior que tiene el permiso de autoaprobar le envia una solicitud a un equipo cuyo lider tiene un nivel inferior, este se salta la revisión de superiores y pasa a revision de lider
+mejor que los filtros esten al lado derecho en pantallas grandes y arriba en pantallas pequeñas
