@@ -206,8 +206,9 @@ class Nivel(models.Model):
     auto_aprobar = models.BooleanField(
         default=False,
         help_text=(
-            "Si está activo, las solicitudes de equipos de este nivel saltan la "
-            "fase de aprobadores y pasan directo a revisión del líder."
+            "Si está activo, cuando un usuario de este nivel (superior al del "
+            "equipo destino) crea una solicitud, se salta la fase de aprobadores "
+            "y pasa directo a revisión del líder."
         ),
     )
 

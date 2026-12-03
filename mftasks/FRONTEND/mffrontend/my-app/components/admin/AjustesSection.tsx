@@ -421,7 +421,8 @@ export default function AjustesSection({ setMsg }: Props) {
               Si una solicitud no recibe respuesta de aprobación o rechazo dentro del plazo,
               será rechazada automáticamente.
               El plazo se cuenta únicamente durante el horario laboral configurado.
-              Al guardar, se recalcularán las solicitudes pendientes; las cerradas no se alteran.
+              Al guardar, las solicitudes ya creadas conservan su plazo; el nuevo
+              plazo se aplica únicamente a las solicitudes nuevas.
             </div>
             <div className={styles.settingsActions}>
               <button

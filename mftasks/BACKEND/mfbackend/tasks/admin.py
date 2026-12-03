@@ -185,6 +185,45 @@ class ConfiguracionAprobacionAdmin(admin.ModelAdmin):
     list_display = ("horas_limite",)
     fields = ("horas_limite",)
 
+    def save_model(self, request, obj, form, change):
+        from datetime import timedelta
+
+        from .services.tiempo_laboral import sumar_tiempo_laboral
+
+        horas_anteriores = None
+        if change:
+            previa = ConfiguracionAprobacion.objects.filter(pk=obj.pk).first()
+            if previa is not None:
+                horas_anteriores = previa.horas_limite
+
+        super().save_model(request, obj, form, change)
+
+        if horas_anteriores is None:
+            return
+
+        # Las solicitudes creadas antes del cambio conservan su plazo.
+        # Solo se completan las antiguas que no tengan fecha registrada.
+        pendientes = Tarea.objects.filter(
+            estado__in=Tarea.ESTADOS_EN_ESPERA,
+            activo=True,
+            fecha_limite_aprobacion__isnull=True,
+        )
+
+        tareas_actualizadas = []
+        for tarea in pendientes.iterator():
+            tarea.fecha_limite_aprobacion = sumar_tiempo_laboral(
+                tarea.fecha_creacion,
+                timedelta(hours=horas_anteriores),
+            )
+            tareas_actualizadas.append(tarea)
+
+        if tareas_actualizadas:
+            Tarea.objects.bulk_update(
+                tareas_actualizadas,
+                ["fecha_limite_aprobacion"],
+                batch_size=200,
+            )
+
     def has_add_permission(self, request):
         return not ConfiguracionAprobacion.objects.exists()
 

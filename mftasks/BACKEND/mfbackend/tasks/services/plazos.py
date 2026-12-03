@@ -7,36 +7,17 @@ from ..models import ConfiguracionAprobacion, Tarea
 from .tiempo_laboral import sumar_tiempo_laboral
 
 
-def recalcular_plazos_pendientes() -> None:
-    """Recalcula los vencimientos abiertos con la configuración actual.
+def recalcular_confirmaciones_pendientes() -> None:
+    """Recalcula el vencimiento de las soluciones pendientes de confirmar.
 
-    - Aprobaciones: solicitudes aún en espera de superiores o del equipo.
-    - Confirmaciones: soluciones pendientes de confirmación del cliente.
+    Solo afecta al plazo de confirmación del cliente. El plazo de aprobación
+    de las solicitudes existentes nunca se recalcula: se fija al crear la
+    solicitud y se conserva aunque cambie la configuración.
     """
     config = ConfiguracionAprobacion.obtener()
     ahora = timezone.now()
 
     with transaction.atomic():
-        aprobaciones = []
-        for tarea in (
-            Tarea.objects
-            .filter(estado__in=Tarea.ESTADOS_EN_ESPERA, activo=True)
-            .only("id", "fecha_creacion", "fecha_limite_aprobacion")
-            .iterator()
-        ):
-            tarea.fecha_limite_aprobacion = sumar_tiempo_laboral(
-                tarea.fecha_creacion,
-                timedelta(hours=config.horas_limite),
-            )
-            aprobaciones.append(tarea)
-
-        if aprobaciones:
-            Tarea.objects.bulk_update(
-                aprobaciones,
-                ["fecha_limite_aprobacion"],
-                batch_size=200,
-            )
-
         confirmaciones = []
         for tarea in (
             Tarea.objects

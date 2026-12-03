@@ -333,10 +333,14 @@ class TaskSerializer(serializers.ModelSerializer):
         return es_aprobador_de_tarea(request.user, obj)
 
     def get_auto_aprobada(self, obj):
-        equipo = getattr(obj, "equipo", None)
-        nivel_equipo = getattr(equipo, "nivel", None)
-        return bool(
-            nivel_equipo is not None and getattr(nivel_equipo, "auto_aprobar", False)
+        # Indica que la fase de aprobadores se omitió (por autoaprobación del
+        # solicitante, por no tener superiores o por no haber aprobadores con
+        # permiso). Se usa para mostrarla como "omitida" en la interfaz.
+        if obj.paso_aprobacion == Tarea.PasoAprobacion.APROBADORES:
+            return False
+        return not any(
+            aprobacion.nivel == Tarea.PasoAprobacion.APROBADORES
+            for aprobacion in obj.aprobaciones.all()
         )
 
     def get_subtareas(self, obj):

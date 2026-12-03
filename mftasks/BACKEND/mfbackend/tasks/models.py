@@ -281,27 +281,18 @@ class Tarea(models.Model):
         if self._state.adding and self.equipo_id and estado_en_espera:
             from usuarios.jerarquia import (
                 niveles_aprobador_de_equipo,
-                nivel_efectivo,
+                solicitante_autoaprueba_equipo,
             )
             from tasks.permissions import hay_aprobadores_con_permiso
 
-            # Obtener los niveles superiores del equipo.
+            # Niveles superiores del equipo destino.
             niveles_superiores = niveles_aprobador_de_equipo(self.equipo)
-            ids_superiores = {nivel.pk for nivel in niveles_superiores}
 
-            # Obtener el nivel efectivo del solicitante.
-            nivel_solicitante = (
-                nivel_efectivo(self.solicitante)
-                if self.solicitante_id
-                else None
-            )
-
-            # Solo se aplica autoaprobación si el solicitante
-            # pertenece a un nivel superior al del equipo.
-            auto_aprobar_solicitante = bool(
-                nivel_solicitante
-                and nivel_solicitante.pk in ids_superiores
-                and nivel_solicitante.auto_aprobar
+            # Solo se aplica autoaprobación si el solicitante pertenece a un
+            # nivel superior al del equipo y ese nivel tiene auto_aprobar.
+            auto_aprobar_solicitante = solicitante_autoaprueba_equipo(
+                self.solicitante,
+                self.equipo,
             )
 
             # Pasa directamente al líder únicamente si:

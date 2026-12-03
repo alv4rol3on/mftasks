@@ -201,7 +201,7 @@ export default function TaskDetailClienteModal({ tarea, onClose, onRefresh }: Pr
 
           {tab === "detalle" ? (
             <>
-              {(tarea.estado_explicado || tarea.siguiente_paso || tarea.motivo_demora) && (
+              {(tarea.estado_explicado || tarea.motivo_demora) && (
                 <div
                   style={{
                     gridColumn: "1 / -1",
@@ -320,33 +320,10 @@ export default function TaskDetailClienteModal({ tarea, onClose, onRefresh }: Pr
                   className={styles.descriptionBox}
                 />
 
-                {tarea.estado == "RECHAZADO" && (
-                  <>
-                    <h3>Motivo de rechazo</h3>
-                    <div className={styles.descriptionBox}>{tarea.motivo_rechazo}</div>
-                  </>
-                )}
-
-                {tarea.estado === "CANCELADO" && (
-                  <>
-                    <h3>Motivo de cancelación</h3>
-                    <div className={styles.descriptionBox}>{tarea.motivo_cancelacion || "Sin motivo registrado."}</div>
-                  </>
-                )}
-
                 {tarea.estado === "STAND_BY" && (
                   <>
                     <h3>Motivo de la pausa</h3>
                     <div className={styles.descriptionBox}>{tarea.motivo_standby}</div>
-                  </>
-                )}
-
-                {tarea.motivo_rechazo_reapertura && (
-                  <>
-                    <h3>Motivo del rechazo de reapertura</h3>
-                    <div className={styles.descriptionBox}>
-                      {tarea.motivo_rechazo_reapertura}
-                    </div>
                   </>
                 )}
 

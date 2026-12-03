@@ -143,6 +143,32 @@ def niveles_aprobador_de_equipo(equipo):
     return cadena_aprobacion(_nivel_de_equipo(equipo))
 
 
+def nivel_es_superior_de_equipo(nivel, equipo):
+    """True si `nivel` pertenece a la cadena de aprobación del equipo.
+
+    Es decir, si el nivel está estrictamente por encima del nivel del equipo
+    (y por tanto por encima del nivel de su líder).
+    """
+    nivel = get_nivel(nivel)
+    if nivel is None:
+        return False
+    return nivel.pk in {
+        aprobador.pk for aprobador in niveles_aprobador_de_equipo(equipo)
+    }
+
+
+def solicitante_autoaprueba_equipo(solicitante, equipo):
+    """True si un solicitante superior puede saltar la fase de aprobadores.
+
+    Requiere que el nivel efectivo del solicitante esté por encima del nivel
+    del equipo destino y que ese nivel tenga `auto_aprobar` activo.
+    """
+    nivel = nivel_efectivo(solicitante)
+    if nivel is None or not nivel.auto_aprobar:
+        return False
+    return nivel_es_superior_de_equipo(nivel, equipo)
+
+
 def niveles_aprobador_para(valor):
     """Nombres de los niveles aprobadores.
 

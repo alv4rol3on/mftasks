@@ -3221,6 +3221,7 @@ class ConfiguracionAprobacionViewSet(
 
     def perform_update(self, serializer):
         from datetime import timedelta
+        from .services.plazos import recalcular_confirmaciones_pendientes
         from .services.tiempo_laboral import sumar_tiempo_laboral
 
         with transaction.atomic():
@@ -3253,8 +3254,12 @@ class ConfiguracionAprobacionViewSet(
                 )
 
             # Actualizar la configuración global.
-            # No recalcular las fechas ya existentes.
+            # No recalcular las fechas de aprobación ya existentes.
             serializer.save()
+
+            # El plazo de confirmación sí se recalcula con la nueva
+            # configuración (solo aprobación es inmutable).
+            recalcular_confirmaciones_pendientes()
 
 
 class TipoSolicitudViewSet(

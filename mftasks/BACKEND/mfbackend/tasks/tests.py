@@ -1503,45 +1503,62 @@ class AprobacionPorEquipoTestCase(APITestCase):
         self.assertEqual(tarea_ger.estado, Tarea.Estado.APROBADO)
         self.assertEqual(tarea_ger.paso_aprobacion, "COMPLETADO")
 
-    def test_rol_con_autoaprobacion_pasa_a_lider(self):
-        # El rol del equipo con autoaprobación omite la fase de aprobadores.
-        rol_auto = Nivel.objects.create(nombre="GTR_AUTO", auto_aprobar=True, puede_liderar=True)
-        lider_auto = _crear_usuario("liderauto@empresa.com")
-        UserNivel.objects.create(usuario=lider_auto, nivel=rol_auto)
-        equipo_auto = Equipo.objects.create(nombre="Equipo Auto", lider=lider_auto)
-        tarea_auto = Tarea.objects.create(
-            asunto="Solicitud auto",
+    def test_solicitante_superior_con_autoaprobacion_pasa_a_lider(self):
+        # Un superior con auto_aprobar que crea la solicitud omite aprobadores.
+        nivel_gerente = UserNivel.objects.select_related("nivel").get(
+            usuario=self.gerente
+        ).nivel
+        nivel_gerente.auto_aprobar = True
+        nivel_gerente.save(update_fields=["auto_aprobar"])
+
+        tarea = Tarea.objects.create(
+            asunto="Solicitud de superior auto",
             descripcion="d",
             subcampana=self.sub,
             estado=Tarea.Estado.EN_ESPERA_SUPERIORES,
-            equipo=equipo_auto,
+            equipo=self.equipo,
+            solicitante=self.gerente,
         )
-        tarea_auto.refresh_from_db()
-        self.assertEqual(tarea_auto.paso_aprobacion, "LIDER")
-        self.assertEqual(tarea_auto.estado, Tarea.Estado.EN_ESPERA_EQUIPO)
+        tarea.refresh_from_db()
+        self.assertEqual(tarea.paso_aprobacion, "LIDER")
+        self.assertEqual(tarea.estado, Tarea.Estado.EN_ESPERA_EQUIPO)
+
+    def test_solicitante_superior_sin_autoaprobacion_pasa_por_aprobadores(self):
+        # Sin auto_aprobar, aunque sea superior, se revisa por aprobadores.
+        tarea = Tarea.objects.create(
+            asunto="Solicitud de superior normal",
+            descripcion="d",
+            subcampana=self.sub,
+            estado=Tarea.Estado.EN_ESPERA_SUPERIORES,
+            equipo=self.equipo,
+            solicitante=self.gerente,
+        )
+        tarea.refresh_from_db()
+        self.assertEqual(tarea.paso_aprobacion, "APROBADORES")
+        self.assertEqual(tarea.estado, Tarea.Estado.EN_ESPERA_SUPERIORES)
 
     def _crear_equipo_auto(self, nombre="Equipo Auto Sub"):
-        """Crea un equipo con rol autoaprobado que sí tiene superiores reales."""
-        slug = nombre.lower().replace(" ", "_")
-        rol_jefe = Nivel.objects.get(nombre__iexact="JEFE")
-        rol_auto = Nivel.objects.create(
-            nombre=f"rol_{slug}",
-            auto_aprobar=True,
-            puede_liderar=True,
-            superior=rol_jefe,
-        )
-        lider_auto = _crear_usuario(f"{slug}@empresa.com")
-        UserNivel.objects.create(usuario=lider_auto, nivel=rol_auto)
-        equipo_auto = Equipo.objects.create(nombre=nombre, lider=lider_auto)
+        """Crea una solicitud de un superior con auto_aprobar a un equipo inferior.
+
+        Devuelve (líder del equipo, tarea).
+        """
+        nivel_gerente = UserNivel.objects.select_related("nivel").get(
+            usuario=self.gerente
+        ).nivel
+        nivel_gerente.auto_aprobar = True
+        nivel_gerente.save(update_fields=["auto_aprobar"])
+
+        equipo = Equipo.objects.create(nombre=nombre, lider=self.lider)
         tarea = Tarea.objects.create(
             asunto="Solicitud auto con superiores",
             descripcion="d",
             subcampana=self.sub,
             estado=Tarea.Estado.EN_ESPERA_SUPERIORES,
-            equipo=equipo_auto,
+            equipo=equipo,
+            solicitante=self.gerente,
         )
         tarea.refresh_from_db()
-        return lider_auto, tarea
+        return self.lider, tarea
 
     def test_superior_no_ve_autoaprobada_en_bandeja(self):
         _, tarea = self._crear_equipo_auto("Equipo Auto Ver")

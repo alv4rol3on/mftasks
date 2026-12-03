@@ -587,7 +587,10 @@ class RecalculoPlazosConfiguracionTestCase(APITestCase):
 
         self.client.force_authenticate(user=self.admin)
 
-    def test_guardar_configuracion_recalcula_solo_pendientes(self):
+    def test_guardar_configuracion_no_altera_plazos_de_aprobacion_existentes(self):
+        plazo_aprobacion_original = self.tarea_espera.fecha_limite_aprobacion
+        self.assertIsNotNone(plazo_aprobacion_original)
+
         res = self.client.patch(
             "/api/tasks/configuracion-aprobacion/1/",
             {"horas_limite": 2, "horas_confirmacion": 3},
@@ -599,13 +602,13 @@ class RecalculoPlazosConfiguracionTestCase(APITestCase):
         self.tarea_confirmacion.refresh_from_db()
         self.tarea_cerrada.refresh_from_db()
 
+        # La solicitud creada antes del cambio conserva su plazo exacto.
         self.assertEqual(
             self.tarea_espera.fecha_limite_aprobacion,
-            sumar_tiempo_laboral(
-                self.tarea_espera.fecha_creacion,
-                timedelta(hours=2),
-            ),
+            plazo_aprobacion_original,
         )
+
+        # La confirmación sí se recalcula con la nueva configuración.
         self.assertEqual(
             self.tarea_confirmacion.fecha_limite_confirmacion,
             sumar_tiempo_laboral(
@@ -613,6 +616,8 @@ class RecalculoPlazosConfiguracionTestCase(APITestCase):
                 timedelta(hours=3),
             ),
         )
+
+        # Las solicitudes cerradas no se alteran.
         self.assertGreater(
             self.tarea_cerrada.fecha_limite_aprobacion,
             timezone.now() + timedelta(days=20),
@@ -620,6 +625,23 @@ class RecalculoPlazosConfiguracionTestCase(APITestCase):
         self.assertGreater(
             self.tarea_cerrada.fecha_limite_confirmacion,
             timezone.now() + timedelta(days=20),
+        )
+
+        # Una solicitud creada después del cambio usa el plazo nuevo.
+        tarea_nueva = Tarea.objects.create(
+            asunto="Creada despues del cambio",
+            descripcion="d",
+            equipo=self.equipo,
+            estado=Tarea.Estado.EN_ESPERA_SUPERIORES,
+        )
+        tarea_nueva.refresh_from_db()
+        esperado = sumar_tiempo_laboral(
+            tarea_nueva.fecha_creacion,
+            timedelta(hours=2),
+        )
+        self.assertLess(
+            abs(tarea_nueva.fecha_limite_aprobacion - esperado),
+            timedelta(seconds=2),
         )
 
     def test_horas_confirmacion_cero_confirma_pendientes(self):
