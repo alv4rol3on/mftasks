@@ -1,1 +1,5 @@
-mejor que los filtros esten al lado derecho en pantallas grandes y arriba en pantallas pequeñas
+-mejor que los filtros esten al lado derecho en pantallas grandes y arriba en pantallas pequeñas
+-quitar flitro de fecha de(solicitud, aprobacion, entrega) dejarlo solo en solicitud
+-en /tareas dividir por tabs las solicitudes aprobadas y en desarrollo
+-en mis-solicitudes, similar a /tareas se deberia devidir pero esta vez en las soliictudes abiertas(solo filtro de estado, no fecha) y  las cerradas
+-cambiar botones por svg 

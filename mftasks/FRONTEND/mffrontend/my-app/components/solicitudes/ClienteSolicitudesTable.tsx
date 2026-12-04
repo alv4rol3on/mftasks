@@ -42,7 +42,7 @@ export default function ClienteSolicitudesTable({ tareas, onSelect }: Props) {
     <>
       <div className={styles.taskTableContainer}>
         {tareas.length === 0 ? (
-          <div className={styles.noTasks}>No hay solicitudes con ese filtro</div>
+          <div className={styles.noTasks}>No se han encontrado solicitudes</div>
         ) : (
           <table className={styles.taskTable}>
             <thead>
