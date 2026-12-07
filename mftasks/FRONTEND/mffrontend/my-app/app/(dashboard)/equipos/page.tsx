@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { apiFetch } from "@/lib/api";
 import { getUsuarioActual } from "@/lib/auth";
@@ -56,6 +56,111 @@ type UsuarioCandidato = {
   activo?: boolean;
 };
 
+type IntegrantesScope = {
+  incluye_superiores: boolean;
+  incluye_inferiores: boolean;
+  incluye_mismo_nivel: boolean;
+  solo_inferiores_directos: boolean;
+};
+
+const alcanceTieneOpcion = (value: IntegrantesScope) =>
+  value.incluye_superiores ||
+  value.incluye_inferiores ||
+  value.incluye_mismo_nivel ||
+  value.solo_inferiores_directos;
+
+function IntegrantesScopeFields({
+  value,
+  onChange,
+}: {
+  value: IntegrantesScope;
+  onChange: (next: IntegrantesScope) => void;
+}) {
+  const solo = value.solo_inferiores_directos;
+
+  const cambiar = (campo: keyof IntegrantesScope, checked: boolean) => {
+    if (campo === "solo_inferiores_directos") {
+      onChange({
+        ...value,
+        solo_inferiores_directos: checked,
+        incluye_superiores: checked ? false : value.incluye_superiores,
+        incluye_inferiores: checked ? false : value.incluye_inferiores,
+        incluye_mismo_nivel: checked ? false : value.incluye_mismo_nivel,
+      });
+      return;
+    }
+
+    onChange({
+      ...value,
+      [campo]: checked,
+      solo_inferiores_directos: checked
+        ? false
+        : value.solo_inferiores_directos,
+    });
+  };
+
+  const fila: CSSProperties = {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    fontSize: 13,
+    fontWeight: 400,
+    color: "var(--color-text)",
+    cursor: "pointer",
+  };
+
+  const opciones = [
+    {
+      campo: "incluye_superiores" as const,
+      label: "Integrantes de niveles superiores",
+    },
+    {
+      campo: "incluye_inferiores" as const,
+      label: "Integrantes de niveles inferiores",
+    },
+    {
+      campo: "incluye_mismo_nivel" as const,
+      label: "Integrantes del mismo nivel",
+    },
+  ];
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      {opciones.map(({ campo, label }) => (
+        <label
+          key={campo}
+          style={{ ...fila, opacity: solo ? 0.55 : 1, cursor: solo ? "not-allowed" : "pointer" }}
+        >
+          <input
+            type="checkbox"
+            checked={value[campo]}
+            disabled={solo}
+            onChange={(e) => cambiar(campo, e.target.checked)}
+          />
+          {label}
+        </label>
+      ))}
+
+      <label style={fila}>
+        <input
+          type="checkbox"
+          checked={solo}
+          onChange={(e) =>
+            cambiar("solo_inferiores_directos", e.target.checked)
+          }
+        />
+        Solo inferiores directos (excluye las demás opciones)
+      </label>
+
+      {!alcanceTieneOpcion(value) && (
+        <span style={{ fontSize: 12, color: "var(--color-danger)" }}>
+          Selecciona al menos una opción.
+        </span>
+      )}
+    </div>
+  );
+}
+
 export default function EquiposPage() {
   const [mounted, setMounted] = useState(false);
 
@@ -89,7 +194,10 @@ export default function EquiposPage() {
   const [modalRenombrar, setModalRenombrar] = useState<{
     equipo: EquipoInfo;
     nombre: string;
-    alcance_integrantes: "DIRECTO" | "CUALQUIER";
+    incluye_superiores: boolean;
+    incluye_inferiores: boolean;
+    incluye_mismo_nivel: boolean;
+    solo_inferiores_directos: boolean;
   } | null>(null);
   const [modalCambiarLider, setModalCambiarLider] = useState<{ equipo: EquipoInfo; usuarioId: string; busqueda: string } | null>(null);
   const [modalEliminar, setModalEliminar] = useState<EquipoInfo | null>(null);
@@ -163,11 +271,17 @@ export default function EquiposPage() {
   const [nuevo, setNuevo] = useState<{
     nombre: string;
     lider: string;
-    alcance_integrantes: "DIRECTO" | "CUALQUIER";
+    incluye_superiores: boolean;
+    incluye_inferiores: boolean;
+    incluye_mismo_nivel: boolean;
+    solo_inferiores_directos: boolean;
   }>({
     nombre: "",
     lider: "",
-    alcance_integrantes: "DIRECTO",
+    incluye_superiores: false,
+    incluye_inferiores: false,
+    incluye_mismo_nivel: false,
+    solo_inferiores_directos: true,
   });
 
 
@@ -531,7 +645,10 @@ export default function EquiposPage() {
     setNuevo({
       nombre: "",
       lider: "",
-      alcance_integrantes: "DIRECTO",
+      incluye_superiores: false,
+      incluye_inferiores: false,
+      incluye_mismo_nivel: false,
+      solo_inferiores_directos: true,
     });
     setLiderBusqueda("");
     setLiderTipoFiltro("todos");
@@ -556,16 +673,27 @@ export default function EquiposPage() {
       return;
     }
 
+    if (!alcanceTieneOpcion(nuevo)) {
+      setMensaje("Selecciona al menos una opción de integrantes admitidos.");
+      return;
+    }
+
     try {
       setMensaje(null);
 
       const body: {
         nombre: string;
         lider?: string;
-        alcance_integrantes: "DIRECTO" | "CUALQUIER";
+        incluye_superiores: boolean;
+        incluye_inferiores: boolean;
+        incluye_mismo_nivel: boolean;
+        solo_inferiores_directos: boolean;
       } = {
         nombre,
-        alcance_integrantes: nuevo.alcance_integrantes,
+        incluye_superiores: nuevo.incluye_superiores,
+        incluye_inferiores: nuevo.incluye_inferiores,
+        incluye_mismo_nivel: nuevo.incluye_mismo_nivel,
+        solo_inferiores_directos: nuevo.solo_inferiores_directos,
       };
       if (esAdmin) {
         body.lider = codigoLider;
@@ -582,7 +710,10 @@ export default function EquiposPage() {
       setNuevo({
         nombre: "",
         lider: "",
-        alcance_integrantes: "DIRECTO",
+        incluye_superiores: false,
+        incluye_inferiores: false,
+        incluye_mismo_nivel: false,
+        solo_inferiores_directos: true,
       });
 
       await recargar();
@@ -597,7 +728,10 @@ export default function EquiposPage() {
     setModalRenombrar({
       equipo,
       nombre: equipo.nombre,
-      alcance_integrantes: equipo.alcance_integrantes ?? "DIRECTO",
+      incluye_superiores: equipo.incluye_superiores ?? false,
+      incluye_inferiores: equipo.incluye_inferiores ?? false,
+      incluye_mismo_nivel: equipo.incluye_mismo_nivel ?? false,
+      solo_inferiores_directos: equipo.solo_inferiores_directos ?? true,
     });
   };
 
@@ -610,13 +744,21 @@ export default function EquiposPage() {
       return;
     }
 
+    if (!alcanceTieneOpcion(modalRenombrar)) {
+      setMensaje("Selecciona al menos una opción de integrantes admitidos.");
+      return;
+    }
+
     setAccionEquipo(true);
     try {
       await apiFetch(`/api/usuarios/equipos/${modalRenombrar.equipo.id}/`, {
         method: "PATCH",
         body: JSON.stringify({
           nombre,
-          alcance_integrantes: modalRenombrar.alcance_integrantes,
+          incluye_superiores: modalRenombrar.incluye_superiores,
+          incluye_inferiores: modalRenombrar.incluye_inferiores,
+          incluye_mismo_nivel: modalRenombrar.incluye_mismo_nivel,
+          solo_inferiores_directos: modalRenombrar.solo_inferiores_directos,
         }),
       });
       setMensaje(`Equipo "${nombre}" actualizado correctamente.`);
@@ -1440,28 +1582,24 @@ export default function EquiposPage() {
                     />
                   </label>
 
-                  <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, fontWeight: 600, color: "var(--color-text)", marginTop: 12 }}>
-                    Integrantes admitidos
-                    <select
-                      value={modalRenombrar.alcance_integrantes}
-                      onChange={(e) =>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 12 }}>
+                    <span style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text)" }}>
+                      Integrantes admitidos
+                    </span>
+                    <IntegrantesScopeFields
+                      value={{
+                        incluye_superiores: modalRenombrar.incluye_superiores,
+                        incluye_inferiores: modalRenombrar.incluye_inferiores,
+                        incluye_mismo_nivel: modalRenombrar.incluye_mismo_nivel,
+                        solo_inferiores_directos: modalRenombrar.solo_inferiores_directos,
+                      }}
+                      onChange={(next) =>
                         setModalRenombrar((prev) =>
-                          prev
-                            ? {
-                                ...prev,
-                                alcance_integrantes: e.target.value as
-                                  | "DIRECTO"
-                                  | "CUALQUIER",
-                              }
-                            : prev
+                          prev ? { ...prev, ...next } : prev
                         )
                       }
-                      style={{ border: "1px solid var(--color-border)", borderRadius: 8, padding: "8px 10px", fontSize: 13, fontWeight: 400 }}
-                    >
-                      <option value="DIRECTO">Solo niveles inferiores directos</option>
-                      <option value="CUALQUIER">Cualquier nivel inferior</option>
-                    </select>
-                  </label>
+                    />
+                  </div>
 
                   <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 20 }}>
                   <button
@@ -1736,24 +1874,17 @@ export default function EquiposPage() {
                     />
                   </label>
 
-                  <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, fontWeight: 600, color: "var(--color-text)", marginTop: 12 }}>
-                    Integrantes admitidos
-                    <select
-                      value={nuevo.alcance_integrantes}
-                      onChange={(e) =>
-                        setNuevo((prev) => ({
-                          ...prev,
-                          alcance_integrantes: e.target.value as
-                            | "DIRECTO"
-                            | "CUALQUIER",
-                        }))
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 12 }}>
+                    <span style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text)" }}>
+                      Integrantes admitidos
+                    </span>
+                    <IntegrantesScopeFields
+                      value={nuevo}
+                      onChange={(next) =>
+                        setNuevo((prev) => ({ ...prev, ...next }))
                       }
-                      style={{ border: "1px solid var(--color-border)", borderRadius: 8, padding: "8px 10px", fontSize: 13, fontWeight: 400 }}
-                    >
-                      <option value="DIRECTO">Solo niveles inferiores directos</option>
-                      <option value="CUALQUIER">Cualquier nivel inferior</option>
-                    </select>
-                  </label>
+                    />
+                  </div>
 
                   {esAdmin && (
                   <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>

@@ -76,3 +76,32 @@ export const ESTADOS_SOLICITUD_POR_DEFECTO = estadosEnProceso(
 export const ESTADOS_SOLICITUD_TODOS = OPCIONES_ESTADO_SOLICITUD.map(
   (opcion) => opcion.value
 );
+
+/** Estados terminales: una solicitud cerrada ya no admite acciones. */
+export const ESTADOS_SOLICITUD_CERRADAS: EstadoFiltro[] = [
+  "SOLUCIONADO",
+  "RECHAZADO",
+  "CANCELADO",
+];
+
+const CERRADAS_SET = new Set(ESTADOS_SOLICITUD_CERRADAS);
+
+export const OPCIONES_ESTADO_SOLICITUD_CERRADAS: OpcionEstado[] =
+  OPCIONES_ESTADO_SOLICITUD.filter((opcion) => CERRADAS_SET.has(opcion.value));
+
+/**
+ * Todo lo que no es terminal continúa abierto. Se agrega "Aprobado" porque el
+ * catálogo base no lo expone como opción, pero para el cliente sigue activo.
+ */
+export const OPCIONES_ESTADO_SOLICITUD_ABIERTAS: OpcionEstado[] = [
+  { value: "APROBADO", label: "Aprobado" },
+  ...OPCIONES_ESTADO_SOLICITUD.filter(
+    (opcion) => !CERRADAS_SET.has(opcion.value)
+  ),
+];
+
+export const ESTADOS_SOLICITUD_ABIERTAS_POR_DEFECTO: EstadoFiltro[] =
+  OPCIONES_ESTADO_SOLICITUD_ABIERTAS.map((opcion) => opcion.value);
+
+export const ESTADOS_SOLICITUD_CERRADAS_POR_DEFECTO: EstadoFiltro[] =
+  OPCIONES_ESTADO_SOLICITUD_CERRADAS.map((opcion) => opcion.value);

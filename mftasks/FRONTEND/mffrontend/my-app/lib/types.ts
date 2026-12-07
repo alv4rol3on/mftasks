@@ -369,7 +369,10 @@ export interface EquipoInfo {
     nivel?: number | null;
     nivel_nombre?: string | null;
     nivel_color?: string | null;
-    alcance_integrantes?: "DIRECTO" | "CUALQUIER";
+    incluye_superiores?: boolean;
+    incluye_inferiores?: boolean;
+    incluye_mismo_nivel?: boolean;
+    solo_inferiores_directos?: boolean;
     niveles_integrantes_requeridos?: string[];
     activo: boolean;
     fecha_creacion?: string;

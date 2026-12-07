@@ -21,64 +21,68 @@
 }
 
 .neutral {
-  background: var(--color-background);
-  color: var(--color-text);
-  border-color: var(--color-border);
+  background: var(--color-solid-card);
+  color: var(--color-solid-text);
+  border-color: var(--color-solid-border);
 }
 
 .neutral:hover:not(:disabled) {
-  background: var(--color-surface);
+  background: var(--color-solid-surface);
 }
 
 .primary {
-  background: color-mix(in srgb, var(--color-detail-header) 10%, var(--color-background));
-  color: var(--color-detail-header);
-  border-color: color-mix(in srgb, var(--color-detail-header) 28%, var(--color-background));
+  background: var(--color-solid-primary);
+  color: var(--color-solid-on-accent);
+  border-color: var(--color-solid-primary);
 }
 
 .primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-detail-header) 16%, var(--color-background));
+  background: var(--color-solid-primary-hover);
+  border-color: var(--color-solid-primary-hover);
 }
 
 .info {
-  background: color-mix(in srgb, var(--color-in-progress) 10%, var(--color-background));
-  color: var(--color-in-progress);
-  border-color: color-mix(in srgb, var(--color-in-progress) 28%, var(--color-background));
+  background: var(--color-solid-info);
+  color: var(--color-solid-on-accent);
+  border-color: var(--color-solid-info);
 }
 
 .info:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-in-progress) 16%, var(--color-background));
+  background: var(--color-solid-info-hover);
+  border-color: var(--color-solid-info-hover);
 }
 
 .danger {
-  background: var(--color-danger);
-  color: var(--color-on-accent);
-  border-color: color-mix(in srgb, var(--color-danger) 30%, var(--color-background));
+  background: var(--color-solid-danger);
+  color: var(--color-solid-on-accent);
+  border-color: var(--color-solid-danger);
 }
 
 .danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-danger) 8%, var(--color-background));
-  color: var(--color-danger);
+  background: var(--color-solid-danger-hover);
+  border-color: var(--color-solid-danger-hover);
 }
 
 .success {
-  background: color-mix(in srgb, var(--color-done) 12%, var(--color-background));
-  color: var(--color-done);
-  border-color: color-mix(in srgb, var(--color-done) 30%, var(--color-background));
+  background: var(--color-solid-success);
+  color: var(--color-solid-on-accent);
+  border-color: var(--color-solid-success);
 }
 
 .success:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-done) 18%, var(--color-background));
+  background: var(--color-solid-success-hover);
+  border-color: var(--color-solid-success-hover);
 }
 
 .warning {
-  background: color-mix(in srgb, var(--color-waiting) 12%, var(--color-background));
-  color: var(--color-waiting);
-  border-color: color-mix(in srgb, var(--color-waiting) 30%, var(--color-background));
+  background: var(--color-solid-warning);
+  color: var(--color-solid-on-accent);
+  border-color: var(--color-solid-warning);
 }
 
 .warning:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-waiting) 18%, var(--color-background));
+  background: var(--color-solid-warning-hover);
+  border-color: var(--color-solid-warning-hover);
 }
 
 /* Botón de configuración: área de clic equilibrada y engranaje centrado */

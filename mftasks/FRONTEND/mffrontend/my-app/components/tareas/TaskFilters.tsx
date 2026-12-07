@@ -5,7 +5,7 @@ import MultiSelectCheckbox from "@/components/ui/MultiSelectCheckbox";
 import { useCatalogos } from "@/components/CatalogosProvider";
 import { ESTADOS_TAREA } from "@/app/(dashboard)/tareas/utils/tareasFilters";
 import { estadoIgnoraRangoFechas } from "@/lib/services/tareasService";
-import type { CampoFecha, EstadoFiltro } from "@/lib/services/tareasService";
+import type { EstadoFiltro } from "@/lib/services/tareasService";
 import styles from "./TaskFilters.module.css";
 
 type Props = {
@@ -18,8 +18,6 @@ type Props = {
     onEstadoChange: (estado: EstadoFiltro[]) => void;
     prioridad: string;
     onPrioridadChange: (prioridad: string) => void;
-    campoFecha: CampoFecha;
-    onCampoFechaChange: (campo: CampoFecha) => void;
     desde: string;
     onDesdeChange: (fecha: string) => void;
     hasta: string;
@@ -53,8 +51,6 @@ export default function TaskFilters({
     onEstadoChange,
     prioridad,
     onPrioridadChange,
-    campoFecha,
-    onCampoFechaChange,
     desde,
     onDesdeChange,
     hasta,
@@ -118,21 +114,6 @@ export default function TaskFilters({
                                 {opcion.nombre}
                             </option>
                         ))}
-                </select>
-            </label>
-
-            <label className={`${styles.field} ${styles.shortField}`}>
-                <span className={styles.label}>Fecha de</span>
-                <select
-                    value={campoFecha}
-                    onChange={(e) => onCampoFechaChange(e.target.value as CampoFecha)}
-                    className={styles.control}
-                    title={tituloFecha}
-                    disabled={fechaDeshabilitada}
-                >
-                    <option value="solicitud">Solicitud</option>
-                    <option value="entrega">Entrega</option>
-                    <option value="aprobacion">Aprobación</option>
                 </select>
             </label>
 

@@ -184,9 +184,10 @@ def niveles_aprobador_para(valor):
 def niveles_integrantes_requeridos(equipo):
     """Niveles admitidos como integrantes según la configuración del equipo.
 
-    - DIRECTO: hijos directos activos del nivel del líder.
-    - CUALQUIER: todos los niveles activos que estén debajo del nivel del
-      líder en la jerarquía.
+    - solo_inferiores_directos: hijos directos activos del nivel del líder.
+    - En caso contrario, se combinan las opciones activas:
+      superiores (ancestros), inferiores (descendientes transitivos) y mismo
+      nivel. Se excluyen niveles de sistema y se deduplica por pk.
     """
     from .models import Equipo, Nivel
 
@@ -194,16 +195,34 @@ def niveles_integrantes_requeridos(equipo):
     if nivel is None:
         return []
 
-    alcance = (
-        equipo.alcance_integrantes
-        if isinstance(equipo, Equipo)
-        else Equipo.AlcanceIntegrantes.DIRECTO
-    )
+    if not isinstance(equipo, Equipo):
+        return [n for n in Nivel.objects.filter(superior=nivel, activo=True) if not n.es_sistema]
 
-    if alcance == Equipo.AlcanceIntegrantes.CUALQUIER:
-        return [n for n in niveles_subordinados(nivel) if n.activo]
+    if equipo.solo_inferiores_directos:
+        return [
+            n
+            for n in Nivel.objects.filter(superior=nivel, activo=True)
+            if not n.es_sistema
+        ]
 
-    return list(Nivel.objects.filter(superior=nivel, activo=True))
+    resultado = []
+    vistos = set()
+
+    def agregar(niveles):
+        for item in niveles:
+            if not item.activo or item.es_sistema or item.pk in vistos:
+                continue
+            vistos.add(item.pk)
+            resultado.append(item)
+
+    if equipo.incluye_mismo_nivel:
+        agregar([nivel])
+    if equipo.incluye_superiores:
+        agregar(cadena_aprobacion(nivel))
+    if equipo.incluye_inferiores:
+        agregar(niveles_subordinados(nivel))
+
+    return resultado
 
 
 def _ordenar_niveles(niveles):

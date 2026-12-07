@@ -9,17 +9,25 @@ import CrearSolicitudModal from "@/components/cliente/CrearSolicitudModal";
 import TaskDetailClienteModal from "@/components/cliente/TaskDetailClienteModal";
 import ClienteSolicitudesTable from "@/components/solicitudes/ClienteSolicitudesTable";
 import MultiSelectCheckbox from "@/components/ui/MultiSelectCheckbox";
+import Tabs from "@/components/ui/Tabs";
 import { getUsuarioActual } from "@/lib/auth";
-import { rangoFechasPorDefecto } from "@/lib/fechas";
 import {
-  ESTADOS_SOLICITUD_POR_DEFECTO,
-  OPCIONES_ESTADO_SOLICITUD,
+  ESTADOS_SOLICITUD_ABIERTAS_POR_DEFECTO,
+  ESTADOS_SOLICITUD_CERRADAS_POR_DEFECTO,
+  OPCIONES_ESTADO_SOLICITUD_ABIERTAS,
+  OPCIONES_ESTADO_SOLICITUD_CERRADAS,
   estadosIguales,
   normalizarEstados,
 } from "@/lib/estadosTarea";
 import type { EstadoFiltro } from "@/lib/services/tareasService";
 
-type CampoFecha = "solicitud" | "entrega";
+type Tab = "abiertas" | "cerradas";
+
+const ESTADOS_MONITOREADOS = new Set([
+  "EN_DESARROLLO",
+  "REAPERTURA_PENDIENTE",
+  "EN_REVISION_FINAL",
+]);
 
 export default function MisSolicitudesPage() {
   const router = useRouter();
@@ -30,21 +38,32 @@ export default function MisSolicitudesPage() {
     dejarDeObservarTarea,
     wsDisponible,
   } = useTasksWebSocket();
-  const [tareas, setTareas] = useState<Task[]>([]);
+  const [tab, setTab] = useState<Tab>("abiertas");
+  const [tareasAbiertas, setTareasAbiertas] = useState<Task[]>([]);
+  const [tareasCerradas, setTareasCerradas] = useState<Task[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [filtro, setFiltro] = useState<EstadoFiltro[]>(
-    ESTADOS_SOLICITUD_POR_DEFECTO
+  const [filtroAbiertas, setFiltroAbiertas] = useState<EstadoFiltro[]>(
+    ESTADOS_SOLICITUD_ABIERTAS_POR_DEFECTO
   );
-  const [campoFecha, setCampoFecha] = useState<CampoFecha>("solicitud");
-  const rangoInicial = useMemo(() => rangoFechasPorDefecto(), []);
-  const [desde, setDesde] = useState(rangoInicial.desde);
-  const [hasta, setHasta] = useState(rangoInicial.hasta);
+  const [filtroCerradas, setFiltroCerradas] = useState<EstadoFiltro[]>(
+    ESTADOS_SOLICITUD_CERRADAS_POR_DEFECTO
+  );
   const [busqueda, setBusqueda] = useState("");
   const [busquedaDebounced, setBusquedaDebounced] = useState("");
   const [openCrear, setOpenCrear] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const { showToast } = useToast();
+
+  const esAbiertas = tab === "abiertas";
+  const opcionesActivas = esAbiertas
+    ? OPCIONES_ESTADO_SOLICITUD_ABIERTAS
+    : OPCIONES_ESTADO_SOLICITUD_CERRADAS;
+  const filtroActivo = esAbiertas ? filtroAbiertas : filtroCerradas;
+  const defaultActivo = esAbiertas
+    ? ESTADOS_SOLICITUD_ABIERTAS_POR_DEFECTO
+    : ESTADOS_SOLICITUD_CERRADAS_POR_DEFECTO;
+  const tareasActivas = esAbiertas ? tareasAbiertas : tareasCerradas;
 
   useEffect(() => {
     const t = setTimeout(() => setBusquedaDebounced(busqueda), 350);
@@ -60,38 +79,58 @@ export default function MisSolicitudesPage() {
   }, [router]);
 
   const cargar = useCallback(async () => {
-    try {
+    const q = busquedaDebounced.trim();
+
+    const construirParams = (
+      estados: EstadoFiltro[],
+      opciones: typeof OPCIONES_ESTADO_SOLICITUD_ABIERTAS,
+      defecto: EstadoFiltro[]
+    ) => {
       const params = new URLSearchParams();
       params.set("mis_solicitudes", "1");
-      normalizarEstados(filtro, OPCIONES_ESTADO_SOLICITUD).forEach(
-        (estado) => params.append("estado", estado)
-      );
-      if (desde) params.set("desde", desde);
-      if (hasta) params.set("hasta", hasta);
-      if (desde || hasta) {
-        params.set(
-          "campo_fecha",
-          campoFecha === "entrega" ? "entrega" : "creacion"
-        );
-      }
-      const q = busquedaDebounced.trim();
+      const normalizados = normalizarEstados(estados, opciones);
+      const efectivos = normalizados.length > 0 ? normalizados : defecto;
+      efectivos.forEach((estado) => params.append("estado", estado));
       if (q) params.set("search", q);
+      return params;
+    };
 
-      const data = await apiFetch<Task[]>(
-        `/api/tasks/tasks/?${params.toString()}`
+    const ordenar = (data: Task[]) =>
+      [...data].sort(
+        (a, b) =>
+          new Date(b.fecha_creacion).getTime() -
+          new Date(a.fecha_creacion).getTime()
       );
 
-      // ordenar más reciente primero como admin
-      const ordenadas = [...data].sort((a, b) => new Date(b.fecha_creacion).getTime() - new Date(a.fecha_creacion).getTime());
-      setTareas(ordenadas);
+    try {
+      const [abiertasData, cerradasData] = await Promise.all([
+        apiFetch<Task[]>(
+          `/api/tasks/tasks/?${construirParams(
+            filtroAbiertas,
+            OPCIONES_ESTADO_SOLICITUD_ABIERTAS,
+            ESTADOS_SOLICITUD_ABIERTAS_POR_DEFECTO
+          ).toString()}`
+        ),
+        apiFetch<Task[]>(
+          `/api/tasks/tasks/?${construirParams(
+            filtroCerradas,
+            OPCIONES_ESTADO_SOLICITUD_CERRADAS,
+            ESTADOS_SOLICITUD_CERRADAS_POR_DEFECTO
+          ).toString()}`
+        ),
+      ]);
+
+      setTareasAbiertas(ordenar(abiertasData));
+      setTareasCerradas(ordenar(cerradasData));
       setError(null);
     } catch (e) {
-      setError((e as Error).message);
-      showToast((e as Error).message, "error");
+      const msg = (e as Error).message;
+      setError(msg);
+      showToast(msg, "error");
     } finally {
       setCargando(false);
     }
-  }, [filtro, campoFecha, desde, hasta, busquedaDebounced, showToast]);
+  }, [filtroAbiertas, filtroCerradas, busquedaDebounced, showToast]);
 
   useEffect(() => {
     cargar();
@@ -105,17 +144,16 @@ export default function MisSolicitudesPage() {
     return () => clearInterval(intervalo);
   }, [wsDisponible, cargar]);
 
-  const idsTareas = useMemo(
-    () =>
-      tareas
-        .filter((t) =>
-          t.estado === "EN_DESARROLLO" ||
-          t.estado === "REAPERTURA_PENDIENTE" ||
-          t.estado === "EN_REVISION_FINAL"
-        )
-        .map((t) => t.id),
-    [tareas]
-  );
+  const idsTareas = useMemo(() => {
+    const relevantes = (lista: Task[]) =>
+      lista
+        .filter((t) => ESTADOS_MONITOREADOS.has(t.estado))
+        .map((t) => t.id);
+
+    return [
+      ...new Set([...relevantes(tareasAbiertas), ...relevantes(tareasCerradas)]),
+    ];
+  }, [tareasAbiertas, tareasCerradas]);
 
   const idsTareasKey = idsTareas.join(",");
 
@@ -139,8 +177,8 @@ export default function MisSolicitudesPage() {
       return;
     }
 
-    setTareas((actuales) =>
-      actuales.map((tarea) => {
+    const aplicar = (lista: Task[]) =>
+      lista.map((tarea) => {
         const evento = eventos[tarea.id];
 
         let actualizada = tarea;
@@ -187,33 +225,41 @@ export default function MisSolicitudesPage() {
         }
 
         return actualizada;
-      })
-    );
+      });
+
+    setTareasAbiertas(aplicar);
+    setTareasCerradas(aplicar);
   }, [eventos, subtareaEventos]);
 
-  const rangoDefecto = rangoFechasPorDefecto();
   const hayFiltros =
-    !estadosIguales(filtro, ESTADOS_SOLICITUD_POR_DEFECTO) ||
-    !!busqueda ||
-    desde !== rangoDefecto.desde ||
-    hasta !== rangoDefecto.hasta;
+    !estadosIguales(filtroActivo, defaultActivo) || !!busqueda;
 
   const handleEstadoChange = (seleccion: EstadoFiltro[]) => {
-    setFiltro(normalizarEstados(seleccion, OPCIONES_ESTADO_SOLICITUD));
+    const normalizados = normalizarEstados(seleccion, opcionesActivas);
+    const efectivos = normalizados.length > 0 ? normalizados : defaultActivo;
+
+    if (esAbiertas) {
+      setFiltroAbiertas(efectivos);
+    } else {
+      setFiltroCerradas(efectivos);
+    }
   };
 
   const limpiarFiltros = () => {
-    const r = rangoFechasPorDefecto();
-    setFiltro(ESTADOS_SOLICITUD_POR_DEFECTO);
-    setCampoFecha("solicitud");
-    setDesde(r.desde);
-    setHasta(r.hasta);
+    if (esAbiertas) {
+      setFiltroAbiertas(ESTADOS_SOLICITUD_ABIERTAS_POR_DEFECTO);
+    } else {
+      setFiltroCerradas(ESTADOS_SOLICITUD_CERRADAS_POR_DEFECTO);
+    }
     setBusqueda("");
   };
 
   const selected = useMemo(
-    () => tareas.find((t) => t.id === selectedId) ?? null,
-    [tareas, selectedId]
+    () =>
+      [...tareasAbiertas, ...tareasCerradas].find(
+        (t) => t.id === selectedId
+      ) ?? null,
+    [tareasAbiertas, tareasCerradas, selectedId]
   );
 
   if (cargando) {
@@ -261,46 +307,27 @@ export default function MisSolicitudesPage() {
         </button>
       </div>
 
+      <Tabs
+        ariaLabel="Vistas de mis solicitudes"
+        items={[
+          { id: "abiertas", label: "Abiertas" },
+          { id: "cerradas", label: "Cerradas" },
+        ]}
+        value={tab}
+        onChange={(id) => setTab(id as Tab)}
+      />
+
       {/* FILTROS patron admin */}
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 12, marginBottom: 12 }}>
         <MultiSelectCheckbox
-          options={OPCIONES_ESTADO_SOLICITUD}
-          value={filtro}
+          options={opcionesActivas}
+          value={filtroActivo}
           onChange={(seleccion) =>
             handleEstadoChange(seleccion as EstadoFiltro[])
           }
           textPrefix="Estado"
           buttonStyle={{ minWidth: 160 }}
         />
-        <select
-          value={campoFecha}
-          onChange={(e) => setCampoFecha(e.target.value as CampoFecha)}
-          title="Campo de fecha a filtrar"
-          style={{ border: "1px solid var(--color-border)", borderRadius: 8, padding: "8px 12px", fontSize: 13, minWidth: 160, background: "var(--color-background)", color: "var(--color-text)" }}
-        >
-          <option value="solicitud">Fecha de solicitud</option>
-          <option value="entrega">Fecha de entrega</option>
-        </select>
-        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--color-text-secondary)" }}>
-          Desde
-          <input
-            type="date"
-            value={desde}
-            max={hasta || undefined}
-            onChange={(e) => setDesde(e.target.value)}
-            style={{ border: "1px solid var(--color-border)", borderRadius: 8, padding: "8px 12px", fontSize: 13, background: "var(--color-background)", color: "var(--color-text)" }}
-          />
-        </label>
-        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--color-text-secondary)" }}>
-          Hasta
-          <input
-            type="date"
-            value={hasta}
-            min={desde || undefined}
-            onChange={(e) => setHasta(e.target.value)}
-            style={{ border: "1px solid var(--color-border)", borderRadius: 8, padding: "8px 12px", fontSize: 13, background: "var(--color-background)", color: "var(--color-text)" }}
-          />
-        </label>
         <input
           value={busqueda}
           onChange={(e) => setBusqueda(e.target.value)}
@@ -317,7 +344,7 @@ export default function MisSolicitudesPage() {
         )}
       </div>
 
-      <ClienteSolicitudesTable tareas={tareas} onSelect={(t) => setSelectedId(t.id)} />
+      <ClienteSolicitudesTable tareas={tareasActivas} onSelect={(t) => setSelectedId(t.id)} />
 
       <CrearSolicitudModal
         open={openCrear}

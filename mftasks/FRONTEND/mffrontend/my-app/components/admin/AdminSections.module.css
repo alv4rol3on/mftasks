@@ -537,6 +537,7 @@
 
 .campanaHead {
   background: var(--color-surface);
+  color: var(--color-text);
   padding: 8px 12px;
   display: flex;
   justify-content: space-between;
@@ -601,6 +602,7 @@
 .campanaTitle {
   font-weight: 700;
   font-size: 13px;
+  color: var(--color-text);
 }
 
 .campanaCode {
@@ -637,6 +639,15 @@
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 8px;
   padding: 12px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.entidadesGrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0 0 8px;
   width: 100%;
   box-sizing: border-box;
 }
@@ -711,6 +722,10 @@
   .subcampanasGrid {
     grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   }
+
+  .entidadesGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 768px) {
@@ -735,6 +750,10 @@
 
   .subcampanasGrid {
     grid-template-columns: 1fr 1fr;
+  }
+
+  .entidadesGrid {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .campanasList {
@@ -769,6 +788,10 @@
 
   .subcampanasGrid {
     grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .entidadesGrid {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -1010,20 +1033,53 @@
 
 .entidadesList {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--color-background);
 }
 
-.entidadChip {
+.entidadRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  min-width: 0;
+  transition: background .15s;
+}
+
+.entidadRow + .entidadRow {
+  border-top: 1px solid var(--color-border);
+}
+
+.entidadRow:hover {
+  background: var(--color-surface);
+}
+
+.entidadAvatar {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 4px 3px 10px;
-  border: 1px solid var(--color-border);
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
   border-radius: 999px;
-  background: var(--color-background);
-  color: var(--color-text);
+  background: color-mix(in srgb, var(--color-detail-header) 14%, var(--color-background));
+  color: var(--color-detail-header);
   font-size: 12px;
+  font-weight: 700;
+}
+
+.entidadNombre {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .campanaTitleWrap {

@@ -497,21 +497,18 @@ class EquipoCreacionPermisosTestCase(APITestCase):
             {
                 "nombre": "Equipo cualquier nivel",
                 "lider": self.gtr.codigo,
-                "alcance_integrantes": Equipo.AlcanceIntegrantes.CUALQUIER,
+                "incluye_inferiores": True,
+                "solo_inferiores_directos": False,
             },
             format="json",
         )
 
         self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
         equipo = Equipo.objects.get(nombre="Equipo cualquier nivel")
-        self.assertEqual(
-            equipo.alcance_integrantes,
-            Equipo.AlcanceIntegrantes.CUALQUIER,
-        )
-        self.assertEqual(
-            res.data["alcance_integrantes"],
-            Equipo.AlcanceIntegrantes.CUALQUIER,
-        )
+        self.assertTrue(equipo.incluye_inferiores)
+        self.assertFalse(equipo.solo_inferiores_directos)
+        self.assertTrue(res.data["incluye_inferiores"])
+        self.assertFalse(res.data["solo_inferiores_directos"])
 
     def test_admin_requiere_lider(self):
         self.client.force_authenticate(user=self.admin)
@@ -584,16 +581,44 @@ class EquipoAdminAccionesTestCase(APITestCase):
 
         res = self.client.patch(
             reverse("equipo-detail", args=[self.equipo.id]),
-            {"alcance_integrantes": Equipo.AlcanceIntegrantes.CUALQUIER},
+            {"incluye_inferiores": True, "solo_inferiores_directos": False},
             format="json",
         )
 
         self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
         self.equipo.refresh_from_db()
-        self.assertEqual(
-            self.equipo.alcance_integrantes,
-            Equipo.AlcanceIntegrantes.CUALQUIER,
+        self.assertTrue(self.equipo.incluye_inferiores)
+        self.assertFalse(self.equipo.solo_inferiores_directos)
+
+    def test_admin_rechaza_alcance_sin_opciones(self):
+        self.client.force_authenticate(user=self.admin)
+
+        res = self.client.patch(
+            reverse("equipo-detail", args=[self.equipo.id]),
+            {
+                "incluye_superiores": False,
+                "incluye_inferiores": False,
+                "incluye_mismo_nivel": False,
+                "solo_inferiores_directos": False,
+            },
+            format="json",
         )
+
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_admin_rechaza_alcance_exclusivo_combinado(self):
+        self.client.force_authenticate(user=self.admin)
+
+        res = self.client.patch(
+            reverse("equipo-detail", args=[self.equipo.id]),
+            {
+                "incluye_inferiores": True,
+                "solo_inferiores_directos": True,
+            },
+            format="json",
+        )
+
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_admin_elimina_equipo_sin_solicitudes_abiertas(self):
         self.client.force_authenticate(user=self.admin)
@@ -845,8 +870,11 @@ class AgregarMiembroRolesTestCase(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_agregar_nieto_cuando_alcance_cualquiera(self):
-        self.equipo.alcance_integrantes = Equipo.AlcanceIntegrantes.CUALQUIER
-        self.equipo.save(update_fields=["alcance_integrantes"])
+        self.equipo.incluye_inferiores = True
+        self.equipo.solo_inferiores_directos = False
+        self.equipo.save(
+            update_fields=["incluye_inferiores", "solo_inferiores_directos"]
+        )
 
         self.client.force_authenticate(user=self.jefe)
 
@@ -859,8 +887,11 @@ class AgregarMiembroRolesTestCase(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
 
     def test_candidatos_incluyen_nieto_cuando_alcance_cualquiera(self):
-        self.equipo.alcance_integrantes = Equipo.AlcanceIntegrantes.CUALQUIER
-        self.equipo.save(update_fields=["alcance_integrantes"])
+        self.equipo.incluye_inferiores = True
+        self.equipo.solo_inferiores_directos = False
+        self.equipo.save(
+            update_fields=["incluye_inferiores", "solo_inferiores_directos"]
+        )
 
         self.client.force_authenticate(user=self.jefe)
 
@@ -872,11 +903,72 @@ class AgregarMiembroRolesTestCase(APITestCase):
         ids = {candidato["id"] for candidato in res.data}
         self.assertIn(self.miembro.id, ids)
 
+    def test_agregar_mismo_nivel_cuando_configurado(self):
+        self.equipo.incluye_mismo_nivel = True
+        self.equipo.solo_inferiores_directos = False
+        self.equipo.save(
+            update_fields=["incluye_mismo_nivel", "solo_inferiores_directos"]
+        )
+
+        par = _crear_usuario("parjefe@empresa.com")
+        _asignar_rol(par, "JEFE")
+
+        self.client.force_authenticate(user=self.jefe)
+        res = self.client.post(
+            reverse("equipo-agregar-miembro", args=[self.equipo.id]),
+            {"codigo": par.codigo},
+            format="json",
+        )
+
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+
+    def test_agregar_superior_cuando_configurado(self):
+        self.equipo.incluye_superiores = True
+        self.equipo.solo_inferiores_directos = False
+        self.equipo.save(
+            update_fields=["incluye_superiores", "solo_inferiores_directos"]
+        )
+
+        subgerente = _crear_usuario("subgerente@empresa.com")
+        _asignar_rol(subgerente, "SUBGERENTE")
+
+        self.client.force_authenticate(user=self.jefe)
+        res = self.client.post(
+            reverse("equipo-agregar-miembro", args=[self.equipo.id]),
+            {"codigo": subgerente.codigo},
+            format="json",
+        )
+
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+
+    def test_solo_directos_rechaza_mismo_y_superior(self):
+        par = _crear_usuario("parjefe2@empresa.com")
+        _asignar_rol(par, "JEFE")
+        subgerente = _crear_usuario("subgerente2@empresa.com")
+        _asignar_rol(subgerente, "SUBGERENTE")
+
+        self.client.force_authenticate(user=self.jefe)
+
+        res_par = self.client.post(
+            reverse("equipo-agregar-miembro", args=[self.equipo.id]),
+            {"codigo": par.codigo},
+            format="json",
+        )
+        self.assertEqual(res_par.status_code, status.HTTP_400_BAD_REQUEST)
+
+        res_sup = self.client.post(
+            reverse("equipo-agregar-miembro", args=[self.equipo.id]),
+            {"codigo": subgerente.codigo},
+            format="json",
+        )
+        self.assertEqual(res_sup.status_code, status.HTTP_400_BAD_REQUEST)
+
     def test_alcance_es_independiente_por_equipo(self):
         equipo_cualquiera = Equipo.objects.create(
             nombre="Equipo Jefe Cualquiera",
             lider=self.jefe,
-            alcance_integrantes=Equipo.AlcanceIntegrantes.CUALQUIER,
+            incluye_inferiores=True,
+            solo_inferiores_directos=False,
         )
         self.client.force_authenticate(user=self.jefe)
 

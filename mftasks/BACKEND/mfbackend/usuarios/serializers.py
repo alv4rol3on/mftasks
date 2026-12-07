@@ -539,6 +539,44 @@ class EquipoMiembroClienteSerializer(serializers.ModelSerializer):
             "nombres": obj.usuario.nombres,
             "apellidos": obj.usuario.apellidos,
         }
+def _validar_alcance_integrantes(attrs, instance=None):
+    """Valida la selección de niveles admitidos del equipo.
+
+    Debe existir al menos una opción activa y «solo inferiores directos» es
+    excluyente con las demás.
+    """
+
+    def valor(campo, default):
+        if campo in attrs:
+            return bool(attrs[campo])
+        if instance is not None:
+            return bool(getattr(instance, campo))
+        return default
+
+    superiores = valor("incluye_superiores", False)
+    inferiores = valor("incluye_inferiores", False)
+    mismo = valor("incluye_mismo_nivel", False)
+    solo = valor("solo_inferiores_directos", instance is None)
+
+    if not (superiores or inferiores or mismo or solo):
+        raise serializers.ValidationError(
+            {
+                "solo_inferiores_directos": (
+                    "Selecciona al menos una opción de integrantes admitidos."
+                )
+            }
+        )
+
+    if solo and (superiores or inferiores or mismo):
+        raise serializers.ValidationError(
+            {
+                "solo_inferiores_directos": (
+                    "«Solo inferiores directos» no puede combinarse con las "
+                    "otras opciones."
+                )
+            }
+        )
+
 
 class EquipoLiderSerializer(serializers.ModelSerializer):
     """Datos mínimos del líder mostrados en las pantallas de equipos."""
@@ -584,7 +622,10 @@ class EquipoDetailSerializer(serializers.ModelSerializer):
             "nivel",
             "nivel_nombre",
             "nivel_color",
-            "alcance_integrantes",
+            "incluye_superiores",
+            "incluye_inferiores",
+            "incluye_mismo_nivel",
+            "solo_inferiores_directos",
             "niveles_integrantes_requeridos",
             "activo",
             "fecha_creacion",
@@ -594,6 +635,10 @@ class EquipoDetailSerializer(serializers.ModelSerializer):
             "mi_rol_en_equipo",
             "mi_estado",
         ]
+
+    def validate(self, attrs):
+        _validar_alcance_integrantes(attrs, instance=self.instance)
+        return attrs
 
     def validate_nombre(self, value):
         nombre = (value or "").strip()
@@ -710,11 +755,18 @@ class EquipoCreateSerializer(serializers.ModelSerializer):
             "id",
             "nombre",
             "lider",
-            "alcance_integrantes",
+            "incluye_superiores",
+            "incluye_inferiores",
+            "incluye_mismo_nivel",
+            "solo_inferiores_directos",
             "activo",
             "fecha_creacion",
         ]
         read_only_fields = ["id", "activo", "fecha_creacion"]
+
+    def validate(self, attrs):
+        _validar_alcance_integrantes(attrs)
+        return attrs
 
     def validate_nombre(self, value):
         nombre = value.strip()
@@ -761,9 +813,12 @@ class EquipoCreateSerializer(serializers.ModelSerializer):
         equipo = Equipo.objects.create(
             nombre=validated_data["nombre"],
             lider=usuario_lider,
-            alcance_integrantes=validated_data.get(
-                "alcance_integrantes",
-                Equipo.AlcanceIntegrantes.DIRECTO,
+            incluye_superiores=validated_data.get("incluye_superiores", False),
+            incluye_inferiores=validated_data.get("incluye_inferiores", False),
+            incluye_mismo_nivel=validated_data.get("incluye_mismo_nivel", False),
+            solo_inferiores_directos=validated_data.get(
+                "solo_inferiores_directos",
+                True,
             ),
         )
 

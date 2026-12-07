@@ -50,6 +50,7 @@ type Props = {
 };
 
 const PAGE_SIZE_CAMPANAS = 6;
+const PAGE_SIZE_ENTIDADES = 15;
 
 type EditTarget = {
   tipo: TipoNombre;
@@ -75,6 +76,7 @@ export default function CampanasSection({ setMsg }: Props) {
   const [expandidas, setExpandidas] = useState<Set<number>>(new Set());
 
   const [pageCampanas, setPageCampanas] = useState(1);
+  const [pageEntidades, setPageEntidades] = useState(1);
 
   const [modalOpen, setModalOpen] = useState(false);
 
@@ -212,6 +214,16 @@ export default function CampanasSection({ setMsg }: Props) {
     pageCampanas * PAGE_SIZE_CAMPANAS
   );
 
+  const totalPagesEntidades = Math.max(
+    1,
+    Math.ceil(entidades.length / PAGE_SIZE_ENTIDADES)
+  );
+
+  const entidadesPaginadas = entidades.slice(
+    (pageEntidades - 1) * PAGE_SIZE_ENTIDADES,
+    pageEntidades * PAGE_SIZE_ENTIDADES
+  );
+
   const expandirTodas = () => {
     setExpandidas(new Set(campanasPaginadas.map(campana => campana.id)));
   };
@@ -229,6 +241,12 @@ export default function CampanasSection({ setMsg }: Props) {
       setPageCampanas(1);
     }
   }, [totalPagesCampanas, pageCampanas]);
+
+  useEffect(() => {
+    if (pageEntidades > totalPagesEntidades) {
+      setPageEntidades(1);
+    }
+  }, [totalPagesEntidades, pageEntidades]);
 
   // --------------------------------------------------
   // AUTO-EXPANDIR AL BUSCAR
@@ -374,13 +392,22 @@ export default function CampanasSection({ setMsg }: Props) {
           <div className={styles.entidadesBlock}>
             <div className={styles.entidadesTitle}>Entidades</div>
 
-            <div className={styles.entidadesList}>
-              {entidades.map((entidad) => (
-                <span
+            <div className={styles.entidadesGrid}>
+              {entidadesPaginadas.map((entidad) => (
+                <div
                   key={entidad.id}
-                  className={styles.entidadChip}
+                  className={styles.subLabel}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    justifyContent: "space-between",
+                    cursor: "default",
+                  }}
                 >
-                  <span>{entidad.nombre}</span>
+                  <div className={styles.subInfo}>
+                    <div className={styles.subName}>{entidad.nombre}</div>
+                  </div>
 
                   <IconButton
                     icon="settings"
@@ -389,9 +416,17 @@ export default function CampanasSection({ setMsg }: Props) {
                     title={`Acciones de la entidad ${entidad.nombre}`}
                     onClick={() => abrirAccionesEntidad(entidad)}
                   />
-                </span>
+                </div>
               ))}
             </div>
+
+            <Pagination
+              page={pageEntidades}
+              totalPages={totalPagesEntidades}
+              totalItems={entidades.length}
+              pageSize={PAGE_SIZE_ENTIDADES}
+              onPageChange={setPageEntidades}
+            />
           </div>
         )}
 

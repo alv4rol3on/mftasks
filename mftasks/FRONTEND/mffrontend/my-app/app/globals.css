@@ -39,6 +39,24 @@
     --color-overlay: rgba(0, 0, 0, .5);
     --color-on-accent: #FFFFFF;
 
+    /* Colores sólidos fijos (no cambian con el tema) */
+    --color-solid-primary: #3326B9;
+    --color-solid-primary-hover: #281D9C;
+    --color-solid-info: #1769AA;
+    --color-solid-info-hover: #125488;
+    --color-solid-success: #25855A;
+    --color-solid-success-hover: #1E6B48;
+    --color-solid-warning: #B7791F;
+    --color-solid-warning-hover: #94611A;
+    --color-solid-danger: #B42318;
+    --color-solid-danger-hover: #8F1C13;
+    --color-solid-card: #FFFFFF;
+    --color-solid-surface: #F2F3F5;
+    --color-solid-border: #E0E3E8;
+    --color-solid-text: #101828;
+    --color-solid-text-secondary: #64748B;
+    --color-solid-on-accent: #FFFFFF;
+
     --modo: #65ceff;
 
     --color-table-row: #FFFFFF;

@@ -242,7 +242,10 @@ class EquipoAdmin(admin.ModelAdmin):
     list_display = (
         "nombre",
         "nivel",
-        "alcance_integrantes",
+        "incluye_superiores",
+        "incluye_inferiores",
+        "incluye_mismo_nivel",
+        "solo_inferiores_directos",
         "lider",
         "activo",
         "fecha_creacion",
@@ -250,7 +253,10 @@ class EquipoAdmin(admin.ModelAdmin):
 
     list_filter = (
         "activo",
-        "alcance_integrantes",
+        "incluye_superiores",
+        "incluye_inferiores",
+        "incluye_mismo_nivel",
+        "solo_inferiores_directos",
         "nivel",
     )
 

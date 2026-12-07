@@ -987,9 +987,10 @@ class EquipoViewSet(ModelViewSet):
             return Response(
                 {
                     "detail": (
-                        "El nivel del líder no tiene niveles inferiores "
-                        "disponibles según el alcance configurado para este "
-                        "equipo. Ajuste la jerarquía o el alcance del equipo."
+                        "El nivel del líder no tiene niveles admitidos "
+                        "disponibles según la configuración de integrantes de "
+                        "este equipo. Ajuste la jerarquía o las opciones de "
+                        "integrantes del equipo."
                     )
                 },
                 status=status.HTTP_400_BAD_REQUEST,

@@ -308,10 +308,6 @@ class UserNivel(models.Model):
 
 class Equipo(models.Model):
 
-    class AlcanceIntegrantes(models.TextChoices):
-        DIRECTO = "DIRECTO", "Solo nivel inferior directo"
-        CUALQUIER = "CUALQUIER", "Cualquier nivel inferior"
-
     nombre = models.CharField(
         max_length=100,
         unique=True
@@ -332,13 +328,26 @@ class Equipo(models.Model):
         help_text="Nivel del líder que determina la cadena de aprobación del equipo.",
     )
 
-    alcance_integrantes = models.CharField(
-        max_length=20,
-        choices=AlcanceIntegrantes.choices,
-        default=AlcanceIntegrantes.DIRECTO,
+    incluye_superiores = models.BooleanField(
+        default=False,
+        help_text="Admite integrantes de niveles superiores al líder.",
+    )
+
+    incluye_inferiores = models.BooleanField(
+        default=False,
+        help_text="Admite integrantes de cualquier nivel inferior al líder.",
+    )
+
+    incluye_mismo_nivel = models.BooleanField(
+        default=False,
+        help_text="Admite integrantes del mismo nivel que el líder.",
+    )
+
+    solo_inferiores_directos = models.BooleanField(
+        default=True,
         help_text=(
-            "Define si el equipo admite solo integrantes de los niveles "
-            "inferiores directos del líder o de cualquier nivel inferior."
+            "Admite solo integrantes de los niveles inferiores directos del "
+            "líder. Es excluyente con las demás opciones."
         ),
     )
 
@@ -355,6 +364,28 @@ class Equipo(models.Model):
         indexes = [
             models.Index(fields=["lider"]),
             models.Index(fields=["activo"]),
+        ]
+        constraints = [
+            CheckConstraint(
+                check=(
+                    Q(incluye_superiores=True)
+                    | Q(incluye_inferiores=True)
+                    | Q(incluye_mismo_nivel=True)
+                    | Q(solo_inferiores_directos=True)
+                ),
+                name="chk_equipo_alcance_al_menos_uno",
+            ),
+            CheckConstraint(
+                check=~(
+                    Q(solo_inferiores_directos=True)
+                    & (
+                        Q(incluye_superiores=True)
+                        | Q(incluye_inferiores=True)
+                        | Q(incluye_mismo_nivel=True)
+                    )
+                ),
+                name="chk_equipo_alcance_exclusivo",
+            ),
         ]
 
     def save(self, *args, **kwargs):

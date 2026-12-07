@@ -257,17 +257,6 @@ export default function CrearUsuarioModal({
               </select>
             </label>
 
-            <label className={styles.field} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <input
-                type="checkbox"
-                checked={form.puede_crear_solicitudes}
-                onChange={(e) =>
-                  setForm({ ...form, puede_crear_solicitudes: e.target.checked })
-                }
-                style={{ width: 16, height: 16 }}
-              />
-              <span>Puede crear solicitudes (Mis solicitudes)</span>
-            </label>
           </>
         )}
 

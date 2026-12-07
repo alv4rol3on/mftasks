@@ -117,6 +117,37 @@
     align-items: end;
 }
 
+@media (min-width: 1025px) {
+    .filters {
+        grid-template-columns: 1fr;
+        align-items: stretch;
+    }
+
+    .campaignField,
+    .shortField,
+    .searchField,
+    .actions {
+        grid-column: 1 / -1;
+    }
+
+    .campaignRow {
+        grid-template-columns: 1fr;
+    }
+
+    .searchRow {
+        flex-direction: column;
+    }
+
+    .searchButton,
+    .clearButton {
+        width: 100%;
+    }
+
+    .actions {
+        justify-content: stretch;
+    }
+}
+
 @media (max-width: 1024px) {
     .filters {
         grid-template-columns: repeat(6, minmax(0, 1fr));
