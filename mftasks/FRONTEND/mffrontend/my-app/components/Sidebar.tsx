@@ -16,7 +16,7 @@ type MenuItem = {
 const menuAll: MenuItem[] = [
   { nombre: "Perfil", ruta: "/perfil", show: () => true },
   // Colaboradores con permiso de solicitar: crean y siguen sus solicitudes.
-  { nombre: "Mis solicitudes", ruta: "/mis-solicitudes", show: (c) => c.puedeCrearSolicitudes && !c.isAdmin },
+  { nombre: "Mis solicitudes", ruta: "/mis-solicitudes", show: (c) => !c.isAdmin },
   // Para admin: Centro de solicitudes (seguimiento de todos los estados, solo lectura)
   { nombre: "Centro de solicitudes", ruta: "/solicitudes", show: (c) => c.isAdmin },
   { nombre: "Administración general", ruta: "/admin", show: (c) => c.isAdmin },

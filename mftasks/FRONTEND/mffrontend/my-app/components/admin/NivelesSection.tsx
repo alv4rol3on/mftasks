@@ -214,9 +214,9 @@ export default function NivelesSection({ setMsg }: Props) {
                   <th>Nivel</th>
                   {/*<th>Aprobador directo</th>*/}
                   {/*<th>Cadena de aprobación</th>*/}
-                  <th>Lidera</th>
-                  <th>Autoaprueba</th>
-                  <th>Solicita</th>
+                  <th>Liderar equipos</th>
+                  <th>Autoaprobación permitida</th>
+                  <th>Puede generar solicitudes</th>
                   <th># Usuarios</th>
                   <th>Acciones</th>
                 </tr>

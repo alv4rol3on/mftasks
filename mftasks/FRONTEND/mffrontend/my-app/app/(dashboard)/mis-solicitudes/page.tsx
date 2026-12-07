@@ -20,6 +20,8 @@ import {
   normalizarEstados,
 } from "@/lib/estadosTarea";
 import type { EstadoFiltro } from "@/lib/services/tareasService";
+import type { Caps } from "@/lib/capacidades";
+import { useCapacidades } from "@/components/CapacidadesProvider";
 
 type Tab = "abiertas" | "cerradas";
 
@@ -54,7 +56,7 @@ export default function MisSolicitudesPage() {
   const [openCrear, setOpenCrear] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const { showToast } = useToast();
-
+  const { caps } = useCapacidades();
   const esAbiertas = tab === "abiertas";
   const opcionesActivas = esAbiertas
     ? OPCIONES_ESTADO_SOLICITUD_ABIERTAS
@@ -289,23 +291,31 @@ export default function MisSolicitudesPage() {
       >
         <h2 className="text-lg font-medium" style={{ margin: 0 }}>Mis solicitudes</h2>
       </div>
-      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 12 }}>
-        <button
-          onClick={() => setOpenCrear(true)}
+      {caps.puedeCrearSolicitudes && (
+        <div
           style={{
-            background: "var(--color-brand)",
-            color: "var(--color-on-accent)",
-            padding: "8px 16px",
-            borderRadius: "var(--radius-control)",
-            border: "1px solid var(--color-brand)",
-            cursor: "pointer",
-            fontWeight: 700,
-            fontSize: 13,
+            display: "flex",
+            justifyContent: "flex-end",
+            marginBottom: 12,
           }}
         >
-          + Nueva solicitud
-        </button>
-      </div>
+          <button
+            onClick={() => setOpenCrear(true)}
+            style={{
+              background: "var(--color-brand)",
+              color: "var(--color-on-accent)",
+              padding: "8px 16px",
+              borderRadius: "var(--radius-control)",
+              border: "1px solid var(--color-brand)",
+              cursor: "pointer",
+              fontWeight: 700,
+              fontSize: 13,
+            }}
+          >
+            + Nueva solicitud
+          </button>
+        </div>
+      )}
 
       <Tabs
         ariaLabel="Vistas de mis solicitudes"

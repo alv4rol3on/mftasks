@@ -298,16 +298,13 @@ class TaskViewSet(viewsets.ModelViewSet):
         )
 
         # Pestaña "Mis solicitudes": requiere permiso del nivel efectivo.
+        # Pestaña "Mis solicitudes": cualquier usuario activo
+        # puede consultar sus propias solicitudes.
         if self.request.query_params.get("mis_solicitudes") in (
             "1",
             "true",
             "yes",
         ):
-            if not puede_crear_solicitudes(user):
-                raise PermissionDenied(
-                    "No tienes permiso para acceder a Mis solicitudes."
-                )
-
             return base_qs.filter(solicitante=user)
 
         # =========================================================

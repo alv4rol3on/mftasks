@@ -109,7 +109,7 @@ export const RUTAS_PROTEGIDAS: { ruta: string; permitido: (c: Caps) => boolean }
   { ruta: "/tareas", permitido: (c) => c.isAdmin || c.isMiembro },
   {
     ruta: "/mis-solicitudes",
-    permitido: (c) => c.puedeCrearSolicitudes && !c.isAdmin,
+    permitido: (c) => c.isMiembro && !c.isAdmin,
   },
 ];
 

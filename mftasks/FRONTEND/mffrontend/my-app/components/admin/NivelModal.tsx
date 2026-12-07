@@ -117,15 +117,6 @@ export default function NivelModal({
       onClose={onClose}
       footer={footer}
     >
-      <div className={styles.modalHint}>
-        El nombre se genera automáticamente como <strong>NIVEL n</strong>. Los
-        nuevos niveles se crean siempre por encima del nivel de mayor número.
-        {esEdicion && nivel && (
-          <>
-            {" "}Nombre actual: <strong>{nivel.nombre}</strong>.
-          </>
-        )}
-      </div>
 
       <label className={styles.field} style={{ marginTop: 12 }}>
         <span>Descripción</span>

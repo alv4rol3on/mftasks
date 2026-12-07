@@ -276,8 +276,6 @@ def es_aprobador_de_tarea(user, tarea):
     # =========================================================
     
     if paso == "LIDER":
-        # El líder y el sublíder activo del equipo pueden resolver
-        # solicitudes que estén en espera del equipo.
         return (
             es_lider_del_equipo(user, equipo)
             or es_sub_lider(user, equipo)
