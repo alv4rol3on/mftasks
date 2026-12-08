@@ -701,16 +701,143 @@ class EquipoCambiarLiderTestCase(APITestCase):
         self.equipo.refresh_from_db()
         self.assertEqual(self.equipo.lider_id, self.candidato.id)
 
-        anterior = EquipoMiembro.objects.get(
-            equipo=self.equipo,
-            usuario=self.lider,
+        # El líder anterior sale del grupo (no queda como miembro).
+        self.assertFalse(
+            EquipoMiembro.objects.filter(
+                equipo=self.equipo,
+                usuario=self.lider,
+            ).exists()
         )
         nuevo = EquipoMiembro.objects.get(
             equipo=self.equipo,
             usuario=self.candidato,
         )
-        self.assertEqual(anterior.rol_en_equipo, EquipoMiembro.RolEnEquipo.MIEMBRO)
         self.assertEqual(nuevo.rol_en_equipo, EquipoMiembro.RolEnEquipo.LIDER)
+
+    def test_traspasa_subtareas_pendientes_al_nuevo_lider(self):
+        from tasks.models import Subtarea, Tarea
+
+        campana = Campana.objects.create(
+            nombre="Camp Cambio Lider",
+            codigo="CAMP_CAMBIO_LIDER",
+        )
+        sub = SubCampana.objects.create(
+            campana=campana,
+            nombre="Sub Cambio Lider",
+            codigo="SUB_CAMBIO_LIDER",
+        )
+        tarea = Tarea.objects.create(
+            asunto="Tarea del equipo",
+            descripcion="d",
+            subcampana=sub,
+            estado=Tarea.Estado.EN_DESARROLLO,
+            equipo=self.equipo,
+        )
+        pendiente = Subtarea.objects.create(
+            tarea=tarea,
+            descripcion="pendiente",
+            asignado=self.lider,
+            estado=Subtarea.Estado.EN_ESPERA,
+            peso=1,
+        )
+
+        otro_equipo = Equipo.objects.create(
+            nombre="Equipo ajeno",
+            lider=self.candidato,
+        )
+        otra_tarea = Tarea.objects.create(
+            asunto="Tarea ajena",
+            descripcion="d",
+            subcampana=sub,
+            estado=Tarea.Estado.EN_DESARROLLO,
+            equipo=otro_equipo,
+        )
+        ajena = Subtarea.objects.create(
+            tarea=otra_tarea,
+            descripcion="ajena",
+            asignado=self.lider,
+            estado=Subtarea.Estado.EN_ESPERA,
+            peso=1,
+        )
+
+        self.client.force_authenticate(user=self.admin)
+        res = self.client.post(
+            self._url(),
+            {"usuario_id": self.candidato.id},
+            format="json",
+        )
+
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        pendiente.refresh_from_db()
+        ajena.refresh_from_db()
+        self.assertEqual(pendiente.asignado_id, self.candidato.id)
+        # Las subtareas de otros equipos no se traspasan.
+        self.assertEqual(ajena.asignado_id, self.lider.id)
+
+    def test_alcance_flexible_acepta_nivel_distinto(self):
+        subgerente = _crear_usuario("subgerente-lider@empresa.com")
+        _asignar_rol(subgerente, "SUBGERENTE")
+        jefe_candidato = _crear_usuario("jefe-candidato@empresa.com")
+        _asignar_rol(jefe_candidato, "JEFE")
+
+        equipo = Equipo.objects.create(
+            nombre="Equipo alcance flexible",
+            lider=subgerente,
+            solo_inferiores_directos=False,
+            incluye_inferiores=True,
+        )
+
+        self.client.force_authenticate(user=self.admin)
+        res = self.client.post(
+            reverse("equipo-cambiar-lider", args=[equipo.id]),
+            {"usuario_id": jefe_candidato.id},
+            format="json",
+        )
+
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        equipo.refresh_from_db()
+        self.assertEqual(equipo.lider_id, jefe_candidato.id)
+        nivel_jefe = Nivel.objects.get(nombre__iexact="JEFE")
+        self.assertEqual(equipo.nivel_id, nivel_jefe.id)
+
+    def test_alcance_flexible_rechaza_nivel_fuera_de_alcance(self):
+        subgerente = _crear_usuario("subgerente-lider2@empresa.com")
+        _asignar_rol(subgerente, "SUBGERENTE")
+        jefe_candidato = _crear_usuario("jefe-candidato2@empresa.com")
+        _asignar_rol(jefe_candidato, "JEFE")
+
+        equipo = Equipo.objects.create(
+            nombre="Equipo alcance mismo nivel",
+            lider=subgerente,
+            solo_inferiores_directos=False,
+            incluye_mismo_nivel=True,
+        )
+
+        self.client.force_authenticate(user=self.admin)
+        res = self.client.post(
+            reverse("equipo-cambiar-lider", args=[equipo.id]),
+            {"usuario_id": jefe_candidato.id},
+            format="json",
+        )
+
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST, res.data)
+        equipo.refresh_from_db()
+        self.assertEqual(equipo.lider_id, subgerente.id)
+
+    def test_solo_inferiores_directos_rechaza_nivel_distinto(self):
+        jefe = _crear_usuario("jefe-solo@empresa.com")
+        _asignar_rol(jefe, "JEFE")
+        self.client.force_authenticate(user=self.admin)
+
+        res = self.client.post(
+            self._url(),
+            {"usuario_id": jefe.id},
+            format="json",
+        )
+
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.equipo.refresh_from_db()
+        self.assertEqual(self.equipo.lider_id, self.lider.id)
 
     def test_solo_admin_puede_cambiar_lider(self):
         self.client.force_authenticate(user=self.lider)

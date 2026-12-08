@@ -423,7 +423,10 @@ class Equipo(models.Model):
                     EquipoMiembro.objects.filter(pk=obj.pk).update(rol_en_equipo=EquipoMiembro.RolEnEquipo.LIDER)
             else:
                 if old_lider_id and old_lider_id != self.lider_id:
-                    EquipoMiembro.objects.filter(equipo=self, usuario_id=old_lider_id, rol_en_equipo=EquipoMiembro.RolEnEquipo.LIDER).update(rol_en_equipo=EquipoMiembro.RolEnEquipo.MIEMBRO)
+                    # Al cambiar de líder, el anterior sale del grupo (no pasa a
+                    # ser miembro). Sus subtareas pendientes se traspasan al
+                    # nuevo líder en el endpoint cambiar-lider.
+                    EquipoMiembro.objects.filter(equipo=self, usuario_id=old_lider_id).delete()
                     obj, created = EquipoMiembro.objects.get_or_create(
                         equipo=self,
                         usuario_id=self.lider_id,

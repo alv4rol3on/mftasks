@@ -713,32 +713,95 @@ class EquipoViewSet(ModelViewSet):
             )
 
         nivel_candidato = nivel_efectivo(candidato)
-        if (
-            equipo.nivel_id is None
-            or nivel_candidato is None
-            or nivel_candidato.pk != equipo.nivel_id
-        ):
-            nombre_nivel = (
-                equipo.nivel.nombre if equipo.nivel_id else "—"
-            )
-            return Response(
-                {
-                    "detail": (
-                        "El nuevo líder debe tener el mismo nivel que el líder "
-                        f"actual ({nombre_nivel})."
+
+        if equipo.solo_inferiores_directos:
+            # Con «Solo inferiores directos» el nivel del equipo es la
+            # referencia: el nuevo líder debe mantener el mismo nivel.
+            if (
+                equipo.nivel_id is None
+                or nivel_candidato is None
+                or nivel_candidato.pk != equipo.nivel_id
+            ):
+                nombre_nivel = (
+                    equipo.nivel.nombre if equipo.nivel_id else "—"
+                )
+                return Response(
+                    {
+                        "detail": (
+                            "El nuevo líder debe tener el mismo nivel que el "
+                            f"líder actual ({nombre_nivel})."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        else:
+            # Equipo con alcance flexible: el nuevo líder puede tener
+            # cualquiera de los niveles admitidos por la configuración del
+            # equipo (superiores / inferiores / mismo nivel).
+            niveles_permitidos = niveles_integrantes_requeridos(equipo)
+            ids_permitidos = {nivel.pk for nivel in niveles_permitidos}
+            if (
+                nivel_candidato is None
+                or nivel_candidato.pk not in ids_permitidos
+            ):
+                if niveles_permitidos:
+                    etiqueta = ", ".join(
+                        sorted(nivel.nombre for nivel in niveles_permitidos)
                     )
-                },
-                status=status.HTTP_400_BAD_REQUEST,
+                    detalle = (
+                        "Este equipo solo admite como líder niveles: "
+                        f"{etiqueta}."
+                    )
+                else:
+                    detalle = (
+                        "El nivel del líder actual no tiene niveles admitidos "
+                        "según la configuración de integrantes de este equipo."
+                    )
+                return Response(
+                    {"detail": detalle},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        anterior_lider = equipo.lider
+
+        with transaction.atomic():
+            # Traspasar al nuevo líder las subtareas pendientes que el líder
+            # anterior tenía en las tareas de este equipo.
+            from tasks.models import Subtarea, Tarea, TareaLog
+
+            pendientes = (
+                Subtarea.objects
+                .filter(
+                    asignado=anterior_lider,
+                    activo=True,
+                    tarea__equipo=equipo,
+                    tarea__estado=Tarea.Estado.EN_DESARROLLO,
+                )
+                .exclude(estado=Subtarea.Estado.SOLUCIONADO)
+                .select_related("tarea")
             )
+            for subtarea in pendientes:
+                subtarea.asignado = candidato
+                subtarea.save(update_fields=["asignado"])
+                TareaLog.objects.create(
+                    tarea=subtarea.tarea,
+                    subtarea=subtarea,
+                    usuario=request.user,
+                    tipo_evento=TareaLog.TipoEvento.CAMBIO_ASIGNADO,
+                    detalle=(
+                        "Subtarea traspasada al nuevo líder del equipo "
+                        f"({candidato.nombres} {candidato.apellidos})."
+                    ),
+                )
 
-        equipo.lider = candidato
-        equipo.save()
+            equipo.lider = candidato
+            equipo.save()
 
-        # Si el candidato ya existía como miembro inactivo, reactivarlo.
-        EquipoMiembro.objects.filter(
-            equipo=equipo,
-            usuario=candidato,
-        ).update(estado=EquipoMiembro.EstadoMiembro.ACTIVO)
+            # Si el candidato ya existía como miembro inactivo, reactivarlo.
+            EquipoMiembro.objects.filter(
+                equipo=equipo,
+                usuario=candidato,
+            ).update(estado=EquipoMiembro.EstadoMiembro.ACTIVO)
 
         return Response(
             EquipoDetailSerializer(

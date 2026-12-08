@@ -824,17 +824,23 @@ export default function EquiposPage() {
     if (!modalCambiarLider) return [] as UsuarioLista[];
 
     const { equipo, busqueda } = modalCambiarLider;
+    const solo = !!equipo.solo_inferiores_directos;
     const rolRequerido = (equipo.nivel_nombre ?? "").toLowerCase();
+    const permitidos = new Set(
+      (equipo.niveles_integrantes_requeridos ?? []).map((n) => n.toLowerCase())
+    );
     const q = normalizarBusqueda(busqueda.trim());
 
     return usuariosTodos
       .filter((u) => (u.is_active ?? u.activo) !== false)
       .filter((u) => u.id !== equipo.lider?.id)
-      .filter(
-        (u) =>
-          rolRequerido !== "" &&
-          (rolEfectivoNombre(u) ?? "").toLowerCase() === rolRequerido
-      )
+      .filter((u) => {
+        const rol = (rolEfectivoNombre(u) ?? "").toLowerCase();
+        if (solo) {
+          return rolRequerido !== "" && rol === rolRequerido;
+        }
+        return permitidos.size > 0 && permitidos.has(rol);
+      })
       .filter((u) => {
         if (!q) return true;
         return (
@@ -1673,7 +1679,13 @@ export default function EquiposPage() {
                     : ""}
                 </p>
                 <p style={{ margin: "0 0 12px", fontSize: 12, color: "var(--color-text-secondary)" }}>
-                  Solo se muestran usuarios activos con el mismo rol que el líder actual.
+                  {modalCambiarLider.equipo.solo_inferiores_directos
+                    ? "Solo se muestran usuarios activos del mismo nivel que el líder actual."
+                    : `Se muestran usuarios activos con niveles admitidos por el equipo${
+                        (modalCambiarLider.equipo.niveles_integrantes_requeridos ?? []).length
+                          ? `: ${(modalCambiarLider.equipo.niveles_integrantes_requeridos ?? []).join(", ")}`
+                          : ""
+                      }.`}
                 </p>
 
                 <input
@@ -1690,7 +1702,9 @@ export default function EquiposPage() {
                 <div style={{ maxHeight: 240, overflowY: "auto", display: "flex", flexDirection: "column", gap: 6, border: "1px solid var(--color-surface)", borderRadius: 8, padding: 6 }}>
                   {candidatosCambiarLider.length === 0 ? (
                     <div style={{ padding: 12, fontSize: 13, color: "var(--color-text-secondary)", textAlign: "center" }}>
-                      No hay usuarios activos con el mismo rol que el líder actual.
+                      {modalCambiarLider.equipo.solo_inferiores_directos
+                        ? "No hay usuarios activos del mismo nivel que el líder actual."
+                        : "No hay usuarios activos con un nivel admitido por este equipo."}
                     </div>
                   ) : (
                     candidatosCambiarLider.map((u) => {
