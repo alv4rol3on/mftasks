@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import { createPortal } from "react-dom";
 import styles from "./TaskModalDesarrollo.module.css";
+import Modal from "@/components/ui/Modal";
 import { Task, EquipoInfo, EquipoMiembroDetallado } from "@/lib/types";
 import { apiFetch } from "@/lib/api";
-import TaskIniciarModal from "./TaskIniciarModal";
+import TaskIniciarForm from "./TaskIniciarForm";
 import AdjuntosTarea from "../adjuntos/AdjuntosTarea";
 import RichTextView from "../shared/RichTextView";
 import RefreshButton from "../ui/RefreshButton";
@@ -349,16 +349,11 @@ export default function TaskModal({
         return aDatetimeLocal(d.toISOString());
     })();
 
-    return createPortal(
+    return (
         <>
-            <div className={styles.modalOverlay}>
-                <div
-                    className={styles.modal}
-                    onClick={(e) => e.stopPropagation()}
-                >
-                    {/*ENCABEZADO*/}
-                    <div className={styles.modalHeader}>
-                        <div style={{ flex: 1, minWidth: 0 }}>
+            <Modal
+                header={
+                    <div style={{ flex: 1, minWidth: 0 }}>
                             <h2>{tarea.ticket ?? `Tarea #${tarea.id}`}</h2>
                             <p style={{ margin: "4px 0 0", opacity: 0.95 }}>{tarea.asunto}</p>
                             <div className={styles.headerMeta}>
@@ -375,9 +370,11 @@ export default function TaskModal({
                                 )}
                             </div>
                         </div>
-                        <button className={styles.close} onClick={onClose}>✕</button>
-                    </div>
-
+                }
+                onClose={onClose}
+                maxWidth={860}
+                bodyVariant="plain"
+            >
                     {/*DETALLES*/}
                     <div className={styles.modalBody}>
                         <div className={styles.infoCard}>
@@ -624,8 +621,7 @@ export default function TaskModal({
                             }
                         </div>
                     </div>
-                </div>
-            </div>
+            </Modal>
 
             {/*MODAL REANUDAR*/}
             {reanudarSubId !== null && (
@@ -689,17 +685,28 @@ export default function TaskModal({
             )}
 
             {mostrarIniciar && (
-                <TaskIniciarModal
-                    tarea={tarea}
-                    accionando={accionando === tarea.id}
+                <Modal
+                    header={
+                        <div>
+                            <h2>{tarea.ticket ?? `Iniciar tarea #${tarea.id}`}</h2>
+                            <p>{tarea.asunto}</p>
+                        </div>
+                    }
                     onClose={() => setMostrarIniciar(false)}
-                    onSubmit={async (tarea, payload) => {
-                        await onIniciar?.(tarea, payload);
-                        window.location.reload();
-                    }}
-                />
+                    maxWidth={760}
+                    bodyVariant="plain"
+                >
+                    <TaskIniciarForm
+                        tarea={tarea}
+                        accionando={accionando === tarea.id}
+                        onCancel={() => setMostrarIniciar(false)}
+                        onSubmit={async (t, payload) => {
+                            await onIniciar?.(t, payload);
+                            window.location.reload();
+                        }}
+                    />
+                </Modal>
             )}
-        </>,
-        document.body
+        </>
     );
 }

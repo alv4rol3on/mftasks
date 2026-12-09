@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
 import { apiFetch } from "@/lib/api";
 import { normalizeMediaUrls, tieneContenido } from "@/lib/richText";
 import RichTextEditor from "@/components/shared/RichTextEditor";
 import SuccessModal from "@/components/shared/SuccessModal";
+import Modal from "@/components/ui/Modal";
 import styles from "../tareas/TaskModalDesarrollo.module.css";
 import { CampanaInfo, EquipoInfo, SubCampanaInfo, Task } from "@/lib/types";
 import { useCatalogos } from "@/components/CatalogosProvider";
@@ -260,16 +260,21 @@ export default function CrearSolicitudModal({ open, onClose, onCreated }: Props)
 
 
 
-  return createPortal(
-    <div className={styles.modalOverlay}>
-      <div className={styles.modal}>
-        <div className={styles.modalHeader}>
-
-          <div>
-            <h2>Nueva solicitud</h2>
-          </div>
-          <button className={styles.close} onClick={onClose}>✕</button>
-        </div>
+  return (
+    <Modal
+      title="Nueva solicitud"
+      onClose={onClose}
+      maxWidth={860}
+      bodyVariant="plain"
+      footer={
+        <>
+          <button className={`${styles.btn} ${styles.btnSecondary}`} onClick={onClose}>Cancelar</button>
+          <button className={`${styles.btn} ${styles.btnYes}`} onClick={enviar} disabled={enviando}>
+            {enviando ? "Enviando…" : "Crear solicitud"}
+          </button>
+        </>
+      }
+    >
         <div className={styles.iniciarBody}>
 
           <div className={styles.crearGrid}>
@@ -586,14 +591,6 @@ export default function CrearSolicitudModal({ open, onClose, onCreated }: Props)
           {subcampanaId && equipos.length === 0 && <p style={{ fontSize: 12, color: "var(--color-waiting)", marginTop: 6 }}>No hay equipos cuyo líder tenga permiso a la subcampaña seleccionada. Contacta al administrador.</p>}
           {error && <p style={{ color: "var(--color-danger)", fontSize: 13 }}>{error}</p>}
         </div>
-        <div className={styles.modalFooter}>
-          <button className={`${styles.btn} ${styles.btnSecondary}`} onClick={onClose}>Cancelar</button>
-          <button className={`${styles.btn} ${styles.btnYes}`} onClick={enviar} disabled={enviando}>
-            {enviando ? "Enviando…" : "Crear solicitud"}
-          </button>
-        </div>
-      </div>
-    </div>,
-    document.body
+    </Modal>
   );
 }

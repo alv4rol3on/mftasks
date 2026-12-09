@@ -10,6 +10,7 @@ import ReaperturaAprobarModal, {
     type AprobarReaperturaPayload,
 } from "./ReaperturaAprobarModal";
 import ApprovalCountdown from "./ApprovalCountdown";
+import Modal from "@/components/ui/Modal";
 
 type Props = {
     tarea: Task | null;
@@ -242,28 +243,19 @@ export default function TaskModal({
         );
     }
 
-    return createPortal(
+    return (
         <>
-            <div className={styles.modalOverlay}>
-                <div
-                    className={styles.modal}
-                    onClick={(e) => e.stopPropagation()}
-                >
-                    {/* Cabecera */}
-                    <div className={styles.modalHeader}>
-                        <div>
-                            <h2>Solicitud #{tarea.ticket}</h2>
-                            <p>{tarea.asunto}</p>
-                        </div>
-
-                        <button
-                            className={styles.close}
-                            onClick={cerrar}
-                        >
-                            ✕
-                        </button>
+            <Modal
+                header={
+                    <div>
+                        <h2>Solicitud #{tarea.ticket}</h2>
+                        <p>{tarea.asunto}</p>
                     </div>
-
+                }
+                onClose={cerrar}
+                maxWidth={800}
+                bodyVariant="plain"
+            >
                     {/* Flujo de aprobación */}
                     <div
                         className={styles.approvalSection}
@@ -511,8 +503,7 @@ export default function TaskModal({
                         </div>
                     </div>
 
-                </div>
-            </div>
+            </Modal>
 
             {aprobandoReapertura && (
                 <ReaperturaAprobarModal
@@ -521,8 +512,7 @@ export default function TaskModal({
                     onSaved={confirmarAprobarReapertura}
                 />
             )}
-        </>,
-        document.body
+        </>
     );
 }
 

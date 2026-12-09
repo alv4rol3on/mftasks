@@ -8,7 +8,7 @@ import { getUsuarioActual } from "@/lib/auth";
 import { useToast } from "@/components/ui/Toast";
 
 
-import styles from "./Admin.module.css";
+import styles from "@/components/admin/AdminSections.module.css";
 import UsuariosSection from "@/components/admin/UsuariosSection";
 import CampanasSection from "@/components/admin/CampanasSection";
 import PermisosSection from "@/components/admin/PermisosSection";

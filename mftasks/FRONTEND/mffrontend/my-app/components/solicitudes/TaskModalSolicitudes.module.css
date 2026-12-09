@@ -1,49 +1,3 @@
-.modalOverlay {
-    position: fixed;
-    inset: 0;
-    background: var(--color-overlay);
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    z-index: 1100;
-    padding: 16px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-}
-
-.modal {
-    width: min(800px, calc(100vw - 32px));
-    max-width: 90%;
-    max-height: 90vh;
-    max-height: 90dvh;
-    background: var(--color-background);
-    color: var(--color-text);
-    border-radius: 14px;
-    overflow-x: hidden;
-    overflow-y: auto;
-    box-shadow: 0 20px 40px rgba(0,0,0,.25);
-    animation: aparecer .25s ease;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    box-sizing: border-box;
-    overscroll-behavior: contain;
-}
-
-.modalHeader {
-    background: var(--color-detail-header);
-    color: var(--color-on-accent);
-    padding: 18px 24px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-shrink: 0;
-    gap: 12px;
-    position: sticky;
-    top: 0;
-    z-index: 5;
-}
-
 .modalBody {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -105,15 +59,6 @@
     color: var(--color-text);
 }
 
-.close {
-    background: transparent;
-    color: var(--color-on-accent);
-    border: none;
-    font-size: 20px;
-    cursor: pointer;
-    flex-shrink: 0;
-}
-
 .infoTable {
     width: 100%;
     border-collapse: separate;
@@ -163,28 +108,6 @@
 }
 
 @media (max-width: 768px) {
-    .modalOverlay {
-        align-items: flex-start;
-        padding: 12px;
-        padding-top: max(12px, env(safe-area-inset-top));
-        padding-bottom: max(12px, env(safe-area-inset-bottom));
-    }
-
-    .modal {
-        width: 100%;
-        max-width: 100%;
-        max-height: calc(100dvh - 24px);
-        margin: 0 auto;
-        border-radius: 12px;
-    }
-
-    .modalHeader {
-        padding: 14px 16px;
-    }
-
-    .modalHeader h2 {
-        font-size: 16px;
-    }
 
     .modalFooter {
         padding-top: 14px;
@@ -205,10 +128,6 @@
 }
 
 @media (max-width: 480px) {
-    .modal {
-        width: 100%;
-        border-radius: 12px;
-    }
 
     .modalBody {
         padding: 14px;
@@ -332,39 +251,6 @@
 .button:hover {
   background: var(--color-brand-hover);
   border-color: var(--color-brand-hover);
-}
-
-.confirmIcon {
-    font-size: 42px;
-    font-weight: 700;
-    color: var(--color-waiting);
-}
-
-.confirmMotivo {
-    margin: 16px 0;
-    padding: 12px;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: 10px;
-    text-align: left;
-    font-size: 13px;
-}
-
-.confirmMotivo p {
-    margin: 6px 0 0;
-    color: var(--color-text);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-}
-
-.confirmActions {
-    display: flex;
-    gap: 10px;
-    margin-top: 20px;
-}
-
-.confirmActions button {
-    flex: 1;
 }
 
 .motivoRespuesta {

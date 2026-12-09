@@ -4,6 +4,14 @@
   gap: 16px;
 }
 
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
 .title {
   font-size: 18px;
   font-weight: 700;
@@ -12,32 +20,55 @@
 
 .tabs {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 4px;
+  margin-top: 20px;
   border-bottom: 1px solid var(--color-border);
-  padding-bottom: 8px;
-  flex-wrap: wrap;
 }
 
 .tabBtn {
-  padding: 8px 14px;
-  border-radius: 8px;
-  border: 1px solid var(--color-border);
-  background: var(--color-background);
-  color: var(--color-text);
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+  padding: 10px 16px;
+  font-size: 14px;
+  font-weight: 500;
   cursor: pointer;
-  text-transform: capitalize;
-  font-size: 13px;
+  border-radius: 8px 8px 0 0;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+  position: relative;
+}
+
+.tabBtn:hover {
+  background: var(--color-surface);
+  color: var(--color-text);
 }
 
 .tabBtnActive {
-  padding: 8px 14px;
-  border-radius: var(--radius-control);
-  border: 1px solid var(--color-brand);
+  color: var(--color-text);
+  font-weight: 600;
+  background: var(--color-surface);
+}
+
+.tabBtnActive::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -1px;
+  height: 2px;
   background: var(--color-brand);
-  color: var(--color-on-accent);
-  cursor: pointer;
-  text-transform: capitalize;
-  font-size: 13px;
+  border-radius: 2px 2px 0 0;
+}
+
+.tabContent {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
 }
 
 .msg {
@@ -49,11 +80,6 @@
 .msgError {
   background: var(--color-danger);
   color: var(--color-on-accent);
-}
-
-.msgSuccess {
-  background: color-mix(in srgb, var(--color-done) 12%, var(--color-background));
-  color: var(--color-done);
 }
 
 .card {
@@ -168,21 +194,6 @@
   margin-bottom: 12px;
 }
 
-.btnEdit {
-  background: var(--color-background);
-  color: var(--color-detail-header);
-  border: 1px solid color-mix(in srgb, var(--color-detail-header) 26%, var(--color-background));
-  padding: 4px 10px;
-  border-radius: 8px;
-  cursor: pointer;
-  font-size: 12px;
-}
-
-.btnEdit:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
 .field {
   display: flex;
   flex-direction: column;
@@ -191,10 +202,6 @@
   font-weight: 600;
   color: var(--color-text);
   min-width: 0;
-}
-
-.fieldFull {
-  grid-column: 1 / -1;
 }
 
 .field > span {
@@ -509,15 +516,6 @@
   font-weight: 700;
 }
 
-.emptyPermisos {
-  background: color-mix(in srgb, var(--color-in-progress) 10%, var(--color-background));
-  border: 1px solid color-mix(in srgb, var(--color-in-progress) 28%, var(--color-background));
-  padding: 12px;
-  border-radius: 8px;
-  font-size: 13px;
-  color: var(--color-in-progress);
-}
-
 .campanasList {
   display: flex;
   flex-direction: column;
@@ -710,12 +708,6 @@
 }
 
 /* Roles: cadena de aprobación */
-.chain {
-  font-size: 11px;
-  color: var(--color-text);
-  font-weight: 600;
-  white-space: nowrap;
-}
 
 /* Responsive */
 @media (max-width: 1100px) {
@@ -1031,57 +1023,6 @@
   margin-bottom: 6px;
 }
 
-.entidadesList {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  overflow: hidden;
-  background: var(--color-background);
-}
-
-.entidadRow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
-  min-width: 0;
-  transition: background .15s;
-}
-
-.entidadRow + .entidadRow {
-  border-top: 1px solid var(--color-border);
-}
-
-.entidadRow:hover {
-  background: var(--color-surface);
-}
-
-.entidadAvatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 28px;
-  height: 28px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--color-detail-header) 14%, var(--color-background));
-  color: var(--color-detail-header);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.entidadNombre {
-  flex: 1;
-  min-width: 0;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--color-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .campanaTitleWrap {
   display: flex;
   align-items: center;
@@ -1095,14 +1036,6 @@
 }
 
 /* Acciones de catálogo (entidades, campañas y subcampañas) */
-.entidadChipEliminada,
-.campanaCardEliminada {
-  opacity: .68;
-}
-
-.entidadChipEliminada {
-  border-style: dashed;
-}
 
 .accionesModal {
   display: flex;

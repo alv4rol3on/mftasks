@@ -12,7 +12,7 @@ import CancelarSolicitudModal from "@/components/solicitudes/CancelarSolicitudMo
 import AgregarInformacionModal from "./AgregarInformacionModal";
 import ConfirmarSolucionModal from "./ConfirmarSolucionModal";
 import ReabrirSolicitudModal from "./ReabrirSolicitudModal";
-import { createPortal } from "react-dom";
+import Modal from "@/components/ui/Modal";
 
 
 const formatter = new Intl.DateTimeFormat("es-PE", {
@@ -126,16 +126,19 @@ export default function TaskDetailClienteModal({ tarea, onClose, onRefresh }: Pr
     </div>
   );
 
-  return createPortal(
-    <div className={styles.modalOverlay}>
-      <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
-        <div className={styles.modalHeader}>
+  return (
+    <>
+      <Modal
+        header={
           <div>
             <h2>Solicitud #{tarea.ticket}</h2>
             <p>{tarea.asunto} — <TaskStatusBadge estado={tarea.estado} compact /></p>
           </div>
-          <button className={styles.close} onClick={onClose}>✕</button>
-        </div>
+        }
+        onClose={onClose}
+        maxWidth={860}
+        bodyVariant="plain"
+      >
         {acciones}
         <div className={styles.modalBody}>
           <div
@@ -429,7 +432,7 @@ export default function TaskDetailClienteModal({ tarea, onClose, onRefresh }: Pr
             </div>
           )}
         </div>
-      </div>
+      </Modal>
 
       {accion === "cancelar" && (
         <CancelarSolicitudModal
@@ -459,6 +462,6 @@ export default function TaskDetailClienteModal({ tarea, onClose, onRefresh }: Pr
           onSaved={refrescar}
         />
       )}
-    </div >, document.body
+    </>
   );
 }
