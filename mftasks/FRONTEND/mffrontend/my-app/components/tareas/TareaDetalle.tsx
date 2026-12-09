@@ -16,6 +16,7 @@ import RichTextView from "@/components/shared/RichTextView";
 import SuccessModal from "@/components/shared/SuccessModal";
 import HistorialTarea from "@/components/tareas/HistorialTarea";
 import InformacionClientePanel from "@/components/tareas/InformacionClientePanel";
+import CierrePanel from "@/components/tareas/CierrePanel";
 import SubtaskBoard from "@/components/tareas/SubtaskBoard";
 import AssignmentPanel from "@/components/tareas/AssignmentPanel";
 import DependencyPanel from "@/components/tareas/DependencyPanel";
@@ -24,7 +25,7 @@ import type { Subtarea } from "@/lib/types";
 import styles from "./TareaDetalle.module.css";
 
 //"triage" | 
-type TabKey = "tablero" | "asignaciones" | "dependencias" | "informacion" | "historial";
+type TabKey = "tablero" | "asignaciones" | "dependencias" | "informacion" | "cierre" | "historial";
 type AccionPendiente = { tipo: "pausa" | "solucionar" | "reanudar"; subtarea: Subtarea } | null;
 
 const formatter = new Intl.DateTimeFormat("es-PE", {
@@ -264,6 +265,9 @@ export default function TareaDetalle({
     ...(puedeVerAsignaciones ? [{ key: "asignaciones" as TabKey, label: "Asignaciones" }] : []),
     { key: "dependencias", label: "Dependencias" },
     { key: "informacion", label: "Archivos Adicionales" },
+    ...(tarea.puede_cerrar || tarea.cierre_disponible || tarea.tiene_cierres
+      ? [{ key: "cierre" as TabKey, label: "Cierre" }]
+      : []),
     { key: "historial", label: "Historial" },
   ];
   const tabActual = tabsDisponibles.some((t) => t.key === tab) ? tab : "tablero";
@@ -495,6 +499,21 @@ export default function TareaDetalle({
                 <InformacionClientePanel tareaId={tarea.id} refreshKey={refreshKey} />
               </div>
             )}
+
+            {tabActual === "cierre" && (
+              <div id="detalle-panel-cierre" role="tabpanel" aria-labelledby="detalle-tab-cierre" className={styles.tabPanel}>
+                <CierrePanel
+                  tarea={tarea}
+                  onCreado={(res) => {
+                    void cargar();
+                    setSolicitudResuelta({
+                      ticket: res.ticket ?? null,
+                      asunto: tarea.asunto,
+                    });
+                  }}
+                />
+              </div>
+            )}
           </section>
         )}
 
@@ -515,7 +534,7 @@ export default function TareaDetalle({
 
       {solicitudResuelta && (
         <SuccessModal
-          title="¡Solicitud solucionada exitosamente!"
+          title="¡Solicitud cerrada exitosamente!"
           ticket={solicitudResuelta.ticket}
           asunto={solicitudResuelta.asunto}
           onClose={() => setSolicitudResuelta(null)}

@@ -367,6 +367,78 @@ class ArchivoTarea(models.Model):
             models.Index(fields=["tarea"]),
         ]
 
+class CierreTarea(models.Model):
+    """Cierre (informe final) de una solicitud. Puede haber uno por ciclo de reapertura."""
+
+    tarea = models.ForeignKey(
+        Tarea,
+        on_delete=models.CASCADE,
+        related_name="cierres",
+    )
+
+    contenido = models.TextField(
+        blank=True,
+        default="",
+        help_text="Texto enriquecido (HTML saneado) que describe el cierre.",
+    )
+
+    autor = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="cierres_realizados",
+    )
+
+    reapertura_numero = models.PositiveSmallIntegerField(
+        default=0,
+        help_text="Valor de reaperturas_cliente al momento del cierre; define el ciclo.",
+    )
+
+    fecha_creacion = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["fecha_creacion", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tarea", "reapertura_numero"],
+                name="uniq_cierre_por_ciclo",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["tarea", "fecha_creacion"]),
+        ]
+
+    def __str__(self):
+        return f"[{self.tarea_id}] Cierre {self.reapertura_numero}"
+
+
+class ArchivoCierre(models.Model):
+    cierre = models.ForeignKey(
+        CierreTarea,
+        on_delete=models.CASCADE,
+        related_name="archivos",
+    )
+
+    archivo = models.FileField(upload_to="cierres/")
+    nombre = models.CharField(max_length=255)
+    fecha_subida = models.DateTimeField(auto_now_add=True)
+
+    subido_por = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name="archivos_cierre_subidos",
+    )
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["cierre"]),
+        ]
+
+    def __str__(self):
+        return self.nombre
+
+
 class Subtarea(models.Model):
 
     class Estado(models.TextChoices):
@@ -493,6 +565,7 @@ class TareaLog(models.Model):
         REAPERTURA_RECHAZADA = "REAPERTURA_RECHAZADA", "Reapertura rechazada"
         CAMBIO_PRIORIDAD = "CAMBIO_PRIORIDAD", "Cambio de prioridad"
         CAMBIO_NOMBRE_SUBTAREA = "CAMBIO_NOMBRE_SUBTAREA", "Cambio de nombre de subtarea"
+        CIERRE = "CIERRE", "Cierre de la solicitud"
 
     tarea = models.ForeignKey(
         Tarea,

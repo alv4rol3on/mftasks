@@ -1,6 +1,6 @@
 from rest_framework.exceptions import ValidationError
 
-from ..models import ArchivoTarea
+from ..models import ArchivoCierre, ArchivoTarea
 
 
 MAX_TOTAL_BYTES = 10 * 1024 * 1024
@@ -139,6 +139,23 @@ def guardar_archivos(tarea, archivos, usuario, informacion_log=None):
                 nombre=nombre_seguro(archivo.name),
                 subido_por=usuario,
                 informacion_log=informacion_log,
+            )
+        )
+
+    return creados
+
+
+def guardar_archivos_cierre(cierre, archivos, usuario):
+    """Crea los registros ArchivoCierre y devuelve la lista creada."""
+    creados = []
+
+    for archivo in archivos or []:
+        creados.append(
+            ArchivoCierre.objects.create(
+                cierre=cierre,
+                archivo=archivo,
+                nombre=nombre_seguro(archivo.name),
+                subido_por=usuario,
             )
         )
 

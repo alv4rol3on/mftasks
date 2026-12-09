@@ -40,7 +40,9 @@ from usuarios.permissions import (
 
 from .models import (
     AprobacionTarea,
+    ArchivoCierre,
     ArchivoTarea,
+    CierreTarea,
     Subtarea,
     Tarea,
     TareaLog,
@@ -54,10 +56,19 @@ from .permissions import (
     EsAsignadorDeEquipoDeTarea,
     EsSolicitanteDeTarea,
     PuedeAprobarPasoDeTarea,
+    PuedeCerrarTarea,
     es_aprobador_de_tarea,
     puede_resolver_reapertura,
 )
-from .serializers import SubtareaSerializer, TaskSerializer, HorarioLaboralSerializer, ConfiguracionAprobacionSerializer, TipoSolicitudSerializer, PrioridadSerializer
+from .serializers import (
+    SubtareaSerializer,
+    TaskSerializer,
+    CierreTareaSerializer,
+    HorarioLaboralSerializer,
+    ConfiguracionAprobacionSerializer,
+    TipoSolicitudSerializer,
+    PrioridadSerializer,
+)
 from .services.archivos import (
     guardar_archivos,
     nombre_seguro,
@@ -77,6 +88,7 @@ from .services.confirmacion import (
     reabrir_tarea,
     rechazar_reapertura,
 )
+from .services.cierres import CierreInvalido, registrar_cierre
 from .services.constancia_pdf import generar_constancia_pdf
 from .services.logs import registrar_log
 from .services.notificaciones import notificar_subtarea, notificar_tarea
@@ -293,6 +305,7 @@ class TaskViewSet(viewsets.ModelViewSet):
                 "equipo",
                 "solicitante",
                 "aprobaciones",
+                "cierres",
             )
             .order_by("-fecha_creacion")
         )
@@ -1770,6 +1783,110 @@ class TaskViewSet(viewsets.ModelViewSet):
 
     @action(
         detail=True,
+        methods=["get"],
+        permission_classes=[IsAuthenticatedActivo],
+        url_path="cierres",
+    )
+    def cierres(self, request, pk=None):
+        tarea = self.get_object()
+        cierres = (
+            tarea.cierres.select_related("autor")
+            .prefetch_related("archivos")
+            .order_by("fecha_creacion", "id")
+        )
+        return Response(CierreTareaSerializer(cierres, many=True).data)
+
+    @action(
+        detail=True,
+        methods=["post"],
+        permission_classes=[IsAuthenticatedActivo, PuedeCerrarTarea],
+        url_path="cierre",
+    )
+    def cierre(self, request, pk=None):
+        tarea = self.get_object()
+        contenido = request.data.get("contenido") or request.data.get("texto") or ""
+        archivos = (
+            request.FILES.getlist("archivos")
+            or request.FILES.getlist("archivo")
+        )
+
+        try:
+            cierre = registrar_cierre(tarea, request.user, contenido, archivos)
+        except CierreInvalido as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except ValidationError as exc:
+            return Response(
+                exc.detail,
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        tarea.refresh_from_db()
+
+        programar_correo_tarea(
+            evento="SOLICITUD_FINALIZADA",
+            tarea=tarea,
+            usuario_destinatario=tarea.solicitante,
+            mensaje=(
+                "Tu solicitud fue solucionada. Puedes confirmarla o reabrirla "
+                "desde el detalle de la solicitud."
+            ),
+        )
+
+        return Response(
+            {
+                **TaskSerializer(tarea, context={"request": request}).data,
+                "solicitud_resuelta": True,
+                "cierre": CierreTareaSerializer(cierre).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(
+        detail=True,
+        methods=["get"],
+        permission_classes=[IsAuthenticatedActivo],
+        url_path=r"cierres/(?P<cierre_id>[^/.]+)/archivos/(?P<archivo_id>[^/.]+)/descargar",
+    )
+    def descargar_archivo_cierre(self, request, pk=None, cierre_id=None, archivo_id=None):
+        tarea = self.get_object()
+        cierre = get_object_or_404(CierreTarea, id=cierre_id, tarea=tarea)
+        archivo = get_object_or_404(
+            ArchivoCierre,
+            id=archivo_id,
+            cierre=cierre,
+        )
+
+        if not archivo.archivo:
+            return Response(
+                {"detail": "El archivo no está disponible."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        try:
+            manejador = archivo.archivo.open("rb")
+        except (FileNotFoundError, OSError):
+            return Response(
+                {"detail": "El archivo no está disponible."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        nombre = nombre_seguro(
+            archivo.nombre or os.path.basename(archivo.archivo.name)
+        )
+        respuesta = FileResponse(
+            manejador,
+            as_attachment=True,
+            filename=nombre,
+            content_type="application/octet-stream",
+        )
+        respuesta["X-Content-Type-Options"] = "nosniff"
+        return respuesta
+
+    @action(
+        detail=True,
         methods=["post"],
         permission_classes=[IsAuthenticatedActivo, EsSolicitanteDeTarea],
         url_path="informacion-adicional",
@@ -2272,25 +2389,16 @@ class TaskViewSet(viewsets.ModelViewSet):
 
         # Recalcular progreso ignorando inactivas
         _recalcular_progreso_tarea(tarea)
-        subtareas_activas = Subtarea.objects.filter(tarea=tarea, activo=True)
-
-        # Si todas las activas solucionadas, marcar tarea solucionada (requiere al menos 1 activa)
+        subtareas_activas = list(Subtarea.objects.filter(tarea=tarea, activo=True))
 
         estado_tarea_anterior = tarea.estado
-        solicitud_resuelta = False
-        if subtareas_activas.exists() and all(
-            s.estado == Subtarea.Estado.SOLUCIONADO
-            for s in subtareas_activas
-        ):
-            ahora = timezone.localtime(timezone.now())
 
-            tarea.estado = Tarea.Estado.SOLUCIONADO
-            tarea.fecha_solucion = ahora
-            solicitud_resuelta = (
-                estado_tarea_anterior not in Tarea.ESTADOS_FINALIZADOS
-            )
-        # Si tarea estaba en STAND_BY y ya no quedan subtareas activas en STAND_BY, volver a EN_DESARROLLO
-        elif tarea.estado == Tarea.Estado.STAND_BY and not any(s.estado == Subtarea.Estado.STAND_BY for s in subtareas_activas):
+        # Al terminar el trabajo la solicitud permanece en EN_DESARROLLO y se
+        # habilita el cierre; la finalización ocurre al registrar el cierre.
+        if (
+            tarea.estado == Tarea.Estado.STAND_BY
+            and not any(s.estado == Subtarea.Estado.STAND_BY for s in subtareas_activas)
+        ):
             tarea.estado = Tarea.Estado.EN_DESARROLLO
             tarea.motivo_standby = ""
             tarea.fecha_standby = None
@@ -2298,36 +2406,17 @@ class TaskViewSet(viewsets.ModelViewSet):
 
         tarea.save()
 
-        if solicitud_resuelta:
-            programar_confirmacion(tarea)
-
-            registrar_log(
-                tarea=tarea,
-                usuario=request.user,
-                tipo_evento=TareaLog.TipoEvento.FIN,
-                estado_anterior=estado_tarea_anterior,
-                estado_nuevo=tarea.estado,
-                detalle="Todas las subtareas fueron solucionadas. Tarea finalizada.",
-            )
-
-            programar_correo_tarea(
-                evento="SOLICITUD_FINALIZADA",
-                tarea=tarea,
-                usuario_destinatario=tarea.solicitante,
-                mensaje=(
-                    "Tu solicitud fue solucionada. Puedes confirmarla o reabrirla "
-                    "desde el detalle de la solicitud."
-                ),
-            )
-
         _notificar_reanudacion(tarea, estado_tarea_anterior)
 
         notificar_subtarea(tarea, subtarea)
         notificar_tarea(tarea)
 
+        from .services.cierres import cierre_disponible as _cierre_disponible
+
         return Response({
             **SubtareaSerializer(subtarea).data,
-            "solicitud_resuelta": solicitud_resuelta,
+            "solicitud_resuelta": False,
+            "cierre_disponible": _cierre_disponible(tarea),
             "tarea_estado": tarea.estado,
             "tarea_ticket": tarea.ticket,
         })
@@ -2551,58 +2640,35 @@ class TaskViewSet(viewsets.ModelViewSet):
                 detalle=f"Subtarea inactivada por {request.user.nombres} {request.user.apellidos}",
             )
             _recalcular_progreso_tarea(tarea)
-            # si tras inactivar todas las activas están solucionadas, cerrar tarea
-            activas = Subtarea.objects.filter(tarea=tarea, activo=True)
-            
-        if activas.exists() and all(
-            s.estado == Subtarea.Estado.SOLUCIONADO
-            for s in activas
+            activas = list(Subtarea.objects.filter(tarea=tarea, activo=True))
+
+        # Si quedan activas solucionadas la solicitud permanece EN_DESARROLLO y
+        # se habilita el cierre; la finalización ocurre al registrar el cierre.
+        if (
+            tarea.estado == Tarea.Estado.STAND_BY
+            and not any(s.estado == Subtarea.Estado.STAND_BY for s in activas)
         ):
             estado_ant = tarea.estado
-
-            tarea.estado = Tarea.Estado.SOLUCIONADO
-            tarea.fecha_solucion = ahora
-
-            tarea.save(
-                update_fields=["progreso", "estado", "fecha_solucion"]
-            )
-
-            solicitud_resuelta = estado_ant not in Tarea.ESTADOS_FINALIZADOS
-
-            if solicitud_resuelta:
-                # Aplicar configuración de confirmación del cliente
-                programar_confirmacion(tarea)
-
-                registrar_log(
-                    tarea=tarea,
-                    usuario=request.user,
-                    tipo_evento=TareaLog.TipoEvento.FIN,
-                    estado_anterior=estado_ant,
-                    estado_nuevo=tarea.estado,
-                    detalle="Tarea finalizada tras inactivar subtareas pendientes.",
-                )
-
-            else:
-                # si no quedan activas en STAND_BY y tarea estaba STAND_BY, reanudar
-                if tarea.estado == Tarea.Estado.STAND_BY and not activas.filter(estado=Subtarea.Estado.STAND_BY).exists():
-                    estado_ant = tarea.estado
-                    tarea.estado = Tarea.Estado.EN_DESARROLLO
-                    tarea.motivo_standby = ""
-                    tarea.fecha_standby = None
-                    tarea.standby_por = None
-                    tarea.save(update_fields=["progreso", "estado", "motivo_standby", "fecha_standby", "standby_por"])
-                    registrar_log(tarea=tarea, usuario=request.user, tipo_evento=TareaLog.TipoEvento.STANDBY_FIN, estado_anterior=estado_ant, estado_nuevo=tarea.estado, detalle="Tarea reanudada al inactivar última subtarea en pausa.")
-                else:
-                    tarea.save(update_fields=["progreso"])
+            tarea.estado = Tarea.Estado.EN_DESARROLLO
+            tarea.motivo_standby = ""
+            tarea.fecha_standby = None
+            tarea.standby_por = None
+            tarea.save(update_fields=["progreso", "estado", "motivo_standby", "fecha_standby", "standby_por"])
+            registrar_log(tarea=tarea, usuario=request.user, tipo_evento=TareaLog.TipoEvento.STANDBY_FIN, estado_anterior=estado_ant, estado_nuevo=tarea.estado, detalle="Tarea reanudada al inactivar última subtarea en pausa.")
+        else:
+            tarea.save(update_fields=["progreso"])
 
         _notificar_reanudacion(tarea, estado_tarea_anterior)
 
         notificar_subtarea(tarea, subtarea)
         notificar_tarea(tarea)
 
+        from .services.cierres import cierre_disponible as _cierre_disponible
+
         return Response({
             **SubtareaSerializer(subtarea).data,
             "solicitud_resuelta": solicitud_resuelta,
+            "cierre_disponible": _cierre_disponible(tarea),
             "tarea_estado": tarea.estado,
             "tarea_ticket": tarea.ticket,
         }, status=status.HTTP_200_OK)

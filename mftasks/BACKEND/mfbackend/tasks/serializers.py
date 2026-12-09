@@ -5,6 +5,11 @@ from usuarios.permissions import (
     puede_crear_solicitudes,
 )
 from .models import ArchivoTarea, Subtarea, Tarea, ConfiguracionAprobacion, Prioridad, TipoSolicitud
+from .models import ArchivoCierre, CierreTarea
+from .services.cierres import (
+    cierre_disponible as _cierre_disponible,
+    puede_cerrar as _puede_cerrar,
+)
 from .permissions import es_asignador_del_equipo, tiene_permiso_subcampana
 from .services.cliente_acciones import (
     puede_agregar_informacion,
@@ -190,8 +195,60 @@ class ArchivoTareaSerializer(serializers.ModelSerializer):
 
         return f"{obj.subido_por.nombres} {obj.subido_por.apellidos}"
 
-class TaskSerializer(serializers.ModelSerializer):
+class ArchivoCierreSerializer(serializers.ModelSerializer):
+    url = serializers.SerializerMethodField()
+    subido_por_nombre = serializers.SerializerMethodField()
 
+    class Meta:
+        model = ArchivoCierre
+        fields = [
+            "id",
+            "nombre",
+            "url",
+            "fecha_subida",
+            "subido_por",
+            "subido_por_nombre",
+        ]
+        read_only_fields = fields
+
+    def get_url(self, obj):
+        if not obj.archivo:
+            return None
+        return (
+            f"/api/tasks/tasks/{obj.cierre.tarea_id}/cierres/"
+            f"{obj.cierre_id}/archivos/{obj.id}/descargar/"
+        )
+
+    def get_subido_por_nombre(self, obj):
+        if not obj.subido_por:
+            return None
+        return f"{obj.subido_por.nombres} {obj.subido_por.apellidos}"
+
+
+class CierreTareaSerializer(serializers.ModelSerializer):
+    autor_nombre = serializers.SerializerMethodField()
+    archivos = ArchivoCierreSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = CierreTarea
+        fields = [
+            "id",
+            "contenido",
+            "autor",
+            "autor_nombre",
+            "reapertura_numero",
+            "fecha_creacion",
+            "archivos",
+        ]
+        read_only_fields = fields
+
+    def get_autor_nombre(self, obj):
+        if not obj.autor:
+            return None
+        return f"{obj.autor.nombres} {obj.autor.apellidos}"
+
+
+class TaskSerializer(serializers.ModelSerializer):
     tipo_solicitud = serializers.SlugRelatedField(
         slug_field="codigo",
         queryset=TipoSolicitud.objects.all(),
@@ -235,6 +292,9 @@ class TaskSerializer(serializers.ModelSerializer):
     puede_confirmar_solucion = serializers.SerializerMethodField()
     puede_reabrir = serializers.SerializerMethodField()
     puedo_resolver_reapertura = serializers.SerializerMethodField()
+    puede_cerrar = serializers.SerializerMethodField()
+    cierre_disponible = serializers.SerializerMethodField()
+    tiene_cierres = serializers.SerializerMethodField()
     estado_explicado = serializers.SerializerMethodField()
     siguiente_paso = serializers.SerializerMethodField()
     motivo_demora = serializers.SerializerMethodField()
@@ -251,7 +311,7 @@ class TaskSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Tarea
-        fields = ["id", "ticket", "asunto","tipo_solicitud", "detalle_tipo_solicitud", "descripcion", "cliente", "cliente_nombre", "entidad", "entidad_nombre", "campana_nombre", "subcampana", "subcampana_nombre", "equipo", "equipo_nombre", "aprobador", "aprobador_nombre", "solicitante", "solicitante_nombre", "estado", "paso_aprobacion", "paso_aprobacion_nombre", "aprobaciones", "puedo_aprobar", "auto_aprobada", "motivo_rechazo", "motivo_cancelacion", "motivo_standby", "fecha_standby", "fecha_fin_standby", "standby_por", "fecha_solucion", "fecha_creacion", "fecha_respuesta", "fecha_inicio", "fecha_entrega_aproximada", "incluye_sabado", "progreso", "prioridad", "subtareas", "puedo_operar", "puede_triar", "puede_cancelar", "puede_agregar_informacion", "puede_confirmar_solucion", "puede_reabrir", "puedo_resolver_reapertura", "estado_explicado", "siguiente_paso", "motivo_demora", "equipo_lider_nombre", "confirmacion_cliente", "fecha_limite_confirmacion", "fecha_confirmacion_cliente", "reaperturas_cliente", "fecha_ultima_reapertura", "motivo_reapertura", "fecha_solicitud_reapertura", "plazo_reapertura_dias", "motivo_rechazo_reapertura", "tiempo_tomado_segundos", "tiempo_tomado_horas", "tiempo_tomado_formateado", "tiempo_planificado_segundos", "fuera_de_tiempo", "activo", "fecha_inactivacion", "inactivada_por", "archivos", "fecha_limite_aprobacion"]
+        fields = ["id", "ticket", "asunto","tipo_solicitud", "detalle_tipo_solicitud", "descripcion", "cliente", "cliente_nombre", "entidad", "entidad_nombre", "campana_nombre", "subcampana", "subcampana_nombre", "equipo", "equipo_nombre", "aprobador", "aprobador_nombre", "solicitante", "solicitante_nombre", "estado", "paso_aprobacion", "paso_aprobacion_nombre", "aprobaciones", "puedo_aprobar", "auto_aprobada", "motivo_rechazo", "motivo_cancelacion", "motivo_standby", "fecha_standby", "fecha_fin_standby", "standby_por", "fecha_solucion", "fecha_creacion", "fecha_respuesta", "fecha_inicio", "fecha_entrega_aproximada", "incluye_sabado", "progreso", "prioridad", "subtareas", "puedo_operar", "puede_triar", "puede_cancelar", "puede_agregar_informacion", "puede_confirmar_solucion", "puede_reabrir", "puedo_resolver_reapertura", "puede_cerrar", "cierre_disponible", "tiene_cierres", "estado_explicado", "siguiente_paso", "motivo_demora", "equipo_lider_nombre", "confirmacion_cliente", "fecha_limite_confirmacion", "fecha_confirmacion_cliente", "reaperturas_cliente", "fecha_ultima_reapertura", "motivo_reapertura", "fecha_solicitud_reapertura", "plazo_reapertura_dias", "motivo_rechazo_reapertura", "tiempo_tomado_segundos", "tiempo_tomado_horas", "tiempo_tomado_formateado", "tiempo_planificado_segundos", "fuera_de_tiempo", "activo", "fecha_inactivacion", "inactivada_por", "archivos", "fecha_limite_aprobacion"]
         read_only_fields = ["estado", "paso_aprobacion", "progreso", "fecha_respuesta", "fecha_inicio", "fecha_entrega_aproximada", "motivo_rechazo", "motivo_cancelacion", "aprobador", "solicitante", "ticket", "motivo_standby", "fecha_standby", "fecha_fin_standby", "standby_por", "fecha_solucion", "tiempo_tomado_segundos", "tiempo_tomado_horas", "tiempo_tomado_formateado", "tiempo_planificado_segundos", "fuera_de_tiempo", "activo", "fecha_inactivacion", "inactivada_por", "confirmacion_cliente", "fecha_limite_confirmacion", "fecha_confirmacion_cliente", "reaperturas_cliente", "fecha_ultima_reapertura", "motivo_reapertura", "fecha_solicitud_reapertura", "plazo_reapertura_dias", "motivo_rechazo_reapertura"]
 
     def get_cliente_nombre(self, obj):
@@ -398,6 +458,21 @@ class TaskSerializer(serializers.ModelSerializer):
         from .permissions import puede_resolver_reapertura
 
         return puede_resolver_reapertura(request.user, obj)
+
+    def get_puede_cerrar(self, obj):
+        request = self.context.get("request")
+        if request is None:
+            return False
+        return _puede_cerrar(obj, request.user)
+
+    def get_cierre_disponible(self, obj):
+        return _cierre_disponible(obj)
+
+    def get_tiene_cierres(self, obj):
+        cache = getattr(obj, "_prefetched_objects_cache", None) or {}
+        if "cierres" in cache:
+            return bool(cache["cierres"])
+        return obj.cierres.exists()
 
     def _explicacion(self, obj):
         if not hasattr(obj, "_explicacion_cliente"):

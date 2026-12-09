@@ -4,6 +4,8 @@ from .models import (
     AprobacionTarea,
     Tarea,
     ArchivoTarea,
+    ArchivoCierre,
+    CierreTarea,
     Subtarea,
     TareaLog,
     HorarioLaboral,
@@ -233,4 +235,6 @@ class ConfiguracionAprobacionAdmin(admin.ModelAdmin):
 admin.site.register(ArchivoTarea)
 admin.site.register(Subtarea)
 admin.site.register(TareaLog)
+admin.site.register(CierreTarea)
+admin.site.register(ArchivoCierre)
 

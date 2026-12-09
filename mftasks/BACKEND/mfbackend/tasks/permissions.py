@@ -52,6 +52,21 @@ def es_lider_por_miembro(user, equipo):
     ).exists()
 
 
+def es_parte_del_equipo(user, equipo):
+    """Líder o miembro activo del equipo (sin privilegios de gestión)."""
+    if not user or not user.is_authenticated or equipo is None:
+        return False
+
+    if equipo.lider_id == user.id:
+        return True
+
+    return EquipoMiembro.objects.filter(
+        equipo=equipo,
+        usuario=user,
+        estado=EquipoMiembro.EstadoMiembro.ACTIVO,
+    ).exists()
+
+
 def es_asignador_del_equipo(user, equipo):
     """
     Determina si el usuario puede gestionar tareas dentro de ESTE equipo.
@@ -170,6 +185,14 @@ class EsAsignadorDeEquipoDeTarea(BasePermission):
 
     def has_object_permission(self, request, view, obj):
         return es_asignador_del_equipo(request.user, obj.equipo)
+
+
+class PuedeCerrarTarea(BasePermission):
+
+    def has_object_permission(self, request, view, obj):
+        from .services.cierres import puede_cerrar
+
+        return puede_cerrar(obj, request.user)
 
 
 class EsSolicitanteDeTarea(BasePermission):

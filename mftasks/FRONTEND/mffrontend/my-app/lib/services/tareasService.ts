@@ -1,5 +1,5 @@
 import { apiFetch } from "@/lib/api";
-import { Task } from "@/lib/types";
+import { CierreTarea, Task } from "@/lib/types";
 
 interface IniciarPayload {
   fecha_inicio: string;
@@ -291,6 +291,33 @@ export async function fetchInformacionCliente(
   return apiFetch<EntradaInformacionCliente[]>(
     `/api/tasks/tasks/${tareaId}/informacion-cliente/`
   );
+}
+
+export interface CierreResponse extends Task {
+  solicitud_resuelta?: boolean;
+  cierre?: CierreTarea;
+}
+
+export async function fetchCierres(tareaId: number): Promise<CierreTarea[]> {
+  return apiFetch<CierreTarea[]>(`/api/tasks/tasks/${tareaId}/cierres/`);
+}
+
+export async function crearCierre(
+  tareaId: number,
+  contenido: string,
+  archivos: File[]
+): Promise<CierreResponse> {
+  const formData = new FormData();
+
+  if (contenido.trim()) formData.append("contenido", contenido);
+  archivos.forEach((archivo) =>
+    formData.append("archivos", archivo, archivo.name)
+  );
+
+  return apiFetch<CierreResponse>(`/api/tasks/tasks/${tareaId}/cierre/`, {
+    method: "POST",
+    body: formData,
+  });
 }
 
 export async function crearDependencia(tareaId: number, bloqueadaId: number, bloqueadoraId: number): Promise<void> {

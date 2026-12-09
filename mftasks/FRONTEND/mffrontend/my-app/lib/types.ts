@@ -63,6 +63,25 @@ export interface ArchivoTarea {
     url: string;
 }
 
+export interface ArchivoCierre {
+    id: number;
+    nombre: string;
+    url: string | null;
+    fecha_subida: string | null;
+    subido_por: number | null;
+    subido_por_nombre: string | null;
+}
+
+export interface CierreTarea {
+    id: number;
+    contenido: string;
+    autor: number | null;
+    autor_nombre: string | null;
+    reapertura_numero: number;
+    fecha_creacion: string;
+    archivos: ArchivoCierre[];
+}
+
 export interface AprobacionTarea {
     id: number;
     nivel: string;
@@ -123,6 +142,9 @@ export interface Task {
     puede_confirmar_solucion?: boolean;
     puede_reabrir?: boolean;
     puedo_resolver_reapertura?: boolean;
+    puede_cerrar?: boolean;
+    cierre_disponible?: boolean;
+    tiene_cierres?: boolean;
     estado_explicado?: string;
     siguiente_paso?: string;
     motivo_demora?: string | null;

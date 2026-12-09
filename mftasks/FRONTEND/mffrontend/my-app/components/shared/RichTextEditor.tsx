@@ -19,6 +19,7 @@ type Props = {
   onChange: (html: string) => void;
   placeholder?: string;
   disabled?: boolean;
+  permitirImagenes?: boolean;
 };
 
 export default function RichTextEditor({
@@ -26,6 +27,7 @@ export default function RichTextEditor({
   onChange,
   placeholder = "Detalla la solicitud",
   disabled = false,
+  permitirImagenes = true,
 }: Props) {
   const inputImagenRef = useRef<HTMLInputElement | null>(null);
   const [subiendoImagen, setSubiendoImagen] = useState(false);
@@ -75,7 +77,7 @@ export default function RichTextEditor({
           (file) => file.type.startsWith("image/")
         );
 
-        if (imagen) {
+        if (imagen && permitirImagenes) {
           event.preventDefault();
           void subirImagen(imagen);
           return true;
@@ -259,17 +261,21 @@ export default function RichTextEditor({
         <span className={styles.separator} />
 
         {/* Imágenes */}
-        <button
-          type="button"
-          className={styles.tool}
-          onClick={() => inputImagenRef.current?.click()}
-          disabled={disabled || subiendoImagen}
-          title="Insertar imagen"
-        >
-          {subiendoImagen ? "Subiendo…" : "Imagen"}
-        </button>
+        {permitirImagenes && (
+          <>
+            <button
+              type="button"
+              className={styles.tool}
+              onClick={() => inputImagenRef.current?.click()}
+              disabled={disabled || subiendoImagen}
+              title="Insertar imagen"
+            >
+              {subiendoImagen ? "Subiendo…" : "Imagen"}
+            </button>
 
-        <span className={styles.separator} />
+            <span className={styles.separator} />
+          </>
+        )}
 
         {/* Deshacer y rehacer */}
         <button

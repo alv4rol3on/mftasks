@@ -7,7 +7,14 @@ from rest_framework.test import APITestCase
 
 from usuarios.models import Equipo, EquipoMiembro, User
 
-from .models import ConfiguracionAprobacion, Subtarea, Tarea, TareaLog
+from .models import (
+    ArchivoCierre,
+    CierreTarea,
+    ConfiguracionAprobacion,
+    Subtarea,
+    Tarea,
+    TareaLog,
+)
 from .services.confirmacion import (
     confirmar_automaticamente,
     programar_confirmacion,
@@ -707,9 +714,22 @@ class RevisionFinalTestCase(APITestCase):
         self.client.force_authenticate(user=self.lider)
         return self.client.post(self.url_completar)
 
-    def test_ultima_subtarea_pasa_a_revision_final(self):
+    def test_ultima_subtarea_habilita_cierre(self):
         res = self._completar()
         self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+
+        self.tarea.refresh_from_db()
+        # La solicitud permanece en desarrollo hasta registrar el cierre.
+        self.assertEqual(self.tarea.estado, Tarea.Estado.EN_DESARROLLO)
+        self.assertIsNone(self.tarea.fecha_solucion)
+        self.assertTrue(res.data.get("cierre_disponible"))
+
+        res_cierre = self.client.post(
+            f"/api/tasks/tasks/{self.tarea.id}/cierre/",
+            {"contenido": "<p>Trabajo culminado</p>"},
+            format="multipart",
+        )
+        self.assertEqual(res_cierre.status_code, status.HTTP_201_CREATED, res_cierre.data)
 
         self.tarea.refresh_from_db()
         self.assertEqual(self.tarea.estado, Tarea.Estado.EN_REVISION_FINAL)
@@ -718,8 +738,11 @@ class RevisionFinalTestCase(APITestCase):
             Tarea.ConfirmacionCliente.PENDIENTE,
         )
         self.assertIsNotNone(self.tarea.fecha_limite_confirmacion)
+        self.assertTrue(
+            CierreTarea.objects.filter(tarea=self.tarea).exists()
+        )
 
-    def test_sin_plazo_pasa_directo_a_solucionado(self):
+    def test_sin_plazo_el_cierre_pasa_directo_a_solucionado(self):
         config = ConfiguracionAprobacion.obtener()
         config.horas_confirmacion = 0
         config.save()
@@ -728,12 +751,52 @@ class RevisionFinalTestCase(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
 
         self.tarea.refresh_from_db()
+        self.assertEqual(self.tarea.estado, Tarea.Estado.EN_DESARROLLO)
+
+        res_cierre = self.client.post(
+            f"/api/tasks/tasks/{self.tarea.id}/cierre/",
+            {"contenido": "<p>Cierre</p>"},
+            format="multipart",
+        )
+        self.assertEqual(res_cierre.status_code, status.HTTP_201_CREATED, res_cierre.data)
+
+        self.tarea.refresh_from_db()
         self.assertEqual(self.tarea.estado, Tarea.Estado.SOLUCIONADO)
         self.assertEqual(
             self.tarea.confirmacion_cliente,
             Tarea.ConfirmacionCliente.CONFIRMADA,
         )
         self.assertIsNone(self.tarea.fecha_limite_confirmacion)
+
+    def test_cierre_con_archivo_y_unico_por_ciclo(self):
+        self._completar()
+        self.tarea.refresh_from_db()
+
+        archivo = SimpleUploadedFile(
+            "evidencia.txt",
+            b"evidencia del trabajo",
+            content_type="text/plain",
+        )
+        res = self.client.post(
+            f"/api/tasks/tasks/{self.tarea.id}/cierre/",
+            {"contenido": "<p>Adjunto evidencia</p>", "archivos": archivo},
+            format="multipart",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+        self.assertTrue(
+            ArchivoCierre.objects.filter(cierre__tarea=self.tarea).exists()
+        )
+
+        # El cierre ya finalizó la solicitud: no se permite otro en el ciclo.
+        self.tarea.refresh_from_db()
+        self.assertNotEqual(self.tarea.estado, Tarea.Estado.EN_DESARROLLO)
+        res_dup = self.client.post(
+            f"/api/tasks/tasks/{self.tarea.id}/cierre/",
+            {"contenido": "<p>Otro cierre</p>"},
+            format="multipart",
+        )
+        self.assertEqual(res_dup.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(CierreTarea.objects.filter(tarea=self.tarea).count(), 1)
 
     def test_rechazo_reapertura_con_plazo_vencido_queda_solucionado(self):
         ahora = timezone.localtime(timezone.now())
