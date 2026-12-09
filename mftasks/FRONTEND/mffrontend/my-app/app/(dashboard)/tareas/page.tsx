@@ -16,8 +16,10 @@ import {
   limpiarPersistenciaLegacy,
 } from "@/lib/persistencia";
 import {
+  ESTADOS_SOLICITUD_CERRADAS_POR_DEFECTO,
   ESTADOS_TAREA_POR_DEFECTO,
   OPCIONES_ESTADO_TAREA,
+  OPCIONES_ESTADO_TAREA_CERRADAS,
   estadosIguales,
   normalizarEstados,
 } from "@/lib/estadosTarea";
@@ -40,7 +42,7 @@ type FiltrosGuardados = {
 
 export default function TareasPage() {
   const { eventos, subtareaEventos, observarTarea, dejarDeObservarTarea, wsDisponible } = useTasksWebSocket();
-  const [tab, setTab] = useState<"aprobadas" | "desarrollo">("desarrollo");
+  const [tab, setTab] = useState<"aprobadas" | "desarrollo" | "cerradas">("desarrollo");
   const [busqueda, setBusqueda] = useState("");
   const [filtroEstado, setFiltroEstado] = useState<EstadoFiltro[]>(
     ESTADOS_TAREA_POR_DEFECTO
@@ -56,6 +58,23 @@ export default function TareasPage() {
   const usuarioId = useMemo(() => getUsuarioActual()?.id ?? null, []);
   const claveFiltros = useMemo(
     () => clavePersistencia("tareas:filtros", usuarioId),
+    [usuarioId]
+  );
+
+  // Filtros independientes de la pestaña "Cerradas" (guardados aparte).
+  const [busquedaCerradas, setBusquedaCerradas] = useState("");
+  const [filtroEstadoCerradas, setFiltroEstadoCerradas] = useState<EstadoFiltro[]>(
+    ESTADOS_SOLICITUD_CERRADAS_POR_DEFECTO
+  );
+  const [desdeCerradas, setDesdeCerradas] = useState(rangoInicial.desde);
+  const [hastaCerradas, setHastaCerradas] = useState(rangoInicial.hasta);
+  const [filtroEntidadCerradas, setFiltroEntidadCerradas] = useState<number | "">("");
+  const [filtroCampanaCerradas, setFiltroCampanaCerradas] = useState<number | "">("");
+  const [filtroSubcampanaCerradas, setFiltroSubcampanaCerradas] = useState<number | "">("");
+  const [filtroPrioridadCerradas, setFiltroPrioridadCerradas] = useState("");
+  const [hidratadoCerradas, setHidratadoCerradas] = useState(false);
+  const claveFiltrosCerradas = useMemo(
+    () => clavePersistencia("tareas:filtros:cerradas", usuarioId),
     [usuarioId]
   );
 
@@ -76,6 +95,44 @@ export default function TareasPage() {
     error: errorAprobadas,
     cargar: cargarAprobadas,
   } = useTareas({ estado: ["APROBADO"] }, hidratado);
+
+  const filtrosCerradas = useMemo<FiltrosTareas>(
+    () => ({
+      busqueda: busquedaCerradas,
+      estado: filtroEstadoCerradas,
+      desde: desdeCerradas,
+      hasta: hastaCerradas,
+      entidad: filtroEntidadCerradas,
+      campana: filtroCampanaCerradas,
+      subcampana: filtroSubcampanaCerradas,
+      prioridad: filtroPrioridadCerradas,
+    }),
+    [
+      busquedaCerradas,
+      filtroEstadoCerradas,
+      desdeCerradas,
+      hastaCerradas,
+      filtroEntidadCerradas,
+      filtroCampanaCerradas,
+      filtroSubcampanaCerradas,
+      filtroPrioridadCerradas,
+    ]
+  );
+  const {
+    tareas: tareasCerradas,
+    cargando: cargandoCerradas,
+    error: errorCerradas,
+    cargar: cargarCerradas,
+  } = useTareas(filtrosCerradas, hidratado && hidratadoCerradas);
+
+  // Mantiene actualizada la tabla de cerradas aunque no se observen por WebSocket.
+  useEffect(() => {
+    if (!hidratado || !hidratadoCerradas) return;
+    const intervalo = setInterval(() => {
+      void cargarCerradas();
+    }, 30000);
+    return () => clearInterval(intervalo);
+  }, [hidratado, hidratadoCerradas, cargarCerradas]);
 
   // Mantiene actualizada la tabla de aprobadas incluso cuando los WebSockets
   // están disponibles; así se reflejan los cambios de estado sin esperar
@@ -167,6 +224,75 @@ export default function TareasPage() {
     guardarJson(claveFiltros, guardados);
   }, [hidratado, claveFiltros, usuarioId, busqueda, filtroEstado, desde, hasta, filtroEntidad, filtroCampana, filtroSubcampana, filtroPrioridad]);
 
+  // Restaura los filtros de la pestaña Cerradas.
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    setHidratadoCerradas(false);
+
+    const r = rangoFechasPorDefecto();
+    setBusquedaCerradas("");
+    setFiltroEstadoCerradas(ESTADOS_SOLICITUD_CERRADAS_POR_DEFECTO);
+    setDesdeCerradas(r.desde);
+    setHastaCerradas(r.hasta);
+    setFiltroEntidadCerradas("");
+    setFiltroCampanaCerradas("");
+    setFiltroSubcampanaCerradas("");
+    setFiltroPrioridadCerradas("");
+
+    const guardados = leerJson<Partial<FiltrosGuardados>>(claveFiltrosCerradas);
+
+    if (
+      guardados &&
+      guardados.version === 2 &&
+      guardados.usuarioId === usuarioId
+    ) {
+      if (typeof guardados.busqueda === "string") setBusquedaCerradas(guardados.busqueda);
+
+      if (Array.isArray(guardados.estado)) {
+        setFiltroEstadoCerradas(
+          normalizarEstados(guardados.estado, OPCIONES_ESTADO_TAREA_CERRADAS)
+        );
+      }
+
+      if (guardados.rangoPersonalizado === true) {
+        if (typeof guardados.desde === "string") setDesdeCerradas(guardados.desde);
+        if (typeof guardados.hasta === "string") setHastaCerradas(guardados.hasta);
+      }
+
+      if (typeof guardados.entidad === "number" || guardados.entidad === "") setFiltroEntidadCerradas(guardados.entidad);
+      if (typeof guardados.campana === "number" || guardados.campana === "") setFiltroCampanaCerradas(guardados.campana);
+      if (typeof guardados.subcampana === "number" || guardados.subcampana === "") setFiltroSubcampanaCerradas(guardados.subcampana);
+      if (typeof guardados.prioridad === "string") setFiltroPrioridadCerradas(guardados.prioridad);
+    }
+
+    setHidratadoCerradas(true);
+  }, [claveFiltrosCerradas, usuarioId]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  useEffect(() => {
+    if (!hidratadoCerradas) return;
+
+    const r = rangoFechasPorDefecto();
+    const rangoPersonalizado =
+      desdeCerradas !== r.desde || hastaCerradas !== r.hasta;
+
+    const guardados: FiltrosGuardados = {
+      version: 2,
+      usuarioId,
+      rangoPersonalizado,
+      busqueda: busquedaCerradas,
+      estado: filtroEstadoCerradas,
+      desde: desdeCerradas,
+      hasta: hastaCerradas,
+      entidad: filtroEntidadCerradas,
+      campana: filtroCampanaCerradas,
+      subcampana: filtroSubcampanaCerradas,
+      prioridad: filtroPrioridadCerradas,
+    };
+
+    guardarJson(claveFiltrosCerradas, guardados);
+  }, [hidratadoCerradas, claveFiltrosCerradas, usuarioId, busquedaCerradas, filtroEstadoCerradas, desdeCerradas, hastaCerradas, filtroEntidadCerradas, filtroCampanaCerradas, filtroSubcampanaCerradas, filtroPrioridadCerradas]);
+
   const idsTareas = useMemo(
     () =>
       tareas
@@ -179,19 +305,6 @@ export default function TareasPage() {
     [tareas]
   );
   const idsTareasKey = idsTareas.join(",");
-  useEffect(() => {
-    console.log("Tareas recibidas:", tareas.length);
-    console.log("IDs con WebSocket:", idsTareas);
-
-    console.table(
-      tareas.map((tarea) => ({
-        id: tarea.id,
-        estado: tarea.estado,
-        confirmacion: tarea.confirmacion_cliente,
-        observar: idsTareas.includes(tarea.id),
-      }))
-    );
-  }, [tareas, idsTareas]);
   const rangoDefecto = rangoFechasPorDefecto();
   const usaRangoFechas = !estadoIgnoraRangoFechas(filtroEstado);
   const hayFiltros =
@@ -218,6 +331,44 @@ export default function TareasPage() {
 
   const handleEstadoChange = (estado: EstadoFiltro[]) => {
     setFiltroEstado(normalizarEstados(estado, OPCIONES_ESTADO_TAREA));
+  };
+
+  const hayFiltrosCerradas =
+    !estadosIguales(filtroEstadoCerradas, ESTADOS_SOLICITUD_CERRADAS_POR_DEFECTO) ||
+    !!busquedaCerradas ||
+    desdeCerradas !== rangoDefecto.desde ||
+    hastaCerradas !== rangoDefecto.hasta ||
+    filtroEntidadCerradas !== "" ||
+    filtroCampanaCerradas !== "" ||
+    filtroSubcampanaCerradas !== "" ||
+    filtroPrioridadCerradas !== "";
+
+  const limpiarFiltrosCerradas = () => {
+    const r = rangoFechasPorDefecto();
+    setFiltroEstadoCerradas(ESTADOS_SOLICITUD_CERRADAS_POR_DEFECTO);
+    setDesdeCerradas(r.desde);
+    setHastaCerradas(r.hasta);
+    setBusquedaCerradas("");
+    setFiltroEntidadCerradas("");
+    setFiltroCampanaCerradas("");
+    setFiltroSubcampanaCerradas("");
+    setFiltroPrioridadCerradas("");
+    void cargarCerradas({
+      busqueda: "",
+      estado: ESTADOS_SOLICITUD_CERRADAS_POR_DEFECTO,
+      desde: r.desde,
+      hasta: r.hasta,
+      entidad: "",
+      campana: "",
+      subcampana: "",
+      prioridad: "",
+    });
+  };
+
+  const handleEstadoChangeCerradas = (estado: EstadoFiltro[]) => {
+    setFiltroEstadoCerradas(
+      normalizarEstados(estado, OPCIONES_ESTADO_TAREA_CERRADAS)
+    );
   };
 
   useEffect(() => {
@@ -301,8 +452,15 @@ export default function TareasPage() {
     cargar({ busqueda });
   };
 
+  const handleBuscarCerradas = (e: React.FormEvent) => {
+    e.preventDefault();
+    void cargarCerradas({ busqueda: busquedaCerradas });
+  };
+
   const mostrarCargando = cargando && tareas.length === 0;
   const mostrarError = !!error && tareas.length === 0;
+  const mostrarCargandoCerradas = cargandoCerradas && tareasCerradas.length === 0;
+  const mostrarErrorCerradas = !!errorCerradas && tareasCerradas.length === 0;
 
   return (
     <div className={styles.page}>
@@ -311,9 +469,10 @@ export default function TareasPage() {
         items={[
           { id: "aprobadas", label: "Solicitudes aprobadas" },
           { id: "desarrollo", label: "En desarrollo" },
+          { id: "cerradas", label: "Cerradas" },
         ]}
         value={tab}
-        onChange={(id) => setTab(id as "aprobadas" | "desarrollo")}
+        onChange={(id) => setTab(id as "aprobadas" | "desarrollo" | "cerradas")}
       />
 
       {tab === "aprobadas" && (
@@ -424,6 +583,83 @@ export default function TareasPage() {
                 </div>
               ) : (
                 <TaskTableEnDesarrollo tareas={tareas} />
+              )}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {tab === "cerradas" && (
+        <section className={styles.taskSection}>
+          <header className={styles.pageHeader}>
+            <div>
+              <p className={styles.subtitle}>
+                Solicitudes cerradas (solucionadas, rechazadas o canceladas) en el rango seleccionado.
+              </p>
+            </div>
+          </header>
+          <div className={styles.taskLayout}>
+            <div className={styles.filtersContainer}>
+              <TaskFilters
+                entidadId={filtroEntidadCerradas}
+                onEntidadChange={setFiltroEntidadCerradas}
+                campanaId={filtroCampanaCerradas}
+                subcampanaId={filtroSubcampanaCerradas}
+                onCampanaChange={({ campanaId, subcampanaId }) => {
+                  setFiltroCampanaCerradas(campanaId);
+                  setFiltroSubcampanaCerradas(subcampanaId);
+                }}
+                estado={filtroEstadoCerradas}
+                onEstadoChange={handleEstadoChangeCerradas}
+                opcionesEstado={OPCIONES_ESTADO_TAREA_CERRADAS}
+                prioridad={filtroPrioridadCerradas}
+                onPrioridadChange={setFiltroPrioridadCerradas}
+                desde={desdeCerradas}
+                onDesdeChange={setDesdeCerradas}
+                hasta={hastaCerradas}
+                onHastaChange={setHastaCerradas}
+                busqueda={busquedaCerradas}
+                onBusquedaChange={setBusquedaCerradas}
+                onBuscar={handleBuscarCerradas}
+                onLimpiar={limpiarFiltrosCerradas}
+                hayFiltros={hayFiltrosCerradas}
+              />
+            </div>
+
+            <div className={styles.taskContent}>
+              {errorCerradas && tareasCerradas.length > 0 && (
+                <div className={styles.inlineError} role="alert">
+                  {errorCerradas}
+                </div>
+              )}
+
+              {mostrarCargandoCerradas ? (
+                <div className={styles.loadingPanel} aria-label="Cargando solicitudes cerradas">
+                  <span className={styles.srOnly}>Cargando solicitudes cerradas…</span>
+                  <div className={styles.skeletonRow} />
+                  <div className={styles.skeletonRow} />
+                  <div className={styles.skeletonRow} />
+                  <div className={styles.skeletonRow} />
+                </div>
+              ) : mostrarErrorCerradas ? (
+                <div className={`${styles.statePanel} ${styles.errorPanel}`} role="alert">
+                  <div>
+                    <strong>No se pudieron cargar las solicitudes cerradas</strong>
+                    <p>{errorCerradas}</p>
+                    <button type="button" className={styles.retryButton} onClick={() => void cargarCerradas()}>
+                      Reintentar
+                    </button>
+                  </div>
+                </div>
+              ) : tareasCerradas.length > 0 ? (
+                <TaskTableEnDesarrollo tareas={tareasCerradas} />
+              ) : (
+                <div className={styles.statePanel}>
+                  <div>
+                    <strong>No hay solicitudes cerradas</strong>
+                    <p>Ajusta los filtros o el rango de fechas para ver cierres anteriores.</p>
+                  </div>
+                </div>
               )}
             </div>
           </div>

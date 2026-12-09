@@ -4,7 +4,6 @@ import { useState, useMemo, useEffect } from "react";
 import { Task } from "@/lib/types";
 import TaskModal from "@/components/tareas/TaskModal";
 import Pagination from "@/components/ui/Pagination";
-import IconButton from "@/components/ui/IconButton";
 import styles from "@/components/shared/SharedTable.module.css";
 import { ContadoresProvider, useContador } from "@/components/tareas/ContadoresProvider";
 import TaskStatusBadge from "@/components/tareas/TaskStatusBadge";
@@ -37,14 +36,6 @@ type Props = {
   tareas: Task[];
   onReload: () => void;
 };
-
-const ESTADOS_CANCELABLES = new Set([
-  "EN_ESPERA_SUPERIORES",
-  "EN_ESPERA_EQUIPO",
-  "APROBADO",
-  "EN_DESARROLLO",
-  "STAND_BY",
-]);
 
 export default function AdminSolicitudesTable({ tareas, onReload }: Props) {
   const [selected, setSelected] = useState<Task | null>(null);

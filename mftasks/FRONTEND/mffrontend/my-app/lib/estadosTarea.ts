@@ -86,6 +86,9 @@ export const ESTADOS_SOLICITUD_CERRADAS: EstadoFiltro[] = [
 
 const CERRADAS_SET = new Set(ESTADOS_SOLICITUD_CERRADAS);
 
+export const OPCIONES_ESTADO_TAREA_CERRADAS: OpcionEstado[] =
+  OPCIONES_ESTADO_TAREA.filter((opcion) => CERRADAS_SET.has(opcion.value));
+
 export const OPCIONES_ESTADO_SOLICITUD_CERRADAS: OpcionEstado[] =
   OPCIONES_ESTADO_SOLICITUD.filter((opcion) => CERRADAS_SET.has(opcion.value));
 

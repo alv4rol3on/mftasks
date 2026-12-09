@@ -101,60 +101,10 @@ export async function iniciarTarea(tareaId: number, payload: IniciarPayload): Pr
   });
 }
 
-export interface SugerenciaAsignacion {
-  subtarea_id: number;
-  subtarea_codigo: string | null;
-  subtarea_descripcion: string;
-  asignado_actual: number;
-  asignado_actual_nombre: string;
-  sugerido: number;
-  sugerido_nombre: string;
-  carga_actual: number;
-  motivo: string;
-}
-
-export async function actualizarTriage(
-  tareaId: number,
-  payload: { prioridad?: string }
-): Promise<Task> {
-  return apiFetch<Task>(`/api/tasks/tasks/${tareaId}/triage/`, {
-    method: "PATCH",
-    body: JSON.stringify(payload),
-  });
-}
-
-export async function fetchSugerenciasAsignacion(
-  tareaId: number
-): Promise<SugerenciaAsignacion[]> {
-  return apiFetch<SugerenciaAsignacion[]>(
-    `/api/tasks/tasks/${tareaId}/sugerencias-asignacion/`
-  );
-}
-
 export interface AprobarReaperturaPayload {
   plazo_dias: number;
   subtareas: { descripcion: string; asignado: number; peso: number }[];
   subtareas_reactivar: number[];
-}
-
-export async function aprobarReaperturaTarea(
-  tareaId: number,
-  payload: AprobarReaperturaPayload
-): Promise<Task> {
-  return apiFetch<Task>(`/api/tasks/tasks/${tareaId}/aprobar-reapertura/`, {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-}
-
-export async function rechazarReaperturaTarea(
-  tareaId: number,
-  motivo: string
-): Promise<Task> {
-  return apiFetch<Task>(`/api/tasks/tasks/${tareaId}/rechazar-reapertura/`, {
-    method: "POST",
-    body: JSON.stringify({ motivo }),
-  });
 }
 
 export async function reabrirSubtarea(
@@ -350,8 +300,4 @@ export async function reactivarSubtarea(tareaId: number, subtareaId: number): Pr
   await apiFetch(`/api/tasks/tasks/${tareaId}/subtareas/${subtareaId}/reactivar/`, {
     method: "POST",
   });
-}
-
-export async function fetchEquipoMiembros(equipoId: number): Promise<{ id: number; miembros: any[]; lider: any }> {
-  return apiFetch(`/api/usuarios/equipos/${equipoId}/`);
 }

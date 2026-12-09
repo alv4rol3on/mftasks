@@ -4,24 +4,12 @@ import { Fragment, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import styles from "./TaskModalSolicitudes.module.css";
 import { Task } from "@/lib/types";
-import { apiFetch } from "@/lib/api";
 import AdjuntosTarea from "@/components/adjuntos/AdjuntosTarea";
 import RichTextView from "@/components/shared/RichTextView";
 import ReaperturaAprobarModal, {
     type AprobarReaperturaPayload,
 } from "./ReaperturaAprobarModal";
 import ApprovalCountdown from "./ApprovalCountdown";
-
-type EventoSeguimiento = {
-    id: number;
-    tipo_evento: string;
-    estado_anterior: string | null;
-    estado_nuevo: string | null;
-    fecha: string | null;
-    detalle: string;
-    usuario: string | null;
-    subtarea_codigo: string | null;
-};
 
 type Props = {
     tarea: Task | null;
@@ -42,7 +30,6 @@ export default function TaskModal({
     onRechazarReapertura,
     onReload
 }: Props) {
-    const [seguimiento, setSeguimiento] = useState<EventoSeguimiento[] | null>(null);
     const [portalReady, setPortalReady] = useState(false);
     const [rechazando, setRechazando] = useState(false);
     const [motivo, setMotivo] = useState("");
@@ -59,30 +46,6 @@ export default function TaskModal({
     useEffect(() => {
         setPortalReady(true);
     }, []);
-
-    const tareaId = tarea?.id ?? null;
-
-    useEffect(() => {
-        if (!tareaId) {
-            setSeguimiento(null);
-            return;
-        }
-
-        let cancel = false;
-        setSeguimiento(null);
-
-        apiFetch<EventoSeguimiento[]>(`/api/tasks/tasks/${tareaId}/logs/`)
-            .then((data) => {
-                if (!cancel) setSeguimiento(Array.isArray(data) ? data : []);
-            })
-            .catch(() => {
-                if (!cancel) setSeguimiento([]);
-            });
-
-        return () => {
-            cancel = true;
-        };
-    }, [tareaId]);
 
     if (!tarea || !portalReady) return null;
 

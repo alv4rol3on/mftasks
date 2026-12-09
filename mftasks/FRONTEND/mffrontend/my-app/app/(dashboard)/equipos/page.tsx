@@ -633,8 +633,6 @@ export default function EquiposPage() {
     );
   };
 
-  const esLiderDeEquipo = (equipo: EquipoInfo) => equipo.lider?.id === usuario?.id || esAdmin;
-
   const liderActivoModal = (() => {
     if (!modalMiembro) return false;
     const lider = modalMiembro.equipo.miembros.find((m) => m.id_usuario === modalMiembro.equipo.lider?.id);
@@ -975,10 +973,6 @@ export default function EquiposPage() {
                   : "—";
 
               const totalMiembros = equipo.miembros_count ?? equipo.miembros.length;
-
-              const totalIndisponibles = equipo.miembros.filter(
-                (m) => m.disponibilidad?.estado === "INDISPONIBLE"
-              ).length;
 
               const liderActivo = liderMiembro?.estado === "ACTIVO";
               const puedoGestionar = Boolean(equipo.puedo_gestionar) && liderActivo;

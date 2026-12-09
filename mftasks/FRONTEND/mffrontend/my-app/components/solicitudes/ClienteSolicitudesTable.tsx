@@ -3,7 +3,6 @@
 import { useState, useMemo, useEffect } from "react";
 import { Task } from "@/lib/types";
 import Pagination from "@/components/ui/Pagination";
-import IconButton from "@/components/ui/IconButton";
 import styles from "@/components/shared/SharedTable.module.css";
 import TaskStatusBadge from "@/components/tareas/TaskStatusBadge";
 

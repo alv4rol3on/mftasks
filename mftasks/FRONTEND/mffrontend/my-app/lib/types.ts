@@ -237,55 +237,6 @@ export interface EntidadInfo {
     fecha_creacion?: string;
 }
 
-export interface ResumenCliente {
-    tipo: "cliente";
-    en_espera: number;
-    aprobadas: number;
-    en_desarrollo: number;
-    rechazadas: number;
-    solucionadas: number;
-    total: number;
-}
-
-export interface TareaConPendientes {
-    tarea_id: number;
-    asunto: string;
-    equipo_nombre: string;
-    estado_tarea: string;
-    subtareas: { subtarea_id: number; descripcion: string; estado: string; peso: number }[];
-}
-
-export interface ResumenGestor {
-    tipo: "gestor";
-    por_aprobar?: number;
-    pendientes?: number;
-    tareas_pendientes?: number;
-    tareas_con_pendientes?: TareaConPendientes[];
-}
-
-export interface ResumenAsistente {
-    tipo: "asistente";
-    pendientes: number;
-    tareas_pendientes: number;
-    tareas_con_pendientes?: TareaConPendientes[];
-}
-
-export interface ResumenAdmin {
-    tipo: "admin";
-    por_aprobar?: number;
-    pendientes?: number;
-    tareas_pendientes?: number;
-    tareas_con_pendientes?: TareaConPendientes[];
-}
-
-export interface ClienteInfo {
-    id: number;
-    nombre: string;
-    razon_social?: string;
-    ruc?: string | null;
-    activo: boolean;
-}
-
 export interface EquipoMiembro {
     id: number;
     codigo?: string | null;
@@ -293,16 +244,6 @@ export interface EquipoMiembro {
     nombres: string;
     apellidos: string;
     cargo?: string;
-}
-
-export interface EquipoMiembroCliente {
-    id: number;
-    usuario: {
-        nombres: string;
-        apellidos: string;
-    };
-    rol_en_equipo: "LIDER" | "MIEMBRO" | "SUB_LIDER";
-    estado: "ACTIVO" | "INACTIVO";
 }
 
 // Detalle enriquecido que devuelve el backend para cada miembro
@@ -327,20 +268,6 @@ export interface EquipoMiembroDetallado {
 
     disponibilidad?: DisponibilidadUsuario | null;
     fecha_ingreso?: string;
-}
-
-export interface UsuarioListItem {
-    id: number;
-    email: string;
-    nombres: string;
-    apellidos: string;
-    cargo?: string;
-    tipo_usuario?: "COLABORADOR" | "ADMINISTRADOR";
-    nivel?: number | null;
-    nivel_nombre?: string | null;
-    puede_crear_solicitudes?: boolean;
-    is_active: boolean;
-    activo?: boolean; // alias compat
 }
 
 export interface NivelInfo {

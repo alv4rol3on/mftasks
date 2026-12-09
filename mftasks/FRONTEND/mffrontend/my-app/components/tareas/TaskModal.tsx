@@ -4,9 +4,7 @@ import { useState, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import styles from "./TaskModalDesarrollo.module.css";
 import { Task, EquipoInfo, EquipoMiembroDetallado } from "@/lib/types";
-import { getUsuarioActual } from "@/lib/auth";
 import { apiFetch } from "@/lib/api";
-import SubtaskCountdown from "./SubtaskCountdown";
 import TaskIniciarModal from "./TaskIniciarModal";
 import AdjuntosTarea from "../adjuntos/AdjuntosTarea";
 import RichTextView from "../shared/RichTextView";
@@ -14,7 +12,6 @@ import RefreshButton from "../ui/RefreshButton";
 import IconButton from "../ui/IconButton";
 import { useContador } from "./ContadoresProvider";
 import { formatearTiempo } from "@/lib/tiempoLaboral";
-import TaskStateSection from "./TaskModalComponents/TaskStateSection";
 import HistorialTarea from "./HistorialTarea";
 import TaskStatusBadge from "./TaskStatusBadge";
 
@@ -37,12 +34,8 @@ const formatearFecha = (fecha: string | null | undefined) => {
 type Props = {
     tarea: Task | null;
     onClose: () => void;
-    onEmpezarTarea?: (tareaId: number, subtareaId: number) => void;
-    onCompletarSubtarea?: (tareaId: number, subtareaId: number) => void;
     onCambiarEstadoSubtarea?: (tareaId: number, subtareaId: number, nuevoEstado: string, motivo?: string) => void;
     onReanudarSubtarea?: (tareaId: number, subtareaId: number, opts?: { modo?: "continuar" | "nueva_fecha" | "mantener"; nuevaFechaEntrega?: string }) => Promise<void>;
-    empezandoId?: number | null;
-    completandoId?: number | null;
     accionando?: number | null;
     onIniciar?: (
         tarea: Task,
@@ -69,12 +62,8 @@ type TabKey = "progreso" | "historial" | "editar";
 export default function TaskModal({
     tarea,
     onClose,
-    onEmpezarTarea,
-    onCompletarSubtarea,
     onCambiarEstadoSubtarea,
     onReanudarSubtarea,
-    empezandoId,
-    completandoId,
     accionando,
     onIniciar,
     onReasignarSubtarea,
@@ -117,8 +106,6 @@ export default function TaskModal({
         const pad = (n: number) => String(n).padStart(2, "0");
         return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
     };
-
-    const usuario = getUsuarioActual();
 
     const cargarMiembros = async () => {
         if (!tarea) return;
@@ -260,13 +247,6 @@ export default function TaskModal({
         }
     };
 
-    const abrirReanudar = (subtareaId: number) => {
-        setReanudarErr(null);
-        setResumeMode("continuar");
-        setNuevaFecha(tarea ? aDatetimeLocal(tarea.fecha_entrega_aproximada) : "");
-        setReanudarSubId(subtareaId);
-    };
-
     const confirmarReanudar = async () => {
         if (!tarea || reanudarSubId === null) return;
         setReanudarErr(null);
@@ -308,11 +288,6 @@ export default function TaskModal({
 
     const puedeVerHistorial = true;
     const puedeVerAsignaciones = !soloLectura && !!tarea?.puedo_operar;
-    const solicitudNoEmpieza =
-        tarea?.estado === "APROBADO" ||
-        tarea?.estado === "EN_ESPERA_SUPERIORES" ||
-        tarea?.estado === "EN_ESPERA_EQUIPO"
-    const solicitudRechazada = tarea?.estado === "RECHAZADO"
 
     // opciones asignables (miembros ACTIVO + lider)
     const opcionesAsignables = useMemo(() => {
@@ -373,17 +348,6 @@ export default function TaskModal({
         d.setMinutes(d.getMinutes() + 1);
         return aDatetimeLocal(d.toISOString());
     })();
-
-    const tabButtonStyle = (active: boolean) => ({
-        flex: 1,
-        padding: "8px",
-        borderRadius: 8,
-        border: active ? "2px solid var(--color-detail-header)" : "1px solid var(--color-border)",
-        background: active ? "color-mix(in srgb, var(--color-detail-header) 10%, var(--color-background))" : "var(--color-background)",
-        fontWeight: 700 as const,
-        fontSize: 13,
-        cursor: "pointer",
-    });
 
     return createPortal(
         <>

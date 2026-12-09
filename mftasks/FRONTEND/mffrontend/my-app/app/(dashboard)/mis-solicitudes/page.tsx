@@ -20,7 +20,6 @@ import {
   normalizarEstados,
 } from "@/lib/estadosTarea";
 import type { EstadoFiltro } from "@/lib/services/tareasService";
-import type { Caps } from "@/lib/capacidades";
 import { useCapacidades } from "@/components/CapacidadesProvider";
 
 type Tab = "abiertas" | "cerradas";

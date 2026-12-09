@@ -6,6 +6,7 @@ import { useCatalogos } from "@/components/CatalogosProvider";
 import { ESTADOS_TAREA } from "@/app/(dashboard)/tareas/utils/tareasFilters";
 import { estadoIgnoraRangoFechas } from "@/lib/services/tareasService";
 import type { EstadoFiltro } from "@/lib/services/tareasService";
+import type { OpcionEstado } from "@/lib/estadosTarea";
 import styles from "./TaskFilters.module.css";
 
 type Props = {
@@ -16,6 +17,7 @@ type Props = {
     onCampanaChange: (next: { campanaId: number | ""; subcampanaId: number | "" }) => void;
     estado: EstadoFiltro[];
     onEstadoChange: (estado: EstadoFiltro[]) => void;
+    opcionesEstado?: OpcionEstado[];
     prioridad: string;
     onPrioridadChange: (prioridad: string) => void;
     desde: string;
@@ -49,6 +51,7 @@ export default function TaskFilters({
     onCampanaChange,
     estado,
     onEstadoChange,
+    opcionesEstado,
     prioridad,
     onPrioridadChange,
     desde,
@@ -89,7 +92,7 @@ export default function TaskFilters({
             <div className={`${styles.field} ${styles.shortField}`}>
                 <span className={styles.label}>Estado</span>
                 <MultiSelectCheckbox
-                    options={ESTADOS_TAREA}
+                    options={opcionesEstado ?? ESTADOS_TAREA}
                     value={estado}
                     onChange={(seleccion) =>
                         onEstadoChange(seleccion as EstadoFiltro[])

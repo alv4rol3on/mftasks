@@ -65,23 +65,6 @@ function partesLima(fecha: Date) {
 }
 
 /**
- * Determina si un instante está dentro de la jornada laboral.
- * Usa zona America/Lima explícita.
- */
-export function estaEnJornada(fecha: Date): boolean {
-    const { wd, hour, minute } = partesLima(fecha);
-    const totalMin = hour * 60 + minute;
-    if (wd >= 1 && wd <= 5) {
-        return totalMin >= 9 * 60 && totalMin < 18 * 60;
-    }
-    if (wd === 6) {
-        return totalMin >= 9 * 60 && totalMin < 13 * 60;
-    }
-    // Domingo (wd === 0): no laboral
-    return false;
-}
-
-/**
  * Calcula segundos laborales entre dos instantes (America/Lima).
  * Útil para interpolación sin drift: snapshotSec - laborales(snapshotAhora, now).
  */
@@ -89,7 +72,6 @@ export function segundosLaboralesEntre(inicio: Date, fin: Date): number {
     if (fin <= inicio) return 0;
     let total = 0;
     // Iterar por día en zona Lima. Para rangos cortos (<1 día) es 1 iter.
-    const tz = "America/Lima";
     // Normalizar a fecha Lima
     const cur = new Date(inicio);
     const end = new Date(fin);

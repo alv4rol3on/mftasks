@@ -136,26 +136,8 @@ export function puedeCrearSolicitudes(): boolean {
     return usuario.puede_crear_solicitudes === true;
 }
 
-export function esColaborador(): boolean {
-    const usuario = getUsuarioActual();
-    if (!usuario) return false;
-    return usuario.tipo_usuario === "COLABORADOR";
-}
-
 export function esAsignador(): boolean {
     return esAdmin();
-}
-
-export function esMiembro(): boolean {
-    // Usuario interno por defecto (colaborador).
-    return esColaborador();
-}
-
-/** True si el usuario puede liderar un equipo según el backend. */
-export function esLiderElegible(): boolean {
-    const usuario = getUsuarioActual();
-    if (!usuario) return false;
-    return usuario.puede_liderar === true;
 }
 
 export function isAutenticado(): boolean {

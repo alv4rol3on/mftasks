@@ -71,9 +71,3 @@ export default function PrioridadBadge({
     </span>
   );
 }
-
-export const PRIORIDAD_ORDEN: Record<string, number> = {
-  ALTA: 3,
-  MEDIA: 2,
-  BAJA: 1,
-};

@@ -10,7 +10,6 @@ import { ContadoresProvider } from "@/components/tareas/ContadoresProvider";
 import TaskCountdown from "@/components/tareas/TaskCountdown";
 import TaskStatusBadge from "@/components/tareas/TaskStatusBadge";
 import PrioridadBadge from "@/components/tareas/PrioridadBadge";
-import TriagePanel from "@/components/tareas/TriagePanel";
 import AdjuntosTarea from "@/components/adjuntos/AdjuntosTarea";
 import RichTextView from "@/components/shared/RichTextView";
 import SuccessModal from "@/components/shared/SuccessModal";
@@ -24,7 +23,6 @@ import SubtaskActionDialog from "@/components/tareas/SubtaskActionDialog";
 import type { Subtarea } from "@/lib/types";
 import styles from "./TareaDetalle.module.css";
 
-//"triage" | 
 type TabKey = "tablero" | "asignaciones" | "dependencias" | "informacion" | "cierre" | "historial";
 type AccionPendiente = { tipo: "pausa" | "solucionar" | "reanudar"; subtarea: Subtarea } | null;
 
@@ -244,7 +242,6 @@ export default function TareaDetalle({
   const progreso = Math.max(0, Math.min(100, Math.round(Number(tarea.progreso) || 0)));
   const fueraDeTiempo = tarea.estado === "EN_DESARROLLO" && !!tarea.fuera_de_tiempo;
   const puedeVerAsignaciones = !soloLectura && !!tarea.puedo_operar && tarea.estado !== "APROBADO" && tarea.estado !== "RECHAZADO" && tarea.estado !== "CANCELADO" && tarea.estado !== "EN_REVISION_FINAL" && tarea.estado !== "SOLUCIONADO";
-  const puedeTriage = !soloLectura && !!tarea.puede_triar;
   const puedeIniciar = tarea.estado === "APROBADO" && !soloLectura && tarea.puedo_operar && tarea.subtareas.length === 0;
   const puedeOperarDependencias =
     !soloLectura &&
@@ -252,14 +249,6 @@ export default function TareaDetalle({
     tarea.estado !== "APROBADO" &&
     tarea.estado !== "EN_REVISION_FINAL" &&
     tarea.estado !== "SOLUCIONADO";
-  {/*const tabsDisponibles: { key: TabKey; label: string }[] = [
-    ...(puedeTriage ? [{ key: "triage" as TabKey, label: "Triage" }] : []),
-    { key: "tablero", label: "Tablero" },
-    ...(puedeVerAsignaciones ? [{ key: "asignaciones" as TabKey, label: "Asignaciones" }] : []),
-    { key: "dependencias", label: "Dependencias" },
-    { key: "informacion", label: "Archivos Adicionales" },
-    { key: "historial", label: "Historial" },
-  ];*/}
   const tabsDisponibles: { key: TabKey; label: string }[] = [
     { key: "tablero", label: "Tablero" },
     ...(puedeVerAsignaciones ? [{ key: "asignaciones" as TabKey, label: "Asignaciones" }] : []),
@@ -446,12 +435,6 @@ export default function TareaDetalle({
                 </button>
               ))}
             </div>
-
-            {/*{tabActual === "triage" && (
-              <div id="detalle-panel-triage" role="tabpanel" aria-labelledby="detalle-tab-triage" className={styles.tabPanel}>
-                <TriagePanel tarea={tarea} onSaved={cargar} />
-              </div>
-            )}*/}
 
             {tabActual === "tablero" && (
               <div id="detalle-panel-tablero" role="tabpanel" aria-labelledby="detalle-tab-tablero" className={styles.tabPanel}>

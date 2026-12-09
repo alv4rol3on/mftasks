@@ -73,9 +73,6 @@ export default function SubtaskCard({ subtarea, tarea, puedeMover, procesando, o
 
     const pendientes = (subtarea.bloqueada_por ?? []).filter((b) => b.estado !== "SOLUCIONADO");
     const bloqueada = pendientes.length > 0;
-    const bloqueaA = tarea.subtareas.filter((s) =>
-        (s.bloqueada_por ?? []).some((b) => b.id === subtarea.id)
-    );
 
     const ejecutar = (destino: string) => {
         if (procesando) return;
