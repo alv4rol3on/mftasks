@@ -22,9 +22,6 @@ from .services import (
     eliminar_campana,
     eliminar_entidad,
     eliminar_subcampana,
-    restaurar_campana,
-    restaurar_entidad,
-    restaurar_subcampana,
 )
 
 
@@ -68,21 +65,6 @@ class CampanaViewSet(ModelViewSet):
         resultado = eliminar_campana(campana, request.user)
         return Response(resultado, status=status.HTTP_200_OK)
 
-    @action(detail=True, methods=["post"], url_path="restaurar")
-    def restaurar(self, request, pk=None):
-        campana = self.get_object()
-        if not campana.eliminado:
-            return Response(
-                {"detail": "La campaña no está eliminada."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        resultado = restaurar_campana(campana)
-        codigo = (
-            status.HTTP_200_OK
-            if resultado["restaurados"]
-            else status.HTTP_400_BAD_REQUEST
-        )
-        return Response(resultado, status=codigo)
 
     @action(detail=False, methods=["get"], url_path="mis-permisos")
     def mis_permisos(self, request):
@@ -232,21 +214,6 @@ class SubCampanaViewSet(ModelViewSet):
         resultado = eliminar_subcampana(subcampana, request.user)
         return Response(resultado, status=status.HTTP_200_OK)
 
-    @action(detail=True, methods=["post"], url_path="restaurar")
-    def restaurar(self, request, pk=None):
-        subcampana = self.get_object()
-        if not subcampana.eliminado:
-            return Response(
-                {"detail": "La subcampaña no está eliminada."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        resultado = restaurar_subcampana(subcampana)
-        codigo = (
-            status.HTTP_200_OK
-            if resultado["restaurados"]
-            else status.HTTP_400_BAD_REQUEST
-        )
-        return Response(resultado, status=codigo)
 
     def get_queryset(self):
         user = self.request.user
@@ -331,7 +298,6 @@ class PermisoCampanaViewSet(ModelViewSet):
         return qs
 
 
-
 class EntidadViewSet(ModelViewSet):
     queryset = Entidad.objects.all()
     serializer_class = EntidadSerializer
@@ -348,18 +314,3 @@ class EntidadViewSet(ModelViewSet):
         resultado = eliminar_entidad(entidad, request.user)
         return Response(resultado, status=status.HTTP_200_OK)
 
-    @action(detail=True, methods=["post"], url_path="restaurar")
-    def restaurar(self, request, pk=None):
-        entidad = self.get_object()
-        if not entidad.eliminado:
-            return Response(
-                {"detail": "La entidad no está eliminada."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        resultado = restaurar_entidad(entidad)
-        codigo = (
-            status.HTTP_200_OK
-            if resultado["restaurados"]
-            else status.HTTP_400_BAD_REQUEST
-        )
-        return Response(resultado, status=codigo)

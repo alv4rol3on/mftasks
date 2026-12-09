@@ -2,7 +2,6 @@ import logging
 from django.utils import timezone
 from django.core.cache import cache
 from django.db import transaction
-from datetime import timedelta
 from django.db.models import Q
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.interval import IntervalTrigger

@@ -105,12 +105,6 @@ def nivel_efectivo(user):
     return sorted(niveles, key=lambda n: (profundidad(n), n.nombre.upper()))[0]
 
 
-def nombre_nivel_efectivo(user):
-    """Nombre del nivel de mayor rango del usuario."""
-    nivel = nivel_efectivo(user)
-    return nivel.nombre if nivel else None
-
-
 def puede_ser_lider(user):
     """True si el usuario puede liderar un equipo.
 
@@ -167,18 +161,6 @@ def solicitante_autoaprueba_equipo(solicitante, equipo):
     if nivel is None or not nivel.auto_aprobar:
         return False
     return nivel_es_superior_de_equipo(nivel, equipo)
-
-
-def niveles_aprobador_para(valor):
-    """Nombres de los niveles aprobadores.
-
-    Acepta un nombre de nivel, un objeto Nivel o un objeto Equipo.
-    """
-    from .models import Equipo
-
-    if isinstance(valor, Equipo):
-        return [n.nombre for n in niveles_aprobador_de_equipo(valor)]
-    return [n.nombre for n in cadena_aprobacion(get_nivel(valor))]
 
 
 def niveles_integrantes_requeridos(equipo):

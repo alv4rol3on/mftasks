@@ -86,24 +86,6 @@ def es_lider_del_equipo(user, equipo):
     ).exists()
 
 
-def es_lider_de_equipo(user, equipo):
-    if not user or not user.is_authenticated:
-        return False
-    return equipo.lider_id == user.id
-
-
-def es_sub_lider_de_equipo(user, equipo):
-    if not user or not user.is_authenticated or equipo is None:
-        return False
-
-    return EquipoMiembro.objects.filter(
-        equipo=equipo,
-        usuario=user,
-        rol_en_equipo=EquipoMiembro.RolEnEquipo.SUB_LIDER,
-        estado=EquipoMiembro.EstadoMiembro.ACTIVO,
-    ).exists()
-
-
 def es_lider_miembro(user, equipo):
     if not user or not user.is_authenticated or equipo is None:
         return False
@@ -116,33 +98,6 @@ def es_lider_miembro(user, equipo):
         usuario=user,
         rol_en_equipo=EquipoMiembro.RolEnEquipo.LIDER,
         estado=EquipoMiembro.EstadoMiembro.ACTIVO,
-    ).exists()
-
-
-def puede_operar_como_lider(user, equipo):
-    if not user or not user.is_authenticated or equipo is None:
-        return False
-
-    if es_administrador(user):
-        return True
-    if equipo.lider_id == user.id:
-        return True
-
-    return EquipoMiembro.objects.filter(
-        equipo=equipo,
-        usuario=user,
-        rol_en_equipo=EquipoMiembro.RolEnEquipo.SUB_LIDER,
-        estado=EquipoMiembro.EstadoMiembro.ACTIVO,
-    ).exists()
-
-
-def es_miembro_activo(user, equipo):
-    if not user or not user.is_authenticated:
-        return False
-    if equipo.lider_id == user.id:
-        return True
-    return equipo.miembros.filter(usuario=user).exclude(
-        estado=EquipoMiembro.EstadoMiembro.INACTIVO
     ).exists()
 
 
@@ -254,24 +209,3 @@ def es_aprobador_organizacional(user):
     return False
 
 
-class PuedeCrearEquipo(BasePermission):
-    """Colaborador con un nivel que tenga el permiso de liderar."""
-
-    def has_permission(self, request, view):
-        if not request.user or not request.user.is_authenticated:
-            return False
-        if not request.user.is_active:
-            return False
-        return puede_ser_lider(request.user)
-
-
-class EsLiderDeEquipo(BasePermission):
-
-    def has_permission(self, request, view):
-        return request.user and request.user.is_authenticated and request.user.is_active
-
-    def has_object_permission(self, request, view, obj):
-        equipo = obj if isinstance(obj, Equipo) else getattr(obj, "equipo", None)
-        if equipo is None:
-            return False
-        return puede_gestionar_miembros(request.user, equipo)

@@ -306,41 +306,6 @@ def obtener_periodos_standby(
     return _merge_intervalos(intervalos)
 
 
-def obtener_periodos_standby_subtarea(
-    subtarea,
-    hasta: Optional[datetime] = None
-):
-    """Períodos de standby de una subtarea (logs con subtarea_id)."""
-    hasta = hasta or timezone.now()
-    logs = (
-        TareaLog.objects
-        .filter(
-            subtarea=subtarea,
-            tipo_evento__in=[
-                TareaLog.TipoEvento.STANDBY_INICIO,
-                TareaLog.TipoEvento.STANDBY_FIN,
-            ],
-        )
-        .order_by("fecha", "id")
-    )
-    periodos = []
-    inicio_standby = None
-    for log in logs:
-        if log.tipo_evento == TareaLog.TipoEvento.STANDBY_INICIO:
-            if inicio_standby is None:
-                inicio_standby = log.fecha
-        elif log.tipo_evento == TareaLog.TipoEvento.STANDBY_FIN:
-            if inicio_standby is not None:
-                fin_standby = log.fecha
-                if fin_standby > inicio_standby and getattr(log, "standby_excluido", True):
-                    periodos.append((inicio_standby, fin_standby))
-                inicio_standby = None
-    if inicio_standby is not None:
-        if hasta > inicio_standby:
-            periodos.append((inicio_standby, hasta))
-    return periodos
-
-
 # ============================================================
 # CALCULAR TIEMPO DE STAND_BY
 # ============================================================
@@ -357,26 +322,6 @@ def calcular_tiempo_standby(
     total = timedelta(0)
     incluye = _get_incluye_sabado(tarea)
     periodos = obtener_periodos_standby(tarea, hasta=hasta)
-    for inicio_standby, fin_standby in periodos:
-        inicio_real = max(inicio_standby, desde)
-        fin_real = min(fin_standby, hasta)
-        if inicio_real < fin_real:
-            total += calcular_tiempo_laboral(inicio_real, fin_real, incluye_sabado=incluye)
-    return total
-
-
-def calcular_tiempo_standby_subtarea(
-    subtarea,
-    desde: datetime,
-    hasta: datetime,
-) -> timedelta:
-    if not desde or not hasta:
-        return timedelta(0)
-    if desde >= hasta:
-        return timedelta(0)
-    incluye = _get_incluye_sabado(subtarea)
-    total = timedelta(0)
-    periodos = obtener_periodos_standby_subtarea(subtarea, hasta=hasta)
     for inicio_standby, fin_standby in periodos:
         inicio_real = max(inicio_standby, desde)
         fin_real = min(fin_standby, hasta)

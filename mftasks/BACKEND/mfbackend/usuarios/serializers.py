@@ -522,23 +522,6 @@ class EquipoMiembroDetailSerializer(serializers.ModelSerializer):
             return None
         return DisponibilidadUsuarioSerializer(disponibilidad).data
 
-class EquipoMiembroClienteSerializer(serializers.ModelSerializer):
-    usuario = serializers.SerializerMethodField()
-
-    class Meta:
-        model = EquipoMiembro
-        fields = [
-            "id",
-            "usuario",
-            "rol_en_equipo",
-            "estado",
-        ]
-
-    def get_usuario(self, obj):
-        return {
-            "nombres": obj.usuario.nombres,
-            "apellidos": obj.usuario.apellidos,
-        }
 def _validar_alcance_integrantes(attrs, instance=None):
     """Valida la selección de niveles admitidos del equipo.
 

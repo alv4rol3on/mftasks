@@ -2,7 +2,7 @@ import logging
 
 from django.db import transaction
 from django.utils import timezone
-from rest_framework import serializers, status
+from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -46,7 +46,6 @@ from .permissions import (
     EsAdministrador,
     IsAuthenticatedActivo,
     es_administrador,
-    es_equipo_propio,
     puede_gestionar_miembros,
 )
 from .serializers import (

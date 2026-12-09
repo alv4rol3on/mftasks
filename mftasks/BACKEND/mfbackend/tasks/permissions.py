@@ -11,19 +11,6 @@ from usuarios.models import EquipoMiembro
 from entidades.models import PermisoCampana
 
 
-
-def es_miembro_del_equipo(user, equipo):
-
-    if not user or not user.is_authenticated or equipo is None:
-        return False
-
-    if es_administrador(user):
-        return True
-
-    # Visibilidad jerárquica directa: propios + equipos de sus integrantes directos.
-    return equipo.id in ids_equipos_visibles(user)
-
-
 def es_sub_lider(user, equipo):
     if not user or not user.is_authenticated or equipo is None:
         return False
@@ -34,20 +21,6 @@ def es_sub_lider(user, equipo):
         equipo=equipo,
         usuario=user,
         rol_en_equipo=EquipoMiembro.RolEnEquipo.SUB_LIDER,
-        estado=EquipoMiembro.EstadoMiembro.ACTIVO,
-    ).exists()
-
-def es_lider_por_miembro(user, equipo):
-    if not user or not user.is_authenticated or equipo is None:
-        return False
-
-    if equipo.lider_id == user.id:
-        return True
-
-    return EquipoMiembro.objects.filter(
-        equipo=equipo,
-        usuario=user,
-        rol_en_equipo=EquipoMiembro.RolEnEquipo.LIDER,
         estado=EquipoMiembro.EstadoMiembro.ACTIVO,
     ).exists()
 
@@ -100,17 +73,6 @@ def es_asignador_del_equipo(user, equipo):
     ).exists()
 
 
-def puede_gestionar_roles_equipo(user, equipo):
-    """Solo líder y admin pueden administrar roles/estados (sub-líder no)."""
-    if not user or not user.is_authenticated:
-        return False
-    if es_administrador(user):
-        return True
-    if equipo.lider_id == user.id:
-        return True
-    return False
-
-
 def puede_observar_tarea(user, tarea):
     """Mismos criterios de visibilidad que TaskViewSet.get_queryset."""
     if not user or not user.is_authenticated:
@@ -156,13 +118,6 @@ def tiene_permiso_subcampana(user, subcampana):
     return False
 
 
-def puede_ver_tarea_completa(user, equipo):
-    """Asignador, lider o admin pueden ver tarea completa; asistente solo sus subtareas."""
-    if es_asignador_del_equipo(user, equipo):
-        return True
-    return False
-
-
 def puede_resolver_reapertura(user, tarea):
     """Admin, líder o sub-líder activo del equipo pueden aprobar/rechazar reaperturas."""
     if not user or not user.is_authenticated or tarea is None:
@@ -173,12 +128,6 @@ def puede_resolver_reapertura(user, tarea):
     if equipo is None:
         return False
     return es_asignador_del_equipo(user, equipo)
-
-
-class EsMiembroDelEquipoDeTarea(BasePermission):
-
-    def has_object_permission(self, request, view, obj):
-        return es_miembro_del_equipo(request.user, obj.equipo)
 
 
 class EsAsignadorDeEquipoDeTarea(BasePermission):
@@ -335,27 +284,3 @@ class PuedeAprobarPasoDeTarea(BasePermission):
         return es_aprobador_de_tarea(request.user, obj)
 
 
-class EsAsignadoDeSubtarea(BasePermission):
-
-    def has_object_permission(self, request, view, obj):
-        # obj es Subtarea - asignador/asistente pueden completar solo si es su equipo y está asignada a él
-        # Administrador nunca puede (según requerimiento corregido)
-        if not request.user or not request.user.is_authenticated:
-            return False
-        if es_administrador(request.user):
-            return False
-        if obj.asignado_id != request.user.id:
-            return False
-        try:
-            equipo = obj.tarea.equipo
-        except Exception:
-            return False
-        is_member = (
-            equipo.lider_id == request.user.id
-            or equipo.miembros.filter(
-                usuario=request.user,
-                estado=EquipoMiembro.EstadoMiembro.ACTIVO,
-            ).exists()
-        )
-
-        return is_member

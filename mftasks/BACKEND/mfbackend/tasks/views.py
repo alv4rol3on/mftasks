@@ -19,13 +19,11 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.exceptions import ValidationError
-from rest_framework.exceptions import ValidationError, PermissionDenied
 
 from tasks.services.notificaciones_email import (
     programar_correo_equipo,
     programar_correo_tarea,
 )
-
 
 
 from usuarios.permissions import (
@@ -35,7 +33,6 @@ from usuarios.permissions import (
     puede_crear_solicitudes,
     ids_equipos_visibles,
     ids_equipos_aprobables,
-    es_lider_de_equipo
 )
 
 from .models import (
@@ -74,7 +71,6 @@ from .services.archivos import (
     nombre_seguro,
     validar_archivos,
 )
-from .services.asignacion import sugerir_asignaciones
 from .services.cancelacion import CancelacionInvalida, cancelar_tarea
 from .services.cliente_acciones import (
     InformacionInvalida,
@@ -84,7 +80,6 @@ from .services.confirmacion import (
     ConfirmacionInvalida,
     aprobar_reapertura,
     confirmar_solucion as confirmar_solucion_cliente,
-    programar_confirmacion,
     reabrir_tarea,
     rechazar_reapertura,
 )
@@ -104,7 +99,6 @@ from .services.aprobaciones import (
 from entidades.models import PermisoCampana
 from usuarios.models import EquipoMiembro
 from usuarios.disponibilidad import esta_disponible, excluir_no_disponibles
-
 
 
 def _correos_aprobadores(tarea, evento):
@@ -1219,82 +1213,6 @@ class TaskViewSet(viewsets.ModelViewSet):
 
         return Response(TaskSerializer(tarea, context={"request": request}).data)
 
-    @action(
-        detail=True,
-        methods=["patch"],
-        permission_classes=[IsAuthenticatedActivo, EsAsignadorDeEquipoDeTarea],
-        url_path="triage",
-    )
-    def triage(self, request, pk=None):
-        tarea = self.get_object()
-
-        if not tarea.activo:
-            return Response(
-                {"detail": "No se puede modificar el triage de una solicitud inactiva."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        if tarea.estado in (
-            Tarea.Estado.EN_REVISION_FINAL,
-            Tarea.Estado.SOLUCIONADO,
-            Tarea.Estado.RECHAZADO,
-            Tarea.Estado.CANCELADO,
-        ):
-            return Response(
-                {"detail": "No se puede modificar el triage de una solicitud cerrada."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        cambios = {}
-        cambios_texto = []
-
-        if "prioridad" in request.data:
-            valor = str(request.data.get("prioridad") or "").upper()
-            nueva_prioridad = Prioridad.objects.filter(codigo=valor).first()
-            if nueva_prioridad is None:
-                return Response(
-                    {"detail": "Prioridad inválida."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            anterior = (
-                tarea.prioridad.codigo if tarea.prioridad_id else None
-            )
-            if anterior != valor:
-                cambios["prioridad"] = nueva_prioridad
-                cambios_texto.append(f"Prioridad: {anterior} -> {valor}")
-
-        if not cambios:
-            return Response(
-                {"detail": "No se enviaron cambios de triage."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        for campo, valor in cambios.items():
-            setattr(tarea, campo, valor)
-        tarea.save(update_fields=list(cambios.keys()))
-
-        registrar_log(
-            tarea=tarea,
-            usuario=request.user,
-            tipo_evento=TareaLog.TipoEvento.CAMBIO_PRIORIDAD,
-            detalle="; ".join(cambios_texto),
-        )
-        notificar_tarea(tarea)
-
-        return Response(
-            TaskSerializer(tarea, context={"request": request}).data,
-            status=status.HTTP_200_OK,
-        )
-
-    @action(
-        detail=True,
-        methods=["get"],
-        permission_classes=[IsAuthenticatedActivo, EsAsignadorDeEquipoDeTarea],
-        url_path="sugerencias-asignacion",
-    )
-    def sugerencias_asignacion(self, request, pk=None):
-        tarea = self.get_object()
-        return Response(sugerir_asignaciones(tarea))
 
     @action(
         detail=True,
@@ -1405,189 +1323,6 @@ class TaskViewSet(viewsets.ModelViewSet):
             status=status.HTTP_201_CREATED,
         )
 
-    def _tareas_con_pendientes(self, user):
-        """Retorna detalle agrupado de tareas donde user tiene subtareas pendientes."""
-        pendientes = Subtarea.objects.filter(
-            asignado=user,
-            estado__in=[Subtarea.Estado.EN_ESPERA, Subtarea.Estado.EN_DESARROLLO],
-            tarea__estado=Tarea.Estado.EN_DESARROLLO,
-        ).select_related("tarea", "tarea__equipo")
-        agrupado = {}
-        for s in pendientes:
-            tid = s.tarea_id
-            if tid not in agrupado:
-                agrupado[tid] = {
-                    "tarea_id": tid,
-                    "asunto": s.tarea.asunto,
-                    "equipo_nombre": s.tarea.equipo.nombre if s.tarea.equipo else "",
-                    "estado_tarea": s.tarea.estado,
-                    "subtareas": [],
-                }
-            agrupado[tid]["subtareas"].append({
-                "subtarea_id": s.id,
-                "descripcion": s.descripcion,
-                "estado": s.estado,
-                "peso": s.peso,
-            })
-        return list(agrupado.values())
-
-    @action(
-        detail=False,
-        methods=["get"],
-        permission_classes=[IsAuthenticatedActivo],
-        url_path="mis-pendientes",
-    )
-    def mis_pendientes(self, request):
-        detalle = self._tareas_con_pendientes(request.user)
-        total_sub = sum(len(t["subtareas"]) for t in detalle)
-        return Response({
-            "total_tareas": len(detalle),
-            "total_subtareas": total_sub,
-            "tareas": detalle,
-        })
-
-    @action(
-        detail=False,
-        methods=["get"],
-        permission_classes=[IsAuthenticatedActivo],
-        url_path="resumen",
-    )
-    def resumen(self, request):
-        user = request.user
-        from usuarios.models import Equipo, EquipoMiembro
-
-        def _por_aprobar(usuario):
-            from usuarios.jerarquia import nivel_efectivo, niveles_subordinados
-
-            nivel_usuario = nivel_efectivo(usuario)
-
-            if nivel_usuario is None:
-                return 0
-
-            ids_niveles_sub = {
-                nivel.pk for nivel in niveles_subordinados(nivel_usuario) if nivel.activo
-            }
-
-            total = 0
-
-            if ids_niveles_sub:
-                ids_subcampanas = set(
-                    PermisoCampana.objects.filter(
-                        usuario=usuario,
-                        subcampana__activo=True,
-                        subcampana__eliminado=False,
-                        subcampana__campana__activo=True,
-                        subcampana__campana__eliminado=False,
-                        subcampana__campana__entidad__activo=True,
-                        subcampana__campana__entidad__eliminado=False,
-                    ).values_list("subcampana_id", flat=True)
-                )
-
-                total = Tarea.objects.filter(
-                    estado=Tarea.Estado.EN_ESPERA_SUPERIORES,
-                    equipo__nivel_id__in=ids_niveles_sub,
-                    subcampana_id__in=ids_subcampanas,
-                    paso_aprobacion=Tarea.PasoAprobacion.APROBADORES,
-                ).count()
-
-            # Las tareas en fase LIDER (con o sin autoaprobación) corresponden
-            # únicamente al líder del equipo.
-            total += Tarea.objects.filter(
-                estado=Tarea.Estado.EN_ESPERA_EQUIPO,
-                paso_aprobacion=Tarea.PasoAprobacion.LIDER,
-                equipo__lider=usuario,
-            ).count()
-
-            ids_equipos_resolucion = set(
-                Equipo.objects.filter(lider=usuario).values_list("id", flat=True)
-            )
-            ids_equipos_resolucion |= set(
-                EquipoMiembro.objects.filter(
-                    usuario=usuario,
-                    rol_en_equipo=EquipoMiembro.RolEnEquipo.SUB_LIDER,
-                    estado=EquipoMiembro.EstadoMiembro.ACTIVO,
-                ).values_list("equipo_id", flat=True)
-            )
-            total += Tarea.objects.filter(
-                estado=Tarea.Estado.REAPERTURA_PENDIENTE,
-                equipo_id__in=ids_equipos_resolucion,
-            ).count()
-
-            return total
-
-        # Administrador ve todo + detalle pendientes propio
-        if es_administrador(user):
-            por_aprobar = Tarea.objects.filter(
-                estado__in=[
-                    *Tarea.ESTADOS_EN_ESPERA,
-                    Tarea.Estado.REAPERTURA_PENDIENTE,
-                ]
-            ).count()
-            pendientes = Subtarea.objects.filter(
-                asignado=user,
-                estado__in=[Subtarea.Estado.EN_ESPERA, Subtarea.Estado.EN_DESARROLLO],
-                tarea__estado=Tarea.Estado.EN_DESARROLLO,
-            ).count()
-            tareas_pendientes = Tarea.objects.filter(
-                subtareas__asignado=user,
-                subtareas__estado__in=[Subtarea.Estado.EN_ESPERA, Subtarea.Estado.EN_DESARROLLO],
-                estado=Tarea.Estado.EN_DESARROLLO,
-            ).distinct().count()
-            detalle = self._tareas_con_pendientes(user)
-            return Response({
-                "tipo": "admin",
-                "por_aprobar": por_aprobar,
-                "pendientes": pendientes,
-                "tareas_pendientes": tareas_pendientes,
-                "tareas_con_pendientes": detalle,
-            })
-
-        es_gestor = False
-        if Equipo.objects.filter(lider=user).exists():
-            es_gestor = True
-        if EquipoMiembro.objects.filter(usuario=user, rol_en_equipo=EquipoMiembro.RolEnEquipo.SUB_LIDER, estado=EquipoMiembro.EstadoMiembro.ACTIVO).exists():
-            es_gestor = True
-
-        if es_gestor:
-            pendientes = Subtarea.objects.filter(
-                asignado=user,
-                estado__in=[Subtarea.Estado.EN_ESPERA, Subtarea.Estado.EN_DESARROLLO],
-                tarea__estado=Tarea.Estado.EN_DESARROLLO,
-            ).count()
-            tareas_pendientes = Tarea.objects.filter(
-                subtareas__asignado=user,
-                subtareas__estado__in=[Subtarea.Estado.EN_ESPERA, Subtarea.Estado.EN_DESARROLLO],
-                estado=Tarea.Estado.EN_DESARROLLO,
-            ).distinct().count()
-            detalle = self._tareas_con_pendientes(user)
-            return Response({
-                "tipo": "gestor",
-                "por_aprobar": _por_aprobar(user),
-                "pendientes": pendientes,
-                "tareas_pendientes": tareas_pendientes,
-                "tareas_con_pendientes": detalle,
-            })
-
-        # asistente explícito o miembro sin rol (mostrar pendientes si tiene subtareas)
-        pendientes = Subtarea.objects.filter(
-            asignado=user,
-            estado__in=[Subtarea.Estado.EN_ESPERA, Subtarea.Estado.EN_DESARROLLO],
-            tarea__estado=Tarea.Estado.EN_DESARROLLO,
-        ).count()
-        tareas_pendientes = Tarea.objects.filter(
-            subtareas__asignado=user,
-            subtareas__estado__in=[Subtarea.Estado.EN_ESPERA, Subtarea.Estado.EN_DESARROLLO],
-            estado=Tarea.Estado.EN_DESARROLLO,
-        ).distinct().count()
-        detalle = self._tareas_con_pendientes(user)
-        # Colaborador sin privilegios de gestión: tipo "asistente" (por comportamiento).
-        tipo = "asistente"
-        return Response({
-            "tipo": tipo,
-            "pendientes": pendientes,
-            "tareas_pendientes": tareas_pendientes,
-            "tareas_con_pendientes": detalle,
-        })
 
     @action(
         detail=True,
@@ -1691,7 +1426,6 @@ class TaskViewSet(viewsets.ModelViewSet):
         ]
 
         return Response(data)
-
 
 
     @action(
@@ -2259,11 +1993,6 @@ class TaskViewSet(viewsets.ModelViewSet):
             if tarea.estado == Tarea.Estado.APROBADO:
                 tarea_actualizada = Tarea.objects.select_for_update().get(pk=tarea.pk)
                 if tarea_actualizada.estado == Tarea.Estado.APROBADO:
-                    # calcular extra para log
-                    try:
-                        from .services.tiempo_laboral import calcular_tiempo_extra_tarea, formatear_extra_debug
-                    except Exception:
-                        calcular_tiempo_extra_tarea = None
                     # refrescar tarea para que obtener_inicio_efectivo vea el nuevo log
                     tarea.refresh_from_db()
                     # promover a EN_DESARROLLO si estaba programada a futuro o en APROBADO
@@ -2496,7 +2225,6 @@ class TaskViewSet(viewsets.ModelViewSet):
         return Response(SubtareaSerializer(subtarea).data, status=status.HTTP_200_OK)
 
 
-
     @action(
         detail=True,
         methods=["post"],
@@ -2584,7 +2312,6 @@ class TaskViewSet(viewsets.ModelViewSet):
             },
             status=status.HTTP_200_OK,
         )
-
 
 
     @action(
@@ -3208,39 +2935,6 @@ class TaskViewSet(viewsets.ModelViewSet):
             )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
-    @action(detail=True, methods=["post"], permission_classes=[IsAuthenticatedActivo, EsAsignadorDeEquipoDeTarea], url_path="dependencias-tarea")
-    def agregar_dependencia_tarea(self, request, pk=None):
-        tarea = self.get_object()
-        bloqueadora_id = request.data.get("bloqueadora_id") or request.data.get("depende_de")
-        if not bloqueadora_id:
-            return Response({"detail": "Debe indicar bloqueadora_id."}, status=status.HTTP_400_BAD_REQUEST)
-        try:
-            bloqueadora_id = int(bloqueadora_id)
-        except (TypeError, ValueError):
-            return Response({"detail": "bloqueadora_id inválido."}, status=status.HTTP_400_BAD_REQUEST)
-        if bloqueadora_id == tarea.id:
-            return Response({"detail": "No puede depender de sí misma."}, status=status.HTTP_400_BAD_REQUEST)
-        try:
-            bloqueadora = Tarea.objects.get(id=bloqueadora_id)
-        except Tarea.DoesNotExist:
-            return Response({"detail": "Tarea bloqueadora no existe."}, status=status.HTTP_404_NOT_FOUND)
-
-        from .permissions import puede_observar_tarea
-
-        if not puede_observar_tarea(request.user, bloqueadora):
-            return Response(
-                {"detail": "La tarea bloqueadora no existe o no tienes acceso."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
-        from .models import DependenciaTarea
-        # ciclo simple
-        if DependenciaTarea.objects.filter(bloqueada_id=bloqueadora_id, bloqueadora_id=tarea.id).exists():
-            return Response({"detail": "Ciclo detectado."}, status=status.HTTP_400_BAD_REQUEST)
-        obj, created = DependenciaTarea.objects.get_or_create(bloqueada=tarea, bloqueadora_id=bloqueadora_id)
-        if not created:
-            return Response({"detail": "Dependencia ya existe."}, status=status.HTTP_400_BAD_REQUEST)
-        return Response({"detail": "Dependencia creada."}, status=status.HTTP_201_CREATED)
 
 class HorarioLaboralViewSet(
     mixins.ListModelMixin,

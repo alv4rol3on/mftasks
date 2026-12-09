@@ -17,7 +17,6 @@ from usuarios.models import (
     Equipo,
     EquipoMiembro,
     Nivel,
-    PreferenciaNotificacion,
     User,
     UserNivel,
 )

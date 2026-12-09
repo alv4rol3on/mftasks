@@ -180,19 +180,6 @@ class BorradoLogicoTestCase(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertIn(self.campana.id, [c["id"] for c in res.data])
 
-    def test_restaurar_campana_restaura_subcampanas(self):
-        self.client.delete(reverse("campana-detail", args=[self.campana.id]))
-        res = self.client.post(
-            reverse("campana-restaurar", args=[self.campana.id])
-        )
-        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
-
-        self.campana.refresh_from_db()
-        self.sub.refresh_from_db()
-        self.assertFalse(self.campana.eliminado)
-        self.assertFalse(self.campana.activo)
-        self.assertFalse(self.sub.eliminado)
-        self.assertFalse(self.sub.activo)
 
     def test_permite_reutilizar_nombre_tras_eliminar(self):
         self.client.delete(reverse("campana-detail", args=[self.campana.id]))
@@ -217,20 +204,6 @@ class BorradoLogicoTestCase(APITestCase):
         self.assertTrue(self.entidad.eliminado)
         self.assertTrue(self.campana.eliminado)
         self.assertTrue(self.sub.eliminado)
-
-    def test_restaurar_entidad_restaura_descendientes(self):
-        self.client.delete(reverse("entidad-detail", args=[self.entidad.id]))
-        res = self.client.post(
-            reverse("entidad-restaurar", args=[self.entidad.id])
-        )
-        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
-
-        self.entidad.refresh_from_db()
-        self.campana.refresh_from_db()
-        self.sub.refresh_from_db()
-        self.assertFalse(self.entidad.eliminado)
-        self.assertFalse(self.campana.eliminado)
-        self.assertFalse(self.sub.eliminado)
 
 
 class EntidadApiTestCase(APITestCase):
