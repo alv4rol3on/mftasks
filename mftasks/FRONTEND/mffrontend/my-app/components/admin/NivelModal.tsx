@@ -20,12 +20,21 @@ type FormNivel = {
   descripcion: string;
   puede_liderar: boolean;
   auto_aprobar: boolean;
+  puede_aprobar_superior: boolean;
   puede_crear_solicitudes: boolean;
   activo: boolean;
   color: string;
 };
 
 const HEX_RE = /^#(?:[0-9a-fA-F]{6})$/;
+
+function InfoHint({ text }: { text: string }) {
+  return (
+    <span className={styles.hint} title={text} aria-label={text} role="img">
+      ?
+    </span>
+  );
+}
 
 export default function NivelModal({
   nivel,
@@ -36,6 +45,7 @@ export default function NivelModal({
     descripcion: nivel?.descripcion ?? "",
     puede_liderar: nivel?.puede_liderar ?? false,
     auto_aprobar: nivel?.auto_aprobar ?? false,
+    puede_aprobar_superior: nivel?.puede_aprobar_superior ?? false,
     puede_crear_solicitudes: nivel?.puede_crear_solicitudes ?? false,
     activo: nivel?.activo ?? true,
     color: nivel?.color ?? "",
@@ -44,6 +54,7 @@ export default function NivelModal({
   const [error, setError] = useState<string | null>(null);
 
   const esEdicion = nivel != null;
+  const esNivelMinimo = esEdicion && nivel?.tiene_subordinados === false;
 
   const guardar = async () => {
     const color = form.color.trim();
@@ -54,8 +65,11 @@ export default function NivelModal({
 
     const payload = {
       descripcion: form.descripcion.trim(),
-      puede_liderar: form.puede_liderar,
+      puede_liderar: esNivelMinimo ? false : form.puede_liderar,
       auto_aprobar: form.auto_aprobar,
+      puede_aprobar_superior: esNivelMinimo
+        ? false
+        : form.puede_aprobar_superior,
       puede_crear_solicitudes: form.puede_crear_solicitudes,
       activo: form.activo,
       color,
@@ -130,22 +144,29 @@ export default function NivelModal({
 
       <div className={styles.formGrid} style={{ marginTop: 12 }}>
         <label className={styles.field}>
-          <span>Puede liderar equipos</span>
+          <span>
+            Puede liderar equipos{" "}
+            <InfoHint text="Permite asignar usuarios con este nivel como líderes de equipo. No disponible en el nivel más bajo." />
+          </span>
           <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 36 }}>
             <Switch
-              checked={form.puede_liderar}
+              checked={form.puede_liderar && !esNivelMinimo}
               onChange={(v) => setForm({ ...form, puede_liderar: v })}
+              disabled={esNivelMinimo}
               label="Puede liderar equipos"
               title="Permite asignar usuarios con este nivel como líderes de equipo"
             />
             <span style={{ fontSize: 12, color: "var(--color-text)" }}>
-              {form.puede_liderar ? "Sí" : "No"}
+              {form.puede_liderar && !esNivelMinimo ? "Sí" : "No"}
             </span>
           </div>
         </label>
 
         <label className={styles.field}>
-          <span>Autoaprobación</span>
+          <span>
+            Autoaprobación{" "}
+            <InfoHint text="Si un usuario de este nivel (superior al del equipo destino) crea una solicitud, se omite la fase de aprobadores y pasa directo a revisión del líder." />
+          </span>
           <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 36 }}>
             <Switch
               checked={form.auto_aprobar}
@@ -160,7 +181,31 @@ export default function NivelModal({
         </label>
 
         <label className={styles.field}>
-          <span>Puede crear solicitudes</span>
+          <span>
+            Aprobación como superior{" "}
+            <InfoHint text="Permite a los usuarios de este nivel aprobar solicitudes de equipos cuyo líder tenga un nivel inferior. No disponible en el nivel más bajo." />
+          </span>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 36 }}>
+            <Switch
+              checked={form.puede_aprobar_superior && !esNivelMinimo}
+              onChange={(v) =>
+                setForm({ ...form, puede_aprobar_superior: v })
+              }
+              disabled={esNivelMinimo}
+              label="Aprobación como superior"
+              title="Permite aprobar solicitudes de equipos cuyo líder tenga un nivel inferior a este"
+            />
+            <span style={{ fontSize: 12, color: "var(--color-text)" }}>
+              {form.puede_aprobar_superior && !esNivelMinimo ? "Sí" : "No"}
+            </span>
+          </div>
+        </label>
+
+        <label className={styles.field}>
+          <span>
+            Puede crear solicitudes{" "}
+            <InfoHint text="Permite a los usuarios de este nivel crear solicitudes." />
+          </span>
 
           <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 36 }}>
             <Switch

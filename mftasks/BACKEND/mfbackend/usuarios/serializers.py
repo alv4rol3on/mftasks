@@ -4,6 +4,7 @@ from .models import *
 class NivelSerializer(serializers.ModelSerializer):
 
     usuarios_count = serializers.SerializerMethodField()
+    tiene_subordinados = serializers.SerializerMethodField()
 
     class Meta:
         model = Nivel
@@ -14,16 +15,21 @@ class NivelSerializer(serializers.ModelSerializer):
             "superior",
             "puede_liderar",
             "auto_aprobar",
+            "puede_aprobar_superior",
             "puede_crear_solicitudes",
             "color",
             "activo",
             "es_sistema",
             "usuarios_count",
+            "tiene_subordinados",
         ]
         read_only_fields = ["nombre", "es_sistema", "superior"]
 
     def get_usuarios_count(self, obj):
         return obj.usuarios.count()
+
+    def get_tiene_subordinados(self, obj):
+        return obj.subordinados.exists()
 
     def validate(self, attrs):
         superior = attrs.get(
@@ -50,6 +56,27 @@ class NivelSerializer(serializers.ModelSerializer):
                 break
             visitados.add(actual.pk)
             actual = actual.superior
+
+        # El nivel más bajo (sin subordinados) no puede liderar equipos ni
+        # aprobar como superior, porque no tiene niveles inferiores.
+        if self.instance is not None and not self.instance.subordinados.exists():
+            for campo, etiqueta in (
+                ("puede_liderar", "liderar equipos"),
+                (
+                    "puede_aprobar_superior",
+                    "aprobar como superior",
+                ),
+            ):
+                if attrs.get(campo):
+                    raise serializers.ValidationError(
+                        {
+                            campo: (
+                                f"El nivel más bajo no puede {etiqueta}: "
+                                "no tiene niveles inferiores."
+                            )
+                        }
+                    )
+
         return attrs
 
 class DisponibilidadUsuarioSerializer(serializers.ModelSerializer):

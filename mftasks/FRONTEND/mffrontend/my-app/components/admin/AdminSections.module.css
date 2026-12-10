@@ -209,6 +209,30 @@
   font-weight: 600;
 }
 
+.hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  margin-left: 4px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-background);
+  color: var(--color-text-secondary);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: help;
+  user-select: none;
+  vertical-align: middle;
+}
+
+.hint:hover {
+  border-color: var(--color-brand);
+  color: var(--color-brand);
+}
+
 .textarea {
   border: 1px solid var(--color-border);
   border-radius: 8px;

@@ -1450,6 +1450,36 @@ class AprobacionPorEquipoTestCase(APITestCase):
         res = self.client.post(reverse("task-aprobar", args=[tarea2.id]))
         self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
 
+    def test_aprobador_sin_permiso_aprobar_superior_no_puede(self):
+        # El nivel del jefe está en la cadena, pero sin el permiso
+        # "Aprobación como superior" no puede resolver la fase.
+        nivel_jefe = self.jefe.niveles.select_related("nivel").first().nivel
+        nivel_jefe.puede_aprobar_superior = False
+        nivel_jefe.save(update_fields=["puede_aprobar_superior"])
+
+        self.client.force_authenticate(user=self.jefe)
+        res = self.client.post(self._url("aprobar"))
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_sin_niveles_con_permiso_aprobar_superior_pasa_a_lider(self):
+        # Si ningún superior de la cadena tiene el permiso, no hay aprobadores
+        # elegibles: la solicitud pasa directo a revisión del líder.
+        for usuario in (self.jefe, self.subgerente, self.gerente):
+            nivel = usuario.niveles.select_related("nivel").first().nivel
+            nivel.puede_aprobar_superior = False
+            nivel.save(update_fields=["puede_aprobar_superior"])
+
+        tarea3 = Tarea.objects.create(
+            asunto="Sin permiso de aprobación como superior",
+            descripcion="d",
+            subcampana=self.sub,
+            estado=Tarea.Estado.EN_ESPERA_SUPERIORES,
+            equipo=self.equipo,
+        )
+        tarea3.refresh_from_db()
+        self.assertEqual(tarea3.paso_aprobacion, "LIDER")
+        self.assertEqual(tarea3.estado, Tarea.Estado.EN_ESPERA_EQUIPO)
+
     def test_aprobador_ve_solicitudes_del_equipo(self):
         self.client.force_authenticate(user=self.gerente)
         res = self.client.get(reverse("task-list"))

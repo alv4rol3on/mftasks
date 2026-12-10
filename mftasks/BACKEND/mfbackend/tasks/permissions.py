@@ -176,8 +176,9 @@ def usuarios_aprobadores_de_tarea(tarea):
     """Usuarios elegibles para aprobar la fase APROBADORES de la tarea.
 
     Elegible = activo, su nivel efectivo pertenece a la cadena de superiores del
-    equipo y tiene permiso a la subcampaña de la tarea. No depende de
-    asignaciones por equipo: los aprobadores se derivan de la jerarquía.
+    equipo, tiene el permiso `puede_aprobar_superior` activo y tiene permiso a la
+    subcampaña de la tarea. No depende de asignaciones por equipo: los
+    aprobadores se derivan de la jerarquía.
     """
     from usuarios.models import User
 
@@ -198,6 +199,8 @@ def usuarios_aprobadores_de_tarea(tarea):
         nivel = nivel_efectivo(usuario)
         if nivel is None or nivel.pk not in ids_niveles:
             continue
+        if not nivel.puede_aprobar_superior:
+            continue
         if not tiene_permiso_subcampana(usuario, subcampana):
             continue
         elegibles.append(usuario)
@@ -217,7 +220,8 @@ def es_aprobador_de_tarea(user, tarea):
 
     APROBADORES:
         Puede aprobar un usuario cuyo nivel sea superior al
-        nivel del equipo de la tarea y tenga permiso a la subcampaña.
+        nivel del equipo de la tarea, que tenga el permiso
+        `puede_aprobar_superior` activo y tenga permiso a la subcampaña.
 
     LIDER:
         Solo el líder del equipo. Cuando el nivel del equipo tiene
@@ -266,6 +270,10 @@ def es_aprobador_de_tarea(user, tarea):
 
         # El nivel efectivo del usuario debe ser superior al nivel del equipo.
         if nivel_usuario.pk not in niveles_superiores_de_tarea(tarea):
+            return False
+
+        # Debe tener el permiso de aprobar como superior.
+        if not nivel_usuario.puede_aprobar_superior:
             return False
 
         # Debe tener acceso a la subcampaña.

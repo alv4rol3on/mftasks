@@ -216,6 +216,7 @@ export default function NivelesSection({ setMsg }: Props) {
                   {/*<th>Cadena de aprobación</th>*/}
                   <th>Liderar equipos</th>
                   <th>Autoaprobación permitida</th>
+                  <th>Aprobación como superior</th>
                   <th>Puede generar solicitudes</th>
                   <th># Usuarios</th>
                   <th>Acciones</th>
@@ -226,7 +227,7 @@ export default function NivelesSection({ setMsg }: Props) {
                 {filas.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={6}
+                      colSpan={7}
                       style={{
                         textAlign: "center",
                         padding: 16,
@@ -303,6 +304,22 @@ export default function NivelesSection({ setMsg }: Props) {
 
                         <td>
                           {rol.auto_aprobar ? (
+                            <span
+                              className={`${styles.badgeActive} ${styles.badgeActiveOn}`}
+                            >
+                              ✓
+                            </span>
+                          ) : (
+                            <span
+                              className={`${styles.badgeActive} ${styles.badgeActiveOff}`}
+                            >
+                              X
+                            </span>
+                          )}
+                        </td>
+
+                        <td>
+                          {rol.puede_aprobar_superior ? (
                             <span
                               className={`${styles.badgeActive} ${styles.badgeActiveOn}`}
                             >

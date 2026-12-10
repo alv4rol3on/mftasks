@@ -2,7 +2,7 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from usuarios.models import Equipo, EquipoMiembro, User
+from usuarios.models import Equipo, EquipoMiembro, Nivel, User, UserNivel
 
 from .models import Campana, Entidad, SubCampana, PermisoCampana
 
@@ -247,3 +247,100 @@ class EntidadApiTestCase(APITestCase):
         res = self.client.get(reverse("entidad-list"))
 
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+
+class PermisoCampanaRestriccionTestCase(APITestCase):
+    """Un permiso de subcampaña exige un aprobador superior que la cubra."""
+
+    def setUp(self):
+        self.admin = _crear_usuario("admin-perm@empresa.com", tipo="ADMINISTRADOR")
+
+        self.campana = Campana.objects.create(nombre="Camp Perm", codigo="CAMP_PERM")
+        self.sub1 = SubCampana.objects.create(
+            campana=self.campana, nombre="Sub1", codigo="SUB1"
+        )
+        self.sub2 = SubCampana.objects.create(
+            campana=self.campana, nombre="Sub2", codigo="SUB2"
+        )
+
+        # Jerarquía: Alto -> Bajo.
+        self.nivel_alto = Nivel.objects.create(
+            nombre="Alto",
+            puede_liderar=True,
+            puede_aprobar_superior=True,
+        )
+        self.nivel_bajo = Nivel.objects.create(
+            nombre="Bajo",
+            superior=self.nivel_alto,
+            puede_liderar=False,
+        )
+
+        self.user1 = _crear_usuario("user1-perm@empresa.com")
+        UserNivel.objects.create(usuario=self.user1, nivel=self.nivel_bajo)
+
+        self.superior = _crear_usuario("superior-perm@empresa.com")
+        UserNivel.objects.create(usuario=self.superior, nivel=self.nivel_alto)
+        PermisoCampana.objects.create(usuario=self.superior, subcampana=self.sub1)
+
+        self.client.force_authenticate(user=self.admin)
+
+    def _post(self, subcampana):
+        return self.client.post(
+            reverse("permiso-campana-list"),
+            {"usuario": self.user1.id, "subcampana": subcampana.id},
+            format="json",
+        )
+
+    def test_permite_subcampana_con_aprobador_superior(self):
+        res = self._post(self.sub1)
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+        self.assertTrue(
+            PermisoCampana.objects.filter(
+                usuario=self.user1, subcampana=self.sub1
+            ).exists()
+        )
+
+    def test_bloquea_subcampana_sin_aprobador_superior(self):
+        res = self._post(self.sub2)
+        self.assertEqual(
+            res.status_code, status.HTTP_400_BAD_REQUEST, res.data
+        )
+        self.assertIn("subcampana", res.data)
+
+    def test_bloquea_si_superior_no_puede_aprobar_como_superior(self):
+        self.nivel_alto.puede_aprobar_superior = False
+        self.nivel_alto.save(update_fields=["puede_aprobar_superior"])
+
+        res = self._post(self.sub1)
+        self.assertEqual(
+            res.status_code, status.HTTP_400_BAD_REQUEST, res.data
+        )
+
+    def test_autoaprobar_omite_la_restriccion(self):
+        self.nivel_bajo.auto_aprobar = True
+        self.nivel_bajo.save(update_fields=["auto_aprobar"])
+
+        res = self._post(self.sub2)
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+
+    def test_endpoint_elegibles_restringe_subcampanas(self):
+        res = self.client.get(
+            reverse("permiso-campana-elegibles"),
+            {"usuario": self.user1.id},
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.assertTrue(res.data["restringido"])
+        self.assertEqual(res.data["permitidas"], [self.sub1.id])
+
+    def test_endpoint_elegibles_sin_restriccion_por_autoaprobar(self):
+        self.nivel_bajo.auto_aprobar = True
+        self.nivel_bajo.save(update_fields=["auto_aprobar"])
+
+        res = self.client.get(
+            reverse("permiso-campana-elegibles"),
+            {"usuario": self.user1.id},
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.assertFalse(res.data["restringido"])
+        self.assertIsNone(res.data["permitidas"])
+

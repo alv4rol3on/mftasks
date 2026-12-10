@@ -176,6 +176,7 @@ class NivelAdmin(admin.ModelAdmin):
         "superior",
         "puede_liderar",
         "auto_aprobar",
+        "puede_aprobar_superior",
         "puede_crear_solicitudes",
         "es_sistema",
         "color",
@@ -186,6 +187,7 @@ class NivelAdmin(admin.ModelAdmin):
         "activo",
         "puede_liderar",
         "auto_aprobar",
+        "puede_aprobar_superior",
         "puede_crear_solicitudes",
         "es_sistema",
     )

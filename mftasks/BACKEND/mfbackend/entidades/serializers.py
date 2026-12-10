@@ -208,4 +208,37 @@ class PermisoCampanaSerializer(serializers.ModelSerializer):
         # XOR ya validado por modelo, pero mensaje claro
         if (campana is None) == (subcampana is None):
             raise serializers.ValidationError("Debe indicar campana o subcampana, no ambos ni ninguno.")
+
+        # Regla de jerarquía: un usuario cuyo nivel no tenga autoaprobación solo
+        # puede recibir una subcampaña si existe un superior que pueda aprobar
+        # solicitudes de esa subcampaña.
+        if subcampana is not None:
+            usuario = attrs.get(
+                "usuario",
+                getattr(self.instance, "usuario", None),
+            )
+            if self.instance is None:
+                es_nueva_concesion = True
+            else:
+                es_nueva_concesion = (
+                    subcampana.pk != self.instance.subcampana_id
+                    or (
+                        usuario is not None
+                        and usuario.pk != self.instance.usuario_id
+                    )
+                )
+            if es_nueva_concesion and usuario is not None:
+                from .services import puede_otorgar_permiso_subcampana
+
+                if not puede_otorgar_permiso_subcampana(usuario, subcampana):
+                    raise serializers.ValidationError(
+                        {
+                            "subcampana": (
+                                "No hay un usuario de nivel superior con "
+                                "permiso a esta subcampaña y con <Aprobación "
+                                "como superior>."
+                            )
+                        }
+                    )
+
         return attrs

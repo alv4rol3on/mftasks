@@ -9,7 +9,7 @@ from usuarios.permissions import (
     IsAuthenticatedActivo,
     es_administrador,
 )
-from usuarios.models import Equipo, EquipoMiembro
+from usuarios.models import Equipo, EquipoMiembro, User
 
 from .models import Campana, Entidad, SubCampana, PermisoCampana
 from .serializers import (
@@ -22,6 +22,7 @@ from .services import (
     eliminar_campana,
     eliminar_entidad,
     eliminar_subcampana,
+    subcampanas_otorgables,
 )
 
 
@@ -296,6 +297,32 @@ class PermisoCampanaViewSet(ModelViewSet):
             except (TypeError, ValueError):
                 pass
         return qs
+
+    @action(detail=False, methods=["get"], url_path="elegibles")
+    def elegibles(self, request):
+        """Subcampañas que se pueden otorgar al usuario según su jerarquía.
+
+        GET /api/campanas/permisos/elegibles/?usuario=<id>
+        """
+        usuario_id = (
+            request.query_params.get("usuario")
+            or request.query_params.get("usuario_id")
+        )
+        if not usuario_id:
+            return Response(
+                {"detail": "Indica el usuario."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            usuario = User.objects.filter(pk=int(usuario_id)).first()
+        except (TypeError, ValueError):
+            usuario = None
+        if usuario is None:
+            return Response(
+                {"detail": "Usuario no encontrado."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(subcampanas_otorgables(usuario))
 
 
 class EntidadViewSet(ModelViewSet):

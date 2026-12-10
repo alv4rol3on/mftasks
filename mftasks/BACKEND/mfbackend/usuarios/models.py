@@ -212,6 +212,15 @@ class Nivel(models.Model):
         ),
     )
 
+    puede_aprobar_superior = models.BooleanField(
+        default=True,
+        help_text=(
+            "Si está activo, los usuarios de este nivel pueden aprobar "
+            "solicitudes de equipos cuyo líder tenga un nivel inferior. "
+            "No aplica al nivel más bajo (sin niveles inferiores)."
+        ),
+    )
+
     puede_crear_solicitudes = models.BooleanField(
         default=False,
         db_index=True,

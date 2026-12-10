@@ -1780,6 +1780,34 @@ class NivelCreacionJerarquiaTestCase(APITestCase):
         self.assertEqual(self.nivel_a.superior_id, nuevo.pk)
         self.assertEqual(nuevo.nombre, f"NIVEL {len(ordenados)}")
 
+    def test_nivel_minimo_no_puede_liderar_ni_aprobar_como_superior(self):
+        hoja = Nivel.objects.create(
+            nombre="Hoja",
+            superior=self.nivel_b,
+            puede_liderar=False,
+        )
+
+        for campo in ("puede_liderar", "puede_aprobar_superior"):
+            res = self.client.patch(
+                reverse("nivel-detail", args=[hoja.pk]),
+                {campo: True},
+                format="json",
+            )
+            self.assertEqual(
+                res.status_code, status.HTTP_400_BAD_REQUEST, res.data
+            )
+            self.assertIn(campo, res.data)
+
+    def test_nuevo_nivel_puede_aprobar_como_superior(self):
+        res = self.client.post(
+            reverse("nivel-list"),
+            {"descripcion": "Con permiso", "puede_aprobar_superior": True},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+        self.assertTrue(res.data["puede_aprobar_superior"])
+        self.assertTrue(res.data["tiene_subordinados"])
+
 
 class NivelEliminacionTestCase(APITestCase):
     """Eliminación de niveles con reasignación y vista previa."""

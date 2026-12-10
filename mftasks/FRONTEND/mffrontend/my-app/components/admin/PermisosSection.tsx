@@ -47,6 +47,14 @@ type Permiso = {
   campana_nombre: string | null;
 };
 
+type PermisoElegibilidad = {
+  restringido: boolean;
+  auto_aprobar: boolean;
+  nivel: number | null;
+  nivel_nombre: string | null;
+  permitidas: number[] | null;
+};
+
 type Props = {
   setMsg: (msg: string | null) => void;
 };
@@ -85,6 +93,10 @@ export default function PermisosSection({ setMsg }: Props) {
   const [permisos, setPermisos] = useState<Permiso[]>([]);
   const [cargandoPermisos, setCargandoPermisos] = useState(false);
   const [buscandoPermisos, setBuscandoPermisos] = useState(false);
+
+  const [elegibilidad, setElegibilidad] =
+    useState<PermisoElegibilidad | null>(null);
+  const [cargandoElegibilidad, setCargandoElegibilidad] = useState(false);
 
   // ---------------------------------------------------------
   // CARGAR USUARIOS
@@ -165,6 +177,27 @@ export default function PermisosSection({ setMsg }: Props) {
   };
 
   // ---------------------------------------------------------
+  // CARGAR ELEGIBILIDAD DE SUBCAMPAÑAS
+  // ---------------------------------------------------------
+
+  const cargarElegibilidad = async (usuarioId: number) => {
+    setCargandoElegibilidad(true);
+
+    try {
+      const data = await apiFetch<PermisoElegibilidad>(
+        `/api/campanas/permisos/elegibles/?usuario=${usuarioId}`
+      );
+
+      setElegibilidad(data);
+    } catch (e) {
+      console.error("Error cargando elegibilidad:", e);
+      setElegibilidad(null);
+    } finally {
+      setCargandoElegibilidad(false);
+    }
+  };
+
+  // ---------------------------------------------------------
   // CARGA INICIAL
   // ---------------------------------------------------------
 
@@ -183,8 +216,10 @@ export default function PermisosSection({ setMsg }: Props) {
 
     if (selectedUsuarioId !== "") {
       cargarPermisos(Number(selectedUsuarioId));
+      cargarElegibilidad(Number(selectedUsuarioId));
     } else {
       setPermisos([]);
+      setElegibilidad(null);
     }
   }, [selectedUsuarioId]);
 
@@ -219,6 +254,18 @@ export default function PermisosSection({ setMsg }: Props) {
       .filter((p) => p.subcampana != null)
       .map((p) => p.subcampana as number)
   );
+
+  // ---------------------------------------------------------
+  // RESTRICCIÓN POR APROBADOR SUPERIOR
+  // ---------------------------------------------------------
+
+  const estaBloqueada = (subcampanaId: number) => {
+    if (!elegibilidad?.restringido) return false;
+
+    const permitidas = elegibilidad.permitidas ?? [];
+
+    return !permitidas.includes(subcampanaId);
+  };
 
   // ---------------------------------------------------------
   // FILTRO DE CAMPAÑAS
@@ -342,6 +389,13 @@ export default function PermisosSection({ setMsg }: Props) {
     if (selectedUsuarioId === "") {
       setMsg(
         "Error: selecciona un usuario primero"
+      );
+      return;
+    }
+
+    if (checked && estaBloqueada(subcampanaId)) {
+      setMsg(
+        "No puedes otorgar esta subcampaña: no hay un superior con permiso a ella y con Aprobación como superior."
       );
       return;
     }
@@ -563,6 +617,31 @@ export default function PermisosSection({ setMsg }: Props) {
             )}
           </div>
         </div>
+
+        {selectedUsuarioId !== "" && elegibilidad && (
+          <div
+            style={{
+              marginTop: 10,
+              padding: "8px 10px",
+              borderRadius: 8,
+              border: `1px solid ${
+                elegibilidad.restringido
+                  ? "var(--color-danger)"
+                  : "var(--color-border)"
+              }`,
+              background: "var(--color-background)",
+              fontSize: 12,
+              color: "var(--color-text-secondary)",
+            }}
+          >
+            {elegibilidad.restringido
+              ? "Solo puedes otorgar subcampañas donde exista un usuario de nivel superior con permiso a esa subcampaña y con Aprobación como superior. Las demás aparecen bloqueadas."
+              : elegibilidad.auto_aprobar
+                ? `El nivel ${elegibilidad.nivel_nombre ?? ""} tiene autoaprobación: sin restricción de subcampañas.`
+                : "Sin restricción de subcampañas para este usuario."}
+            {cargandoElegibilidad && " (actualizando...)"}
+          </div>
+        )}
 
         {/* ------------------------------------------------ */}
         {/* RESUMEN DE PERMISOS                             */}
@@ -805,25 +884,47 @@ export default function PermisosSection({ setMsg }: Props) {
                                       permisosSubcampanaIds.has(
                                         sub.id
                                       );
+                                    const bloqueada =
+                                      estaBloqueada(
+                                        sub.id
+                                      );
+                                    const deshabilitada =
+                                      cargandoPermisos ||
+                                      !sub.activo ||
+                                      (bloqueada &&
+                                        !checked);
 
                                     return (
                                       <label
                                         key={
                                           sub.id
                                         }
+                                        title={
+                                          bloqueada &&
+                                          !checked
+                                            ? "No hay un usuario de nivel superior con permiso a esta subcampaña y con Aprobación como superior."
+                                            : undefined
+                                        }
                                         className={`${styles.subLabel
                                           } ${checked
                                             ? styles.subLabelChecked
                                             : ""
-                                          } ${cargandoPermisos
+                                          } ${deshabilitada
                                             ? styles.subLabelDisabled
                                             : ""
                                           }`}
                                         style={{
-                                          opacity:
-                                            sub.activo
-                                              ? 1
-                                              : 0.6,
+                                          opacity: !sub.activo
+                                            ? 0.6
+                                            : bloqueada &&
+                                                !checked
+                                              ? 0.45
+                                              : 1,
+                                          cursor:
+                                            bloqueada &&
+                                            !checked
+                                              ? "not-allowed"
+                                              : undefined,
                                         }}
                                       >
                                         <input
@@ -832,8 +933,7 @@ export default function PermisosSection({ setMsg }: Props) {
                                             checked
                                           }
                                           disabled={
-                                            cargandoPermisos ||
-                                            !sub.activo
+                                            deshabilitada
                                           }
                                           onChange={(
                                             e
