@@ -49,6 +49,13 @@ export default function CrearSolicitudModal({ open, onClose, onCreated }: Props)
   const [error, setError] = useState<string | null>(null);
   const [intentoEnviar, setIntentoEnviar] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  const [validandoAprobacion, setValidandoAprobacion] = useState(false);
+  const [validacionAprobacion, setValidacionAprobacion] = useState<{
+    puede_crear: boolean;
+    tiene_aprobadores: boolean;
+    puede_autoaprobar: boolean;
+    mensaje: string;
+  } | null>(null);
   const [creada, setCreada] = useState<{ ticket: string | null; asunto: string } | null>(null);
   const [arrastrando, setArrastrando] = useState(false);
 
@@ -114,6 +121,60 @@ export default function CrearSolicitudModal({ open, onClose, onCreated }: Props)
       cancel = true;
     };
   }, [subcampanaId, esAdmin]);
+
+  useEffect(() => {
+    if (!open || !subcampanaId || !equipoId) {
+      setValidacionAprobacion(null);
+      setValidandoAprobacion(false);
+      return;
+    }
+
+    let cancelado = false;
+
+    const validar = async () => {
+      setValidandoAprobacion(true);
+      setValidacionAprobacion(null);
+      setError(null);
+
+      try {
+        const resultado = await apiFetch<{
+          puede_crear: boolean;
+          tiene_aprobadores: boolean;
+          puede_autoaprobar: boolean;
+          mensaje: string;
+        }>("/api/tasks/tasks/validar-aprobacion/", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            equipo: equipoId,
+            subcampana: subcampanaId,
+          }),
+        });
+
+        if (!cancelado) {
+          setValidacionAprobacion(resultado);
+        }
+      } catch (e) {
+        if (!cancelado) {
+          setError((e as Error).message);
+        }
+      } finally {
+        if (!cancelado) {
+          setValidandoAprobacion(false);
+        }
+      }
+    };
+
+    validar();
+
+    return () => {
+      cancelado = true;
+    };
+  }, [open, equipoId, subcampanaId]);
+
+
 
   useEffect(() => {
     if (!campanaId) {
@@ -210,6 +271,19 @@ export default function CrearSolicitudModal({ open, onClose, onCreated }: Props)
 
     if (faltanCampos) return;
 
+    if (validandoAprobacion) {
+      setError("Espera a que termine la validación de aprobación.");
+      return;
+    }
+
+    if (!validacionAprobacion?.puede_crear) {
+      setError(
+        validacionAprobacion?.mensaje ??
+        "No se ha podido validar la ruta de aprobación."
+      );
+      return;
+    }
+
     setEnviando(true);
     setError(null);
 
@@ -269,328 +343,364 @@ export default function CrearSolicitudModal({ open, onClose, onCreated }: Props)
       footer={
         <>
           <button className={`${styles.btn} ${styles.btnSecondary}`} onClick={onClose}>Cancelar</button>
-          <button className={`${styles.btn} ${styles.btnYes}`} onClick={enviar} disabled={enviando}>
-            {enviando ? "Enviando…" : "Crear solicitud"}
+          <button
+            className={`${styles.btn} ${styles.btnYes}`}
+            onClick={enviar}
+            disabled={
+              enviando ||
+              validandoAprobacion ||
+              !validacionAprobacion?.puede_crear
+            }
+          >
+            {enviando
+              ? "Enviando…"
+              : validandoAprobacion
+                ? "Validando aprobación…"
+                : "Crear solicitud"}
           </button>
         </>
       }
     >
-        <div className={styles.iniciarBody}>
+      <div className={styles.iniciarBody}>
 
-          <div className={styles.crearGrid}>
-            <div style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
-              {mensajeCampo(entidadId === "", "select")}
-              <select
-                value={entidadId}
-                onChange={(e) => {
-                  setEntidadId(e.target.value ? Number(e.target.value) : "");
-                  setCampanaId("");
-                  setSubcampanaId("");
-                  setEquipoId("");
-                  setEquipos([]);
-                }}
-                className={styles.inputField}
-              >
-                <option value="">Seleccionar Entidad</option>
-                {entidades.map((entidad) => (
-                  <option key={entidad.id} value={entidad.id}>{entidad.nombre}</option>
-                ))}
-              </select>            </div>
-
-            <div style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
-              {mensajeCampo(campanaId === "", "select")}
-              <select
-                value={campanaId}
-                onChange={(e) => {
-                  setCampanaId(e.target.value ? Number(e.target.value) : "");
-                  setSubcampanaId("");
-                  setEquipoId("");
-                  setEquipos([]);
-                }}
-                className={styles.inputField}
-                disabled={!entidadId}
-              >
-                <option value="">{entidadId ? "Seleccionar Campaña" : "--Elige entidad primero--"}</option>
-                {campanasFiltradas.map((c) => (
-                  <option key={c.id} value={c.id}>{c.nombre}</option>
-                ))}
-              </select>            </div>
-
-            <div style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
-              {mensajeCampo(subcampanaId === "", "select")}
-              <select
-                value={subcampanaId}
-                onChange={(e) => {
-                  setSubcampanaId(e.target.value ? Number(e.target.value) : "");
-                  setEquipoId("");
-                  if (!e.target.value) setEquipos([]);
-                }}
-                className={styles.inputField}
-                disabled={!campanaId}
-              >
-                <option value="">{campanaId ? "Seleccionar Subcampaña" : "--Elige campaña primero--"}</option>
-                {subcampanas.map((s) => (
-                  <option key={s.id} value={s.id}>{s.nombre}</option>
-                ))}
-              </select>            </div>
-
-
-            <div style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
-              {mensajeCampo(equipoId === "", "select")}
-              <select value={equipoId} onChange={(e) => setEquipoId(e.target.value ? Number(e.target.value) : "")} className={styles.inputField} disabled={!subcampanaId}>
-                <option value="">{subcampanaId ? "Selecciona Equipo" : "--Elige subcampaña primero--"}</option>
-                {equipos.map((e) => (
-                  <option key={e.id} value={e.id}>{e.nombre}</option>
-                ))}
-              </select>            </div>
-
-
-
-            <div style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
-              {mensajeCampo(!tipoSolicitud, "select")}
-              <select
-                id="tipoSolicitud"
-                value={tipoSolicitud}
-                onChange={(e) => {
-                  const nuevoTipo = e.target.value;
-                  setTipoSolicitud(nuevoTipo);
-
-                  const tipo = tiposSolicitud.find(
-                    (opcion) => opcion.codigo === nuevoTipo
-                  );
-                  if (!tipo?.requiere_detalle) {
-                    setDetalleTipoSolicitud("");
-                  }
-                }}
-                className={styles.inputField}
-              >
-                <option value="">--Elige el tipo de solicitud--</option>
-                {tiposSolicitud
-                  .filter((opcion) => opcion.activo)
-                  .map((opcion) => (
-                    <option key={opcion.codigo} value={opcion.codigo}>
-                      {opcion.nombre}
-                    </option>
-                  ))}
-              </select>            </div>
-
-
-            {requiereDetalle && (
-              <div style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
-                {mensajeCampo(!detalleTipoSolicitud.trim())}
-                <input
-                  id="detalleTipoSolicitud"
-                  value={detalleTipoSolicitud}
-                  onChange={(e) => setDetalleTipoSolicitud(e.target.value)}
-                  className={styles.inputField}
-                  maxLength={70}
-                  placeholder="Describe el tipo de solicitud"
-                  required
-                />
-              </div>
-            )}
-            <div style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
-              {mensajeCampo(!prioridad, "select")}
-              <select
-                aria-label="Prioridad propuesta"
-                value={prioridad}
-                onChange={(e) => setPrioridad(e.target.value)}
-                className={styles.inputField}
-                title="Prioridad propuesta por el solicitante; el líder puede ajustarla"
-              >
-                <option value="">--Elige el nivel de prioridad--</option>
-                {prioridades
-                  .filter((opcion) => opcion.activo)
-                  .map((opcion) => (
-                    <option key={opcion.codigo} value={opcion.codigo}>
-                      Prioridad: {opcion.nombre}
-                    </option>
-                  ))}
-              </select>
-            </div>
-
-            <div style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
-              {mensajeCampo(!asunto.trim())}
-              <input value={asunto} onChange={(e) => setAsunto(e.target.value)} className={styles.inputField} placeholder="Escribir asunto" />
-            </div>
-
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: 5,
-                minWidth: 0,
-                width: "100%",
-                gridColumn: "1 / -1",
+        <div className={styles.crearGrid}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
+            {mensajeCampo(entidadId === "", "select")}
+            <select
+              value={entidadId}
+              onChange={(e) => {
+                setEntidadId(e.target.value ? Number(e.target.value) : "");
+                setCampanaId("");
+                setSubcampanaId("");
+                setEquipoId("");
+                setEquipos([]);
               }}
+              className={styles.inputField}
             >
-              {mensajeCampo(!tieneContenido(descripcion))}
+              <option value="">Seleccionar Entidad</option>
+              {entidades.map((entidad) => (
+                <option key={entidad.id} value={entidad.id}>{entidad.nombre}</option>
+              ))}
+            </select>
+          </div>
 
-              <RichTextEditor
-                value={descripcion}
-                onChange={setDescripcion}
-                placeholder="Detalla la solicitud"
-                disabled={enviando}
-              />
-            </div>
-
-
-            <div
-              className={styles.fileField}
-              style={{
-                gridColumn: "1 / -1",
-                width: "100%",
+          <div style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
+            {mensajeCampo(campanaId === "", "select")}
+            <select
+              value={campanaId}
+              onChange={(e) => {
+                setCampanaId(e.target.value ? Number(e.target.value) : "");
+                setSubcampanaId("");
+                setEquipoId("");
+                setEquipos([]);
               }}
+              className={styles.inputField}
+              disabled={!entidadId}
             >
-              <label>Archivos adjuntos (opcional) — máx. 10 MB en total</label>
+              <option value="">{entidadId ? "Seleccionar Campaña" : "--Elige entidad primero--"}</option>
+              {campanasFiltradas.map((c) => (
+                <option key={c.id} value={c.id}>{c.nombre}</option>
+              ))}
+            </select>
+          </div>
 
-              <div
-                className={`${styles.dropZone} ${arrastrando ? styles.dropZoneActive : ""
-                  }`}
-                onDragEnter={(e) => {
-                  e.preventDefault();
-                  setArrastrando(true);
-                }}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setArrastrando(true);
-                }}
-                onDragLeave={(e) => {
-                  e.preventDefault();
-
-                  if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-                    setArrastrando(false);
-                  }
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setArrastrando(false);
-                  agregarArchivos(e.dataTransfer.files);
-                }}
-              >
-                <p>
-                  Arrastra tus archivos aquí
-                </p>
-
-                <label htmlFor="archivo" className={styles.dropZoneLink}>
-                  o haz clic para seleccionarlos
-                </label>
-
-                <input
-                  id="archivo"
-                  type="file"
-                  multiple
-                  accept={ACCEPT_ARCHIVOS}
-                  className={styles.fileInput}
-                  onChange={(e) => {
-                    agregarArchivos(e.target.files);
-                    e.currentTarget.value = "";
-                  }}
-                />
-
-                <small>PDF, Word, Excel, TXT, imágenes o ZIP</small>
-              </div>
-
-              {archivos.length > 0 && (
-                <div style={{ marginTop: 12 }}>
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      marginBottom: 8,
-                    }}
-                  >
-                    <strong style={{ fontSize: 13 }}>
-                      Archivos seleccionados ({archivos.length})
-                    </strong>
-
-                    <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
-                      {formatearBytes(totalBytes)} / 10 MB
-                    </span>
-                  </div>
-
-                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                    {archivos.map((archivo, index) => (
-                      <div
-                        key={`${archivo.name}-${archivo.size}-${archivo.lastModified}`}
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          gap: 10,
-                          padding: "9px 12px",
-                          border: "1px solid var(--color-border)",
-                          borderRadius: 8,
-                          background: "var(--color-select)",
-                        }}
-                      >
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 9,
-                            minWidth: 0,
-                            flex: 1,
-                          }}
-                        >
-                          <span style={{ fontSize: 18 }}>📎</span>
-
-                          <div style={{ minWidth: 0, flex: 1 }}>
-                            <div
-                              title={archivo.name}
-                              style={{
-                                fontSize: 13,
-                                fontWeight: 500,
-                                overflow: "hidden",
-                                textOverflow: "ellipsis",
-                                whiteSpace: "nowrap",
-                              }}
-                            >
-                              {archivo.name}
-                            </div>
-
-                            <small style={{ color: "var(--color-text-secondary)" }}>
-                              {formatearBytes(archivo.size)}
-                            </small>
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => quitarArchivo(index)}
-                          disabled={enviando}
-                          title={`Quitar ${archivo.name}`}
-                          aria-label={`Quitar archivo ${archivo.name}`}
-                          style={{
-                            border: "none",
-                            background: "transparent",
-                            color: "var(--color-danger)",
-                            fontSize: 18,
-                            fontWeight: "bold",
-                            cursor: enviando ? "not-allowed" : "pointer",
-                            padding: "2px 6px",
-                            borderRadius: 5,
-                            flexShrink: 0,
-                          }}
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}            </div>
-
-
-
+          <div style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
+            {mensajeCampo(subcampanaId === "", "select")}
+            <select
+              value={subcampanaId}
+              onChange={(e) => {
+                setSubcampanaId(e.target.value ? Number(e.target.value) : "");
+                setEquipoId("");
+                if (!e.target.value) setEquipos([]);
+              }}
+              className={styles.inputField}
+              disabled={!campanaId}
+            >
+              <option value="">{campanaId ? "Seleccionar Subcampaña" : "--Elige campaña primero--"}</option>
+              {subcampanas.map((s) => (
+                <option key={s.id} value={s.id}>{s.nombre}</option>
+              ))}
+            </select>
           </div>
 
 
-          {campanaId && subcampanas.length === 0 && <p style={{ fontSize: 12, color: "var(--color-waiting)", marginTop: 6 }}>La campaña/subcampañas que intenta elegir esta temporalmente deshabilitada o no cuenta con los permisos para crear una solicitud. Contacta al administrador.</p>}
-          {subcampanaId && equipos.length === 0 && <p style={{ fontSize: 12, color: "var(--color-waiting)", marginTop: 6 }}>No hay equipos cuyo líder tenga permiso a la subcampaña seleccionada. Contacta al administrador.</p>}
-          {error && <p style={{ color: "var(--color-danger)", fontSize: 13 }}>{error}</p>}
+          <div style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
+            {mensajeCampo(equipoId === "", "select")}
+            <select value={equipoId} onChange={(e) => setEquipoId(e.target.value ? Number(e.target.value) : "")} className={styles.inputField} disabled={!subcampanaId}>
+              <option value="">{subcampanaId ? "Selecciona Equipo" : "--Elige subcampaña primero--"}</option>
+              {equipos.map((e) => (
+                <option key={e.id} value={e.id}>{e.nombre}</option>
+              ))}
+            </select>
+          </div>
+          {validandoAprobacion && (
+            <p style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>
+              Verificando ruta de aprobación...
+            </p>
+          )}
+
+          {validacionAprobacion && (
+            <p
+              style={{
+                fontSize: 13,
+                color: validacionAprobacion.puede_crear
+                  ? "var(--color-success)"
+                  : "var(--color-danger)",
+              }}
+            >
+              {validacionAprobacion.mensaje}
+            </p>
+          )}
+
+
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
+            {mensajeCampo(!tipoSolicitud, "select")}
+            <select
+              id="tipoSolicitud"
+              value={tipoSolicitud}
+              onChange={(e) => {
+                const nuevoTipo = e.target.value;
+                setTipoSolicitud(nuevoTipo);
+
+                const tipo = tiposSolicitud.find(
+                  (opcion) => opcion.codigo === nuevoTipo
+                );
+                if (!tipo?.requiere_detalle) {
+                  setDetalleTipoSolicitud("");
+                }
+              }}
+              className={styles.inputField}
+            >
+              <option value="">--Elige el tipo de solicitud--</option>
+              {tiposSolicitud
+                .filter((opcion) => opcion.activo)
+                .map((opcion) => (
+                  <option key={opcion.codigo} value={opcion.codigo}>
+                    {opcion.nombre}
+                  </option>
+                ))}
+            </select>
+          </div>
+
+
+          {requiereDetalle && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
+              {mensajeCampo(!detalleTipoSolicitud.trim())}
+              <input
+                id="detalleTipoSolicitud"
+                value={detalleTipoSolicitud}
+                onChange={(e) => setDetalleTipoSolicitud(e.target.value)}
+                className={styles.inputField}
+                maxLength={70}
+                placeholder="Describe el tipo de solicitud"
+                required
+              />
+            </div>
+          )}
+          <div style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
+            {mensajeCampo(!prioridad, "select")}
+            <select
+              aria-label="Prioridad propuesta"
+              value={prioridad}
+              onChange={(e) => setPrioridad(e.target.value)}
+              className={styles.inputField}
+              title="Prioridad propuesta por el solicitante; el líder puede ajustarla"
+            >
+              <option value="">--Elige el nivel de prioridad--</option>
+              {prioridades
+                .filter((opcion) => opcion.activo)
+                .map((opcion) => (
+                  <option key={opcion.codigo} value={opcion.codigo}>
+                    Prioridad: {opcion.nombre}
+                  </option>
+                ))}
+            </select>
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
+            {mensajeCampo(!asunto.trim())}
+            <input value={asunto} onChange={(e) => setAsunto(e.target.value)} className={styles.inputField} placeholder="Escribir asunto" />
+          </div>
+
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: 5,
+              minWidth: 0,
+              width: "100%",
+              gridColumn: "1 / -1",
+            }}
+          >
+            {mensajeCampo(!tieneContenido(descripcion))}
+
+            <RichTextEditor
+              value={descripcion}
+              onChange={setDescripcion}
+              placeholder="Detalla la solicitud"
+              disabled={enviando}
+            />
+          </div>
+
+
+          <div
+            className={styles.fileField}
+            style={{
+              gridColumn: "1 / -1",
+              width: "100%",
+            }}
+          >
+            <label>Archivos adjuntos (opcional) — máx. 10 MB en total</label>
+
+            <div
+              className={`${styles.dropZone} ${arrastrando ? styles.dropZoneActive : ""
+                }`}
+              onDragEnter={(e) => {
+                e.preventDefault();
+                setArrastrando(true);
+              }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setArrastrando(true);
+              }}
+              onDragLeave={(e) => {
+                e.preventDefault();
+
+                if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                  setArrastrando(false);
+                }
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                setArrastrando(false);
+                agregarArchivos(e.dataTransfer.files);
+              }}
+            >
+              <p>
+                Arrastra tus archivos aquí
+              </p>
+
+              <label htmlFor="archivo" className={styles.dropZoneLink}>
+                o haz clic para seleccionarlos
+              </label>
+
+              <input
+                id="archivo"
+                type="file"
+                multiple
+                accept={ACCEPT_ARCHIVOS}
+                className={styles.fileInput}
+                onChange={(e) => {
+                  agregarArchivos(e.target.files);
+                  e.currentTarget.value = "";
+                }}
+              />
+
+              <small>PDF, Word, Excel, TXT, imágenes o ZIP</small>
+            </div>
+
+            {archivos.length > 0 && (
+              <div style={{ marginTop: 12 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    marginBottom: 8,
+                  }}
+                >
+                  <strong style={{ fontSize: 13 }}>
+                    Archivos seleccionados ({archivos.length})
+                  </strong>
+
+                  <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
+                    {formatearBytes(totalBytes)} / 10 MB
+                  </span>
+                </div>
+
+                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                  {archivos.map((archivo, index) => (
+                    <div
+                      key={`${archivo.name}-${archivo.size}-${archivo.lastModified}`}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 10,
+                        padding: "9px 12px",
+                        border: "1px solid var(--color-border)",
+                        borderRadius: 8,
+                        background: "var(--color-select)",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 9,
+                          minWidth: 0,
+                          flex: 1,
+                        }}
+                      >
+                        <span style={{ fontSize: 18 }}>📎</span>
+
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div
+                            title={archivo.name}
+                            style={{
+                              fontSize: 13,
+                              fontWeight: 500,
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {archivo.name}
+                          </div>
+
+                          <small style={{ color: "var(--color-text-secondary)" }}>
+                            {formatearBytes(archivo.size)}
+                          </small>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => quitarArchivo(index)}
+                        disabled={enviando}
+                        title={`Quitar ${archivo.name}`}
+                        aria-label={`Quitar archivo ${archivo.name}`}
+                        style={{
+                          border: "none",
+                          background: "transparent",
+                          color: "var(--color-danger)",
+                          fontSize: 18,
+                          fontWeight: "bold",
+                          cursor: enviando ? "not-allowed" : "pointer",
+                          padding: "2px 6px",
+                          borderRadius: 5,
+                          flexShrink: 0,
+                        }}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+
+
         </div>
+
+
+        {campanaId && subcampanas.length === 0 && <p style={{ fontSize: 12, color: "var(--color-waiting)", marginTop: 6 }}>La campaña/subcampañas que intenta elegir esta temporalmente deshabilitada o no cuenta con los permisos para crear una solicitud. Contacta al administrador.</p>}
+        {subcampanaId && equipos.length === 0 && <p style={{ fontSize: 12, color: "var(--color-waiting)", marginTop: 6 }}>No hay equipos cuyo líder tenga permiso a la subcampaña seleccionada. Contacta al administrador.</p>}
+        {error && <p style={{ color: "var(--color-danger)", fontSize: 13 }}>{error}</p>}
+      </div>
     </Modal>
   );
 }

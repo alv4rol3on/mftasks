@@ -135,10 +135,6 @@ def generar_constancia_pdf(tarea: Tarea) -> bytes:
     story.append(Paragraph("Estado actual", seccion))
     if explicacion.get("estado_explicado"):
         story.append(_parrafo(explicacion["estado_explicado"], normal))
-    if explicacion.get("siguiente_paso"):
-        story.append(Spacer(1, 3))
-        story.append(Paragraph("<b>Siguiente paso:</b>", normal))
-        story.append(_parrafo(explicacion["siguiente_paso"], normal))
     if explicacion.get("motivo_demora"):
         story.append(Spacer(1, 3))
         story.append(Paragraph("<b>Motivo:</b>", normal))

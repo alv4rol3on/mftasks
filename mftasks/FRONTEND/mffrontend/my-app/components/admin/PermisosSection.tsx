@@ -635,7 +635,7 @@ export default function PermisosSection({ setMsg }: Props) {
             }}
           >
             {elegibilidad.restringido
-              ? "Solo puedes otorgar subcampañas donde exista un usuario de nivel superior con permiso a esa subcampaña y con Aprobación como superior. Las demás aparecen bloqueadas."
+              ? "Solo puedes otorgar subcampañas donde exista un usuario de nivel superior con permiso a esa subcampaña y con Aprobación como superior."
               : elegibilidad.auto_aprobar
                 ? `El nivel ${elegibilidad.nivel_nombre ?? ""} tiene autoaprobación: sin restricción de subcampañas.`
                 : "Sin restricción de subcampañas para este usuario."}

@@ -20,6 +20,8 @@ from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.exceptions import ValidationError
 
+
+
 from tasks.services.notificaciones_email import (
     programar_correo_equipo,
     programar_correo_tarea,
@@ -56,7 +58,12 @@ from .permissions import (
     PuedeCerrarTarea,
     es_aprobador_de_tarea,
     puede_resolver_reapertura,
+    hay_aprobadores_con_permiso,
+    tiene_permiso_subcampana,
 )
+
+from usuarios.jerarquia import solicitante_autoaprueba_equipo
+
 from .serializers import (
     SubtareaSerializer,
     TaskSerializer,
@@ -97,9 +104,9 @@ from .services.aprobaciones import (
 )
 
 from entidades.models import PermisoCampana
-from usuarios.models import EquipoMiembro
+from usuarios.models import EquipoMiembro, Equipo
 from usuarios.disponibilidad import esta_disponible, excluir_no_disponibles
-
+from entidades.models import PermisoCampana, SubCampana
 
 def _correos_aprobadores(tarea, evento):
     from .services.notificaciones_email import (
@@ -577,6 +584,7 @@ class TaskViewSet(viewsets.ModelViewSet):
             status=status.HTTP_200_OK,
         )
 
+
     def perform_create(self, serializer):
         user = self.request.user
 
@@ -588,10 +596,65 @@ class TaskViewSet(viewsets.ModelViewSet):
         if archivos:
             validar_archivos(archivos)
 
+        # Obtener equipo y subcampaña antes de guardar.
+        equipo = serializer.validated_data.get("equipo")
+        subcampana = serializer.validated_data.get("subcampana")
+
+        if not equipo or not subcampana:
+            raise ValidationError({
+                "detail": "Debes seleccionar un equipo y una subcampaña válidos."
+            })
+
+        # Validar que el líder tenga acceso a la subcampaña.
+        if (
+            equipo.lider is None
+            or not tiene_permiso_subcampana(equipo.lider, subcampana)
+        ):
+            raise ValidationError({
+                "detail": (
+                    "El equipo seleccionado no está habilitado "
+                    "para la subcampaña elegida."
+                )
+            })
+
+        # Crear una instancia temporal para evaluar los aprobadores.
+        tarea_validacion = Tarea(
+            equipo=equipo,
+            subcampana=subcampana,
+        )
+
+        tiene_aprobadores = hay_aprobadores_con_permiso(
+            tarea_validacion
+        )
+
+        puede_autoaprobar = solicitante_autoaprueba_equipo(
+            user,
+            equipo,
+        )
+
+        # No permitir solicitudes sin una ruta válida de aprobación.
+        if not tiene_aprobadores and not puede_autoaprobar:
+            raise ValidationError({
+                "detail": (
+                    "No es posible crear esta solicitud, no existen "
+                    "usuarios que sean aprobadores de esa subcampaña."                    
+                    "Contacta al administrador."             
+                )
+            })
+
+        # Determinar la fase inicial.
+        if tiene_aprobadores:
+            estado_inicial = Tarea.Estado.EN_ESPERA_SUPERIORES
+            paso_inicial = Tarea.PasoAprobacion.APROBADORES
+        else:
+            estado_inicial = Tarea.Estado.EN_ESPERA_EQUIPO
+            paso_inicial = Tarea.PasoAprobacion.LIDER
+
         with transaction.atomic():
             tarea = serializer.save(
                 solicitante=user,
-                estado=Tarea.Estado.EN_ESPERA_SUPERIORES,
+                estado=estado_inicial,
+                paso_aprobacion=paso_inicial,
                 progreso=0,
                 activo=True,
             )
@@ -615,22 +678,133 @@ class TaskViewSet(viewsets.ModelViewSet):
                 evento="SOLICITUD_CREADA",
                 tarea=tarea,
                 usuario_destinatario=user,
-                mensaje=(
-                    "Tu solicitud fue registrada correctamente."
-                ),
+                mensaje="Tu solicitud fue registrada correctamente.",
             )
 
             programar_correo_equipo(
                 evento="EQUIPO_NUEVA_SOLICITUD",
                 tarea=tarea,
-                mensaje=(
-                    "Se registró una nueva solicitud en tu equipo."
-                ),
+                mensaje="Se registró una nueva solicitud en tu equipo.",
             )
 
-            # Aviso a los aprobadores asignados del equipo (fase inicial).
             _notificar_fase(tarea, tarea.paso_aprobacion)
 
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="validar-aprobacion",
+        permission_classes=[IsAuthenticatedActivo],
+    )
+    def validar_aprobacion(self, request):
+        """
+        Comprueba si el equipo seleccionado tiene aprobadores
+        superiores habilitados o si el solicitante puede autoaprobar.
+        """
+
+        user = request.user
+
+        if not (
+            es_administrador(user)
+            or puede_crear_solicitudes(user)
+        ):
+            return Response(
+                {"detail": "No tienes permiso para crear solicitudes."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        equipo_id = request.data.get("equipo")
+        subcampana_id = request.data.get("subcampana")
+
+        if not equipo_id or not subcampana_id:
+            return Response(
+                {
+                    "detail": (
+                        "Debes proporcionar el equipo y la subcampaña."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        equipo = get_object_or_404(
+            Equipo.objects.select_related("lider", "nivel"),
+            pk=equipo_id,
+            activo=True,
+        )
+
+        subcampana = get_object_or_404(
+            SubCampana.objects.select_related(
+                "campana",
+                "campana__entidad",
+            ),
+            pk=subcampana_id,
+            activo=True,
+            eliminado=False,
+            campana__activo=True,
+            campana__eliminado=False,
+            campana__entidad__activo=True,
+            campana__entidad__eliminado=False,
+        )
+
+        # El líder del equipo debe tener acceso a la subcampaña.
+        if (
+            equipo.lider is None
+            or not tiene_permiso_subcampana(equipo.lider, subcampana)
+        ):
+            return Response(
+                {
+                    "puede_crear": False,
+                    "tiene_aprobadores": False,
+                    "puede_autoaprobar": False,
+                    "mensaje": (
+                        "El líder del equipo no tiene permiso "
+                        "para la subcampaña seleccionada."
+                    ),
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        # Construimos una tarea temporal para evaluar los aprobadores.
+        tarea_validacion = Tarea(
+            equipo=equipo,
+            subcampana=subcampana,
+        )
+
+        tiene_aprobadores = hay_aprobadores_con_permiso(
+            tarea_validacion
+        )
+
+        puede_autoaprobar = solicitante_autoaprueba_equipo(
+            user,
+            equipo,
+        )
+
+        puede_crear = tiene_aprobadores or puede_autoaprobar
+
+        if tiene_aprobadores:
+            mensaje = (
+                "El equipo cuenta con aprobadores superiores habilitados."
+            )
+        elif puede_autoaprobar:
+            mensaje = (
+                "Puedes autoaprobar esta solicitud. "
+                "Pasará directamente a la revisión del líder del equipo."
+            )
+        else:
+            mensaje = (
+                "No es posible crear esta solicitud, no existen "
+                "usuarios que sean aprobadores de esa subcampaña."
+            )
+
+        return Response(
+            {
+                "puede_crear": puede_crear,
+                "tiene_aprobadores": tiene_aprobadores,
+                "puede_autoaprobar": puede_autoaprobar,
+                "mensaje": mensaje,
+            },
+            status=status.HTTP_200_OK,
+        )
+    
     @action(
         detail=False,
         methods=["post"],

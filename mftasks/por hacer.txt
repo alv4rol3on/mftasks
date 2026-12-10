@@ -1,1 +1,13 @@
--En Permisos, los colaboradores solo pueden tener permisos a subcampañas donde un superior que apruebe sus solicitudes tambien tenga acceso
+1. si un usuario colaborador que:
+- no tiene autoaprobacion
+
+envia una solicitud de una subcampaña de la cual posee 
+permiso pero no hay un usuario aparte que cumpla con lo siguiente:
+- su nivel es superior
+- tiene permitido Aprobación como superior 
+
+entonces no podra continuar con la creacion de la solicitud en 
+el formulario debido a que no hay aprobador superior
+
+2. no deberia tener aprobacion como superior si no tiene habilitado
+autoaprobacion
