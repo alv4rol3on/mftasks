@@ -256,24 +256,24 @@ export default function TaskModal({
                 maxWidth={800}
                 bodyVariant="plain"
             >
-                    {/* Flujo de aprobación */}
-                    <div
-                        className={styles.approvalSection}
-                        style={{
-                            gridColumn: "1 / -1",
-                            width: "100%",
-                            minWidth: 0,
-                            boxSizing: "border-box",
-                            padding: "16px 20px",
-                            background: "var(--color-surface)",
-                            border: "1px solid var(--color-border)",
-                            borderRadius: 10,
-                        }}
-                    ><h3>Flujo de aprobación</h3>
+                {/* Flujo de aprobación */}
+                <div
+                    className={styles.approvalSection}
+                    style={{
+                        gridColumn: "1 / -1",
+                        width: "100%",
+                        minWidth: 0,
+                        boxSizing: "border-box",
+                        padding: "16px 20px",
+                        background: "var(--color-surface)",
+                        border: "1px solid var(--color-border)",
+                        borderRadius: 10,
+                    }}
+                ><h3>Flujo de aprobación</h3>
 
-                        {(tarea.estado === "EN_ESPERA_SUPERIORES" ||
-                            tarea.estado === "EN_ESPERA_EQUIPO") &&
-                            tarea.fecha_limite_aprobacion && (
+                    {(tarea.estado === "EN_ESPERA_SUPERIORES" ||
+                        tarea.estado === "EN_ESPERA_EQUIPO") &&
+                        tarea.fecha_limite_aprobacion && (
                             <p
                                 style={{
                                     margin: "0 0 12px",
@@ -286,222 +286,222 @@ export default function TaskModal({
                             </p>
                         )}
 
-                        <div
+                    <div
+                        style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 10,
+                            flexWrap: "wrap",
+                            width: "100%",
+                            minWidth: 0,
+                        }}
+                    >
+                        {["APROBADORES", "LIDER"].map((paso, idx) => {
+                            const est = estadoPaso(paso);
+                            return (
+                                <Fragment key={paso}>
+                                    {idx > 0 && (
+                                        <div style={{ fontSize: 20, fontWeight: 700, color: "var(--color-text-secondary)" }}>
+                                            →
+                                        </div>
+                                    )}
+                                    <div
+                                        style={{
+                                            background: colores[est].bg,
+                                            color: colores[est].fg,
+                                            borderRadius: 8,
+                                            padding: "10px 14px",
+                                            fontSize: 12,
+                                            flex: "1 1 160px",
+                                            minWidth: 0,
+                                            maxWidth: 260,
+                                            boxSizing: "border-box",
+                                        }}
+                                    >
+                                        <div style={{ fontWeight: 700, marginBottom: 4 }}>
+                                            {nombreNivel(paso)}
+                                        </div>
+                                        <div>{etiquetas[est]}</div>
+                                    </div>
+                                </Fragment>
+                            );
+                        })}
+                    </div>
+
+                    {(tarea.aprobaciones ?? []).length > 0 && (
+                        <ul
                             style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: 10,
-                                flexWrap: "wrap",
-                                width: "100%",
-                                minWidth: 0,
+                                marginTop: 10,
+                                paddingLeft: 18,
+                                fontSize: 12,
+                                color: "var(--color-text)",
                             }}
                         >
-                            {["APROBADORES", "LIDER"].map((paso, idx) => {
-                                const est = estadoPaso(paso);
-                                return (
-                                    <Fragment key={paso}>
-                                        {idx > 0 && (
-                                            <div style={{ fontSize: 20, fontWeight: 700, color: "var(--color-text-secondary)" }}>
-                                                →
-                                            </div>
-                                        )}
-                                        <div
-                                            style={{
-                                                background: colores[est].bg,
-                                                color: colores[est].fg,
-                                                borderRadius: 8,
-                                                padding: "10px 14px",
-                                                fontSize: 12,
-                                                flex: "1 1 160px",
-                                                minWidth: 0,
-                                                maxWidth: 260,
-                                                boxSizing: "border-box",
-                                            }}
-                                        >
-                                            <div style={{ fontWeight: 700, marginBottom: 4 }}>
-                                                {nombreNivel(paso)}
-                                            </div>
-                                            <div>{etiquetas[est]}</div>
-                                        </div>
-                                    </Fragment>
-                                );
-                            })}
+                            {(tarea.aprobaciones ?? []).map((a) => (
+                                <li key={a.id}>
+                                    <strong>{nombreNivel(a.nivel)}</strong>:{" "}
+                                    {a.accion === "APROBADO" ? "Aprobó" : "Rechazó"} —{" "}
+                                    {a.usuario_nombre ?? "—"}
+                                    {a.motivo ? ` (${a.motivo})` : ""}
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    {/* OPCIONES */}
+                    {(puedeOperar || puedeResolverReapertura) && (
+                        <div className={styles.modalFooter}>
+                            {rechazando ? (
+                                <>
+                                    <textarea
+                                        placeholder={
+                                            esReapertura
+                                                ? "Motivo del rechazo de la reapertura (obligatorio)"
+                                                : "Motivo del rechazo (obligatorio)"
+                                        }
+                                        value={motivo}
+                                        onChange={(e) => setMotivo(e.target.value)}
+                                        rows={3}
+                                        style={{
+                                            flex: 1,
+                                            padding: "8px",
+                                            borderRadius: "6px",
+                                            border: "1px solid #ccc",
+                                        }}
+                                    />
+                                    <button
+                                        className={`${styles.btn} ${styles.btnNo}`}
+                                        onClick={confirmarRechazo}
+                                        disabled={!motivo.trim()}
+                                    >
+                                        Enviar respuesta
+                                    </button>
+                                    <button
+                                        className={`${styles.btn} ${styles.btnSecondary}`}
+                                        onClick={() => {
+                                            setRechazando(false);
+                                            setMotivo("");
+                                        }}
+                                    >
+                                        Cancelar
+                                    </button>
+                                </>
+                            ) : (
+                                <>
+                                    <button
+                                        className={`${styles.btn} ${styles.btnYes}`}
+                                        onClick={aprobar}
+                                    >
+                                        {esReapertura
+                                            ? "Aprobar reapertura"
+                                            : "Aprobar"}
+                                    </button>
+                                    <button
+                                        className={`${styles.btn} ${styles.btnNo}`}
+                                        onClick={() => setRechazando(true)}
+                                    >
+                                        {esReapertura
+                                            ? "Rechazar reapertura"
+                                            : "Rechazar solicitud"}
+                                    </button>
+                                </>
+                            )}
                         </div>
+                    )}
+                </div>
 
-                        {(tarea.aprobaciones ?? []).length > 0 && (
-                            <ul
-                                style={{
-                                    marginTop: 10,
-                                    paddingLeft: 18,
-                                    fontSize: 12,
-                                    color: "var(--color-text)",
-                                }}
-                            >
-                                {(tarea.aprobaciones ?? []).map((a) => (
-                                    <li key={a.id}>
-                                        <strong>{nombreNivel(a.nivel)}</strong>:{" "}
-                                        {a.accion === "APROBADO" ? "Aprobó" : "Rechazó"} —{" "}
-                                        {a.usuario_nombre ?? "—"}
-                                        {a.motivo ? ` (${a.motivo})` : ""}
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                        {/* OPCIONES */}
-                        {(puedeOperar || puedeResolverReapertura) && (
-                            <div className={styles.modalFooter}>
-                                {rechazando ? (
-                                    <>
-                                        <textarea
-                                            placeholder={
-                                                esReapertura
-                                                    ? "Motivo del rechazo de la reapertura (obligatorio)"
-                                                    : "Motivo del rechazo (obligatorio)"
-                                            }
-                                            value={motivo}
-                                            onChange={(e) => setMotivo(e.target.value)}
-                                            rows={3}
-                                            style={{
-                                                flex: 1,
-                                                padding: "8px",
-                                                borderRadius: "6px",
-                                                border: "1px solid #ccc",
-                                            }}
-                                        />
-                                        <button
-                                            className={`${styles.btn} ${styles.btnNo}`}
-                                            onClick={confirmarRechazo}
-                                            disabled={!motivo.trim()}
-                                        >
-                                            Enviar respuesta
-                                        </button>
-                                        <button
-                                            className={`${styles.btn} ${styles.btnSecondary}`}
-                                            onClick={() => {
-                                                setRechazando(false);
-                                                setMotivo("");
-                                            }}
-                                        >
-                                            Cancelar
-                                        </button>
-                                    </>
-                                ) : (
-                                    <>
-                                        <button
-                                            className={`${styles.btn} ${styles.btnYes}`}
-                                            onClick={aprobar}
-                                        >
-                                            {esReapertura
-                                                ? "Aprobar reapertura"
-                                                : "Aprobar"}
-                                        </button>
-                                        <button
-                                            className={`${styles.btn} ${styles.btnNo}`}
-                                            onClick={() => setRechazando(true)}
-                                        >
-                                            {esReapertura
-                                                ? "Rechazar reapertura"
-                                                : "Rechazar solicitud"}
-                                        </button>
-                                    </>
+                {/* Cuerpo */}
+                <div className={styles.modalBody}>
+                    <div className={styles.modalColumn}>
+                        <h3>Información</h3>
+
+                        <table className={styles.infoTable}>
+                            <tbody>
+                                <tr>
+                                    <td>
+                                        <strong>Solicitante</strong>
+                                    </td>
+                                    <td>{tarea.solicitante_nombre}</td>
+                                </tr>
+
+                                <tr>
+                                    <td>
+                                        <strong>Campaña</strong>
+                                    </td>
+                                    <td>{tarea.cliente_nombre}</td>
+                                </tr>
+
+                                <tr>
+                                    <td>
+                                        <strong>Equipo</strong>
+                                    </td>
+                                    <td>{tarea.equipo_nombre}</td>
+                                </tr>
+
+                                <tr>
+                                    <td>
+                                        <strong>Estado</strong>
+                                    </td>
+                                    <td>{tarea.estado}</td>
+                                </tr>
+
+                                <tr>
+                                    <td>
+                                        <strong>Fecha de solicitud</strong>
+                                    </td>
+                                    <td>
+                                        {new Date(
+                                            tarea.fecha_creacion
+                                        ).toLocaleString("es-PE", {
+                                            day: "2-digit",
+                                            month: "2-digit",
+                                            year: "numeric",
+                                            hour: "2-digit",
+                                            minute: "2-digit",
+                                        })}
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div className={styles.modalColumn}>
+                        <h3>Descripción</h3>
+
+                        <RichTextView
+                            html={tarea.descripcion}
+                            className={styles.descriptionBox}
+                        />
+                    </div>
+
+                    {esReapertura && (
+                        <div style={{ gridColumn: "1 / -1" }}>
+                            <h3>Solicitud de reapertura</h3>
+                            <div className={styles.descriptionBox}>
+                                <strong>Motivo del solicitante:</strong>
+                                <p style={{ margin: "8px 0 0", whiteSpace: "pre-wrap" }}>
+                                    {tarea.motivo_reapertura || "Sin motivo registrado."}
+                                </p>
+                                {(tarea.subtareas ?? []).length > 0 && (
+                                    <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--color-text-secondary)" }}>
+                                        Subtareas anteriores:{" "}
+                                        {(tarea.subtareas ?? []).length}
+                                    </p>
                                 )}
                             </div>
-                        )}
+                        </div>
+                    )}
+
+
+
+                    {/* Adjuntos */}
+                    <div style={{ gridColumn: "1 / -1" }}>
+                        <AdjuntosTarea
+                            archivos={tarea.archivos}
+                            tareaId={tarea.id}
+                            ticket={tarea.ticket}
+                        />
                     </div>
-
-                    {/* Cuerpo */}
-                    <div className={styles.modalBody}>
-                        <div className={styles.modalColumn}>
-                            <h3>Información</h3>
-
-                            <table className={styles.infoTable}>
-                                <tbody>
-                                    <tr>
-                                        <td>
-                                            <strong>Solicitante</strong>
-                                        </td>
-                                        <td>{tarea.solicitante_nombre}</td>
-                                    </tr>
-
-                                    <tr>
-                                        <td>
-                                            <strong>Campaña</strong>
-                                        </td>
-                                        <td>{tarea.cliente_nombre}</td>
-                                    </tr>
-
-                                    <tr>
-                                        <td>
-                                            <strong>Equipo</strong>
-                                        </td>
-                                        <td>{tarea.equipo_nombre}</td>
-                                    </tr>
-
-                                    <tr>
-                                        <td>
-                                            <strong>Estado</strong>
-                                        </td>
-                                        <td>{tarea.estado}</td>
-                                    </tr>
-
-                                    <tr>
-                                        <td>
-                                            <strong>Fecha de solicitud</strong>
-                                        </td>
-                                        <td>
-                                            {new Date(
-                                                tarea.fecha_creacion
-                                            ).toLocaleString("es-PE", {
-                                                day: "2-digit",
-                                                month: "2-digit",
-                                                year: "numeric",
-                                                hour: "2-digit",
-                                                minute: "2-digit",
-                                            })}
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-
-                        <div className={styles.modalColumn}>
-                            <h3>Descripción</h3>
-
-                            <RichTextView
-                                html={tarea.descripcion}
-                                className={styles.descriptionBox}
-                            />
-                        </div>
-
-                        {esReapertura && (
-                            <div style={{ gridColumn: "1 / -1" }}>
-                                <h3>Solicitud de reapertura</h3>
-                                <div className={styles.descriptionBox}>
-                                    <strong>Motivo del solicitante:</strong>
-                                    <p style={{ margin: "8px 0 0", whiteSpace: "pre-wrap" }}>
-                                        {tarea.motivo_reapertura || "Sin motivo registrado."}
-                                    </p>
-                                    {(tarea.subtareas ?? []).length > 0 && (
-                                        <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--color-text-secondary)" }}>
-                                            Subtareas anteriores:{" "}
-                                            {(tarea.subtareas ?? []).length}
-                                        </p>
-                                    )}
-                                </div>
-                            </div>
-                        )}
-
-
-
-                        {/* Adjuntos */}
-                        <div style={{ gridColumn: "1 / -1" }}>
-                            <AdjuntosTarea
-                                archivos={tarea.archivos}
-                                tareaId={tarea.id}
-                                ticket={tarea.ticket}
-                            />
-                        </div>
-                    </div>
+                </div>
 
             </Modal>
 

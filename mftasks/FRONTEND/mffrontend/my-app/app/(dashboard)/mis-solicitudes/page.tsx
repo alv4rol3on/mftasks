@@ -353,8 +353,12 @@ export default function MisSolicitudesPage() {
         )}
       </div>
 
-      <ClienteSolicitudesTable tareas={tareasActivas} onSelect={(t) => setSelectedId(t.id)} />
-
+      <ClienteSolicitudesTable
+        tareas={tareasActivas}
+        onSelect={(t) => setSelectedId(t.id)}
+        puedeCrearSolicitudes={caps.puedeCrearSolicitudes}
+      />
+      
       <CrearSolicitudModal
         open={openCrear}
         onClose={() => setOpenCrear(false)}

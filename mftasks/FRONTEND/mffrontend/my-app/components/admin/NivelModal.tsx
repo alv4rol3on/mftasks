@@ -67,9 +67,11 @@ export default function NivelModal({
       descripcion: form.descripcion.trim(),
       puede_liderar: esNivelMinimo ? false : form.puede_liderar,
       auto_aprobar: form.auto_aprobar,
-      puede_aprobar_superior: esNivelMinimo
-        ? false
-        : form.puede_aprobar_superior,
+      puede_aprobar_superior:
+        esNivelMinimo ||
+          !form.auto_aprobar
+          ? false
+          : form.puede_aprobar_superior,
       puede_crear_solicitudes: form.puede_crear_solicitudes,
       activo: form.activo,
       color,
@@ -170,7 +172,15 @@ export default function NivelModal({
           <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 36 }}>
             <Switch
               checked={form.auto_aprobar}
-              onChange={(v) => setForm({ ...form, auto_aprobar: v })}
+              onChange={(v) =>
+                setForm({
+                  ...form,
+                  auto_aprobar: v,
+                  puede_aprobar_superior: v
+                    ? form.puede_aprobar_superior
+                    : false,
+                })
+              }
               label="Autoaprobación"
               title="Si un usuario de este nivel (superior al del equipo destino) crea una solicitud, se salta la fase de aprobadores y pasa directo a revisión del líder"
             />
@@ -187,16 +197,27 @@ export default function NivelModal({
           </span>
           <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 36 }}>
             <Switch
-              checked={form.puede_aprobar_superior && !esNivelMinimo}
-              onChange={(v) =>
-                setForm({ ...form, puede_aprobar_superior: v })
+              checked={
+                form.puede_aprobar_superior &&
+                form.auto_aprobar &&
+                !esNivelMinimo
               }
-              disabled={esNivelMinimo}
+              onChange={(v) =>
+                setForm({
+                  ...form,
+                  puede_aprobar_superior: v,
+                })
+              }
+              disabled={!form.auto_aprobar || esNivelMinimo}
               label="Aprobación como superior"
-              title="Permite aprobar solicitudes de equipos cuyo líder tenga un nivel inferior a este"
+              title="Requiere tener habilitada la autoaprobación y no pertenecer al nivel mínimo"
             />
             <span style={{ fontSize: 12, color: "var(--color-text)" }}>
-              {form.puede_aprobar_superior && !esNivelMinimo ? "Sí" : "No"}
+              {form.puede_aprobar_superior &&
+                form.auto_aprobar &&
+                !esNivelMinimo
+                ? "Sí"
+                : "No"}
             </span>
           </div>
         </label>

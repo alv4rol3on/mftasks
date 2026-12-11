@@ -1,13 +1,11 @@
-1. si un usuario colaborador que:
-- no tiene autoaprobacion
+2. cuando una solicitud se encuentra en "EN REVISION FINAL", en TaskDetailClienteModal 
+debe aparecer un Tab más que muestre la respuesta de cierre por parte del equipo
 
-envia una solicitud de una subcampaña de la cual posee 
-permiso pero no hay un usuario aparte que cumpla con lo siguiente:
-- su nivel es superior
-- tiene permitido Aprobación como superior 
+3. desde administrador, se debe colocar la cantidad de reaperturas permitidas
+para que no sea siempre fijo en 2
+Esta opcion solo debe configurarse si el tiempo de confirmacion es mayor a 1(indicando que esta activo)
 
-entonces no podra continuar con la creacion de la solicitud en 
-el formulario debido a que no hay aprobador superior
+5. el cuadro de Flujo de aprobación en el modal de solicitudes solo debe estar si el estado de la solicitud 
+es uno de los ESPERA
 
-2. no deberia tener aprobacion como superior si no tiene habilitado
-autoaprobacion
+6. en el modal de APROBAR REAPERTURA, cambiar el formato de fecha de entrega

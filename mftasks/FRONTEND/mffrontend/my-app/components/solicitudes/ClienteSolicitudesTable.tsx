@@ -25,9 +25,14 @@ function fmtFecha(f: string | null | undefined) {
 type Props = {
   tareas: Task[];
   onSelect: (t: Task) => void;
+  puedeCrearSolicitudes: boolean;
 };
 
-export default function ClienteSolicitudesTable({ tareas, onSelect }: Props) {
+export default function ClienteSolicitudesTable({
+  tareas,
+  onSelect,
+  puedeCrearSolicitudes,
+}: Props) {
   const [pagina, setPagina] = useState(1);
   const pageSize = 10;
   const totalPages = Math.max(1, Math.ceil(tareas.length / pageSize));
@@ -41,7 +46,11 @@ export default function ClienteSolicitudesTable({ tareas, onSelect }: Props) {
     <>
       <div className={styles.taskTableContainer}>
         {tareas.length === 0 ? (
-          <div className={styles.noTasks}>No se han encontrado solicitudes</div>
+          <div className={styles.noTasks}>
+            {puedeCrearSolicitudes
+              ? "No se han encontrado solicitudes"
+              : "Debido a su nivel de usuario, no cuenta con los permisos para crear solicitudes"}
+          </div>
         ) : (
           <table className={styles.taskTable}>
             <thead>

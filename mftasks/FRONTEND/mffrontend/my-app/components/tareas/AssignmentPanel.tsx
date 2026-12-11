@@ -44,6 +44,13 @@ export default function AssignmentPanel({
     const [nuevoNombre, setNuevoNombre] = useState("");
     const [renombrando, setRenombrando] = useState(false);
 
+    // No se permite activar ni desactivar subtareas durante estos estados.
+    const bloquearActivacionSubtareas = [
+        "EN_REVISION_FINAL",
+        "STAND_BY",
+        "REAPERTURA_PENDIENTE",
+    ].includes(tarea.estado);
+
     const cargarMiembros = async () => {
         setMiembrosLoading(true);
         setMiembrosError(null);
@@ -178,6 +185,8 @@ export default function AssignmentPanel({
     };
 
     const handleInactivar = async (subtareaId: number) => {
+        if (bloquearActivacionSubtareas) return;
+
         const ok = confirm("¿Inactivar subtarea? No contará en el progreso y se eliminarán sus dependencias. Se puede reactivar.");
         if (!ok) return;
         setAsigErr(null);
@@ -199,6 +208,8 @@ export default function AssignmentPanel({
     };
 
     const handleReactivar = async (subtareaId: number) => {
+        if (bloquearActivacionSubtareas) return;
+
         setAsigErr(null);
         setAsigMsg(null);
         setInactivandoId(subtareaId);
@@ -355,7 +366,7 @@ export default function AssignmentPanel({
                                                         icon="power"
                                                         variant="success"
                                                         onClick={() => setReabrirTarget(subtarea)}
-                                                        disabled={inactivandoId === subtarea.id || !puedeOperar || tarea.estado === "RECHAZADO" || tarea.estado === "CANCELADO" || tarea.estado === "EN_REVISION_FINAL" || tarea.estado === "SOLUCIONADO"}
+                                                        disabled={inactivandoId === subtarea.id || !puedeOperar || tarea.estado === "RECHAZADO" || tarea.estado === "CANCELADO" || tarea.estado === "EN_REVISION_FINAL" || tarea.estado === "SOLUCIONADO" || tarea.estado === "REAPERTURA_PENDIENTE"}
                                                         title="Reabrir subtarea solucionada"
                                                     />
                                                 ) : !inactiva ? (
@@ -363,16 +374,16 @@ export default function AssignmentPanel({
                                                         icon="ban"
                                                         variant="danger"
                                                         onClick={() => void handleInactivar(subtarea.id)}
-                                                        disabled={inactivandoId === subtarea.id || !puedeOperar}
-                                                        title="Inactivar subtarea"
+                                                        disabled={inactivandoId === subtarea.id || !puedeOperar || bloquearActivacionSubtareas}
+                                                        title={bloquearActivacionSubtareas ? "No se puede inactivar en el estado actual de la solicitud" : "Inactivar subtarea"}
                                                     />
                                                 ) : (
                                                     <IconButton
                                                         icon="power"
                                                         variant="success"
                                                         onClick={() => void handleReactivar(subtarea.id)}
-                                                        disabled={inactivandoId === subtarea.id || !puedeOperar}
-                                                        title="Reactivar subtarea"
+                                                        disabled={inactivandoId === subtarea.id || !puedeOperar || bloquearActivacionSubtareas}
+                                                        title={bloquearActivacionSubtareas ? "No se puede reactivar en el estado actual de la solicitud" : "Reactivar subtarea"}
                                                     />
                                                 )}
                                                 <IconButton
