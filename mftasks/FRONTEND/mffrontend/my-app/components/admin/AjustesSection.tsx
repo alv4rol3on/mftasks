@@ -433,7 +433,7 @@ export default function AjustesSection({ setMsg }: Props) {
         ) : (
           <div className={styles.settingsForm}>
             <label className={styles.field}>
-              <span>Plazo máximo de aprobación (horas)</span>
+              <span>Plazo máximo de aprobación (horas laborales)</span>
 
               <input
                 type="number"

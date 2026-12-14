@@ -27,6 +27,16 @@ export const OPCIONES_ESTADO_TAREA: OpcionEstado[] = [
   { value: "CANCELADO", label: "Cancelado" },
 ];
 
+export const OPCIONES_ESTADO_EN_DESARROLLO: OpcionEstado[] =
+  OPCIONES_ESTADO_TAREA.filter((opcion) =>
+    [
+      "EN_REVISION_FINAL",
+      "EN_DESARROLLO",
+      "STAND_BY",
+      "FUERA_DE_TIEMPO",
+    ].includes(opcion.value)
+  );
+
 export const OPCIONES_ESTADO_SOLICITUD: OpcionEstado[] = [
   { value: "EN_ESPERA_SUPERIORES", label: "En espera de superiores" },
   { value: "EN_ESPERA_EQUIPO", label: "En espera del equipo" },
@@ -108,3 +118,6 @@ export const ESTADOS_SOLICITUD_ABIERTAS_POR_DEFECTO: EstadoFiltro[] =
 
 export const ESTADOS_SOLICITUD_CERRADAS_POR_DEFECTO: EstadoFiltro[] =
   OPCIONES_ESTADO_SOLICITUD_CERRADAS.map((opcion) => opcion.value);
+
+  export const ESTADOS_EN_DESARROLLO_POR_DEFECTO: EstadoFiltro[] =
+  OPCIONES_ESTADO_EN_DESARROLLO.map((opcion) => opcion.value);

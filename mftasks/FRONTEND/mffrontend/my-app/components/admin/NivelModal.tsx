@@ -182,7 +182,7 @@ export default function NivelModal({
                 })
               }
               label="Autoaprobación"
-              title="Si un usuario de este nivel (superior al del equipo destino) crea una solicitud, se salta la fase de aprobadores y pasa directo a revisión del líder"
+              title="Si un usuario de este nivel (superior al del equipo destino) crea una solicitud, se omite la fase de aprobadores y pasa directo a revisión del líder."
             />
             <span style={{ fontSize: 12, color: "var(--color-text)" }}>
               {form.auto_aprobar ? "Sí" : "No"}

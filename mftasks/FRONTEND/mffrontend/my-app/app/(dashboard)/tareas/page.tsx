@@ -16,6 +16,8 @@ import {
   limpiarPersistenciaLegacy,
 } from "@/lib/persistencia";
 import {
+  ESTADOS_EN_DESARROLLO_POR_DEFECTO,
+  OPCIONES_ESTADO_EN_DESARROLLO,
   ESTADOS_SOLICITUD_CERRADAS_POR_DEFECTO,
   ESTADOS_TAREA_POR_DEFECTO,
   OPCIONES_ESTADO_TAREA,
@@ -25,6 +27,8 @@ import {
 } from "@/lib/estadosTarea";
 import type { EstadoFiltro, FiltrosTareas } from "@/lib/services/tareasService";
 import styles from "./Tareas.module.css";
+
+
 
 type FiltrosGuardados = {
   version: 2;
@@ -45,7 +49,7 @@ export default function TareasPage() {
   const [tab, setTab] = useState<"aprobadas" | "desarrollo" | "cerradas">("desarrollo");
   const [busqueda, setBusqueda] = useState("");
   const [filtroEstado, setFiltroEstado] = useState<EstadoFiltro[]>(
-    ESTADOS_TAREA_POR_DEFECTO
+    ESTADOS_EN_DESARROLLO_POR_DEFECTO
   );
   const rangoInicial = useMemo(() => rangoFechasPorDefecto(), []);
   const [desde, setDesde] = useState(rangoInicial.desde);
@@ -161,7 +165,7 @@ export default function TareasPage() {
 
     const r = rangoFechasPorDefecto();
     setBusqueda("");
-    setFiltroEstado(ESTADOS_TAREA_POR_DEFECTO);
+    setFiltroEstado(ESTADOS_EN_DESARROLLO_POR_DEFECTO);
     setDesde(r.desde);
     setHasta(r.hasta);
     setFiltroEntidad("");
@@ -180,7 +184,10 @@ export default function TareasPage() {
 
       if (Array.isArray(guardados.estado)) {
         setFiltroEstado(
-          normalizarEstados(guardados.estado, OPCIONES_ESTADO_TAREA)
+          normalizarEstados(
+            guardados.estado,
+            OPCIONES_ESTADO_EN_DESARROLLO
+          )
         );
       }
 
@@ -308,7 +315,7 @@ export default function TareasPage() {
   const rangoDefecto = rangoFechasPorDefecto();
   const usaRangoFechas = !estadoIgnoraRangoFechas(filtroEstado);
   const hayFiltros =
-    !estadosIguales(filtroEstado, ESTADOS_TAREA_POR_DEFECTO) ||
+    !estadosIguales(filtroEstado, ESTADOS_EN_DESARROLLO_POR_DEFECTO) ||
     !!busqueda ||
     (usaRangoFechas && (desde !== rangoDefecto.desde || hasta !== rangoDefecto.hasta)) ||
     filtroEntidad !== "" ||
@@ -318,7 +325,7 @@ export default function TareasPage() {
 
   const limpiarFiltros = () => {
     const r = rangoFechasPorDefecto();
-    setFiltroEstado(ESTADOS_TAREA_POR_DEFECTO);
+    setFiltroEstado(ESTADOS_EN_DESARROLLO_POR_DEFECTO);
     setDesde(r.desde);
     setHasta(r.hasta);
     setBusqueda("");
@@ -330,7 +337,7 @@ export default function TareasPage() {
   };
 
   const handleEstadoChange = (estado: EstadoFiltro[]) => {
-    setFiltroEstado(normalizarEstados(estado, OPCIONES_ESTADO_TAREA));
+    setFiltroEstado(normalizarEstados(estado, OPCIONES_ESTADO_EN_DESARROLLO));
   };
 
   const hayFiltrosCerradas =
@@ -508,7 +515,7 @@ export default function TareasPage() {
               </div>
             </div>
           ) : tareasAprobadas.length > 0 ? (
-            <TaskTableEnDesarrollo tareas={tareasAprobadas} soloAprobadas/>
+            <TaskTableEnDesarrollo tareas={tareasAprobadas} soloAprobadas />
           ) : (
             <div className={styles.statePanel}>
               <div>
@@ -542,6 +549,7 @@ export default function TareasPage() {
                 }}
                 estado={filtroEstado}
                 onEstadoChange={handleEstadoChange}
+                opcionesEstado={OPCIONES_ESTADO_EN_DESARROLLO}
                 prioridad={filtroPrioridad}
                 onPrioridadChange={setFiltroPrioridad}
                 desde={desde}

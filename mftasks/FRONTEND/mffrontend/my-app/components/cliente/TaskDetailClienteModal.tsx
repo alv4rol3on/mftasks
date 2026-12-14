@@ -77,7 +77,11 @@ export default function TaskDetailClienteModal({ tarea, onClose, onRefresh }: Pr
   const [archivoDescargando, setArchivoDescargando] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!tarea || tarea.estado !== "EN_REVISION_FINAL") {
+    if (
+      !tarea ||
+      (tarea.estado !== "EN_REVISION_FINAL" &&
+        tarea.estado !== "SOLUCIONADO")
+    ) {
       setCierres([]);
       setCargandoCierres(false);
       setErrorCierres(null);
@@ -105,12 +109,21 @@ export default function TaskDetailClienteModal({ tarea, onClose, onRefresh }: Pr
   }, [tarea?.id, tarea?.estado]);
 
   useEffect(() => {
-    if (tarea?.estado !== "EN_REVISION_FINAL" && tab === "cierre") {
+    if (
+      tarea?.estado !== "EN_REVISION_FINAL" &&
+      tarea?.estado !== "SOLUCIONADO" &&
+      tab === "cierre"
+    ) {
       setTab("detalle");
     }
   }, [tarea?.estado, tab]);
 
   if (!tarea) return null;
+
+  const puedeVerRespuestaCierre =
+    tarea.estado === "EN_REVISION_FINAL" ||
+    tarea.estado === "SOLUCIONADO";
+
   const progresoNum = parseFloat(String(tarea.progreso ?? 0)) || 0;
 
   const sinAprobar =
@@ -184,14 +197,14 @@ export default function TaskDetailClienteModal({ tarea, onClose, onRefresh }: Pr
       {puedeCancelar &&
         (tarea.estado === "EN_ESPERA_SUPERIORES" ||
           tarea.estado === "EN_ESPERA_EQUIPO") && (
-        <button
-          type="button"
-          onClick={() => setAccion("cancelar")}
-          style={{ ...accionBtn, color: "var(--color-danger)", borderColor: "var(--color-danger)" }}
-        >
-          Cancelar solicitud
-        </button>
-      )}
+          <button
+            type="button"
+            onClick={() => setAccion("cancelar")}
+            style={{ ...accionBtn, color: "var(--color-danger)", borderColor: "var(--color-danger)" }}
+          >
+            Cancelar solicitud
+          </button>
+        )}
       {descargaError && (
         <span style={{ fontSize: 12, color: "var(--color-danger)", alignSelf: "center" }}>
           {descargaError}
@@ -242,7 +255,7 @@ export default function TaskDetailClienteModal({ tarea, onClose, onRefresh }: Pr
                   Archivos adicionales
                 </button>
 
-                {tarea.estado === "EN_REVISION_FINAL" && (
+                {puedeVerRespuestaCierre && (
                   <button
                     onClick={() => setTab("cierre")}
                     className={tab === "cierre" ? styles.tabBtnActive : styles.tabBtn}
@@ -258,10 +271,10 @@ export default function TaskDetailClienteModal({ tarea, onClose, onRefresh }: Pr
                 onChange={(e) =>
                   setTab(
                     e.target.value as
-                      | "detalle"
-                      | "historial"
-                      | "informacion"
-                      | "cierre"
+                    | "detalle"
+                    | "historial"
+                    | "informacion"
+                    | "cierre"
                   )
                 }
                 aria-label="Sección de la solicitud"
@@ -269,7 +282,7 @@ export default function TaskDetailClienteModal({ tarea, onClose, onRefresh }: Pr
                 <option value="detalle">Detalle / Progreso</option>
                 <option value="historial">Historial</option>
                 <option value="informacion">Archivos adicionales</option>
-                {tarea.estado === "EN_REVISION_FINAL" && (
+                {puedeVerRespuestaCierre && (
                   <option value="cierre">Respuesta de cierre</option>
                 )}
               </select>
@@ -314,10 +327,10 @@ export default function TaskDetailClienteModal({ tarea, onClose, onRefresh }: Pr
                   )}
                   {tarea.motivo_demora &&
                     tarea.estado == "STAND_BY" && (
-                    <p style={{ margin: 0, fontSize: 12, color: "var(--color-waiting)" }}>
-                      <strong>Motivo:</strong> {tarea.motivo_demora}
-                    </p>
-                  )}
+                      <p style={{ margin: 0, fontSize: 12, color: "var(--color-waiting)" }}>
+                        <strong>Motivo:</strong> {tarea.motivo_demora}
+                      </p>
+                    )}
                   {tarea.equipo_lider_nombre && (
                     <p style={{ margin: 0, fontSize: 12, color: "var(--color-text-secondary)" }}>
                       Responsable del equipo: <strong>{tarea.equipo_lider_nombre}</strong>
@@ -437,7 +450,7 @@ export default function TaskDetailClienteModal({ tarea, onClose, onRefresh }: Pr
                 {tarea.subtareas.length === 0 ? (
                   <p className={styles.sinSubtareas}>
                     {tarea.estado === "EN_ESPERA_SUPERIORES" ||
-                    tarea.estado === "EN_ESPERA_EQUIPO"
+                      tarea.estado === "EN_ESPERA_EQUIPO"
                       ? null
                       : tarea.estado === "RECHAZADO"
                         ? "Solicitud rechazada."
@@ -488,68 +501,67 @@ export default function TaskDetailClienteModal({ tarea, onClose, onRefresh }: Pr
             </>
           ) : tab === "historial" ? (
             <HistorialTarea key={tarea.id} tareaId={tarea.id} />
-          ) : tab === "cierre" && tarea.estado === "EN_REVISION_FINAL" ? (
-            <div className={styles.modalColumn} style={{ gridColumn: "1 / -1", width: "100%" }}>
-              <h3>Respuesta de cierre del equipo</h3>
+          ) : tab === "cierre" && puedeVerRespuestaCierre ? (<div className={styles.modalColumn} style={{ gridColumn: "1 / -1", width: "100%" }}>
+            <h3>Respuesta de cierre del equipo</h3>
 
-              {cargandoCierres ? (
-                <p style={{ color: "var(--color-text-secondary)", fontSize: 13 }}>Cargando respuesta de cierre…</p>
-              ) : errorCierres ? (
-                <p role="alert" style={{ color: "var(--color-danger)", fontSize: 13 }}>{errorCierres}</p>
-              ) : cierres.length === 0 ? (
-                <p style={{ color: "var(--color-text-secondary)", fontSize: 13 }}>El equipo aún no ha registrado una respuesta de cierre.</p>
-              ) : (
-                <div style={{ display: "grid", gap: 14 }}>
-                  {[...cierres].reverse().map((cierre) => (
-                    <section
-                      key={cierre.id}
-                      style={{
-                        border: "1px solid var(--color-border)",
-                        borderRadius: 10,
-                        padding: 14,
-                        background: "var(--color-surface)",
-                        display: "grid",
-                        gap: 10,
-                      }}
-                    >
-                      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8 }}>
-                        <strong style={{ fontSize: 13 }}>{cierre.autor_nombre || "Equipo"}</strong>
-                        <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{fmt(cierre.fecha_creacion)}</span>
+            {cargandoCierres ? (
+              <p style={{ color: "var(--color-text-secondary)", fontSize: 13 }}>Cargando respuesta de cierre…</p>
+            ) : errorCierres ? (
+              <p role="alert" style={{ color: "var(--color-danger)", fontSize: 13 }}>{errorCierres}</p>
+            ) : cierres.length === 0 ? (
+              <p style={{ color: "var(--color-text-secondary)", fontSize: 13 }}>El equipo aún no ha registrado una respuesta de cierre.</p>
+            ) : (
+              <div style={{ display: "grid", gap: 14 }}>
+                {[...cierres].reverse().map((cierre) => (
+                  <section
+                    key={cierre.id}
+                    style={{
+                      border: "1px solid var(--color-border)",
+                      borderRadius: 10,
+                      padding: 14,
+                      background: "var(--color-surface)",
+                      display: "grid",
+                      gap: 10,
+                    }}
+                  >
+                    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8 }}>
+                      <strong style={{ fontSize: 13 }}>{cierre.autor_nombre || "Equipo"}</strong>
+                      <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{fmt(cierre.fecha_creacion)}</span>
+                    </div>
+                    {cierre.contenido ? (
+                      <RichTextView
+                        html={cierre.contenido}
+                        className={styles.descriptionBox}
+                      />
+                    ) : (
+                      <p style={{ margin: 0, fontSize: 13, color: "var(--color-text-secondary)" }}>
+                        Sin comentario de cierre.
+                      </p>
+                    )}
+
+                    {cierre.archivos?.length > 0 && (
+                      <div style={{ borderTop: "1px solid var(--color-border)", paddingTop: 10, display: "grid", gap: 8 }}>
+                        <strong style={{ fontSize: 12 }}>Archivos adjuntos</strong>
+                        {cierre.archivos.map((archivo) => (
+                          <div key={archivo.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                            <span style={{ fontSize: 12, overflowWrap: "anywhere" }}>{archivo.nombre}</span>
+                            <button
+                              type="button"
+                              onClick={() => void descargarArchivoCierre(archivo)}
+                              disabled={archivoDescargando === archivo.id}
+                              style={{ ...accionBtn, opacity: archivoDescargando === archivo.id ? 0.6 : 1 }}
+                            >
+                              {archivoDescargando === archivo.id ? "Descargando…" : "Descargar"}
+                            </button>
+                          </div>
+                        ))}
                       </div>
-                      {cierre.contenido ? (
-                        <RichTextView
-                          html={cierre.contenido}
-                          className={styles.descriptionBox}
-                        />
-                      ) : (
-                        <p style={{ margin: 0, fontSize: 13, color: "var(--color-text-secondary)" }}>
-                          Sin comentario de cierre.
-                        </p>
-                      )}
-
-                      {cierre.archivos?.length > 0 && (
-                        <div style={{ borderTop: "1px solid var(--color-border)", paddingTop: 10, display: "grid", gap: 8 }}>
-                          <strong style={{ fontSize: 12 }}>Archivos adjuntos</strong>
-                          {cierre.archivos.map((archivo) => (
-                            <div key={archivo.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-                              <span style={{ fontSize: 12, overflowWrap: "anywhere" }}>{archivo.nombre}</span>
-                              <button
-                                type="button"
-                                onClick={() => void descargarArchivoCierre(archivo)}
-                                disabled={archivoDescargando === archivo.id}
-                                style={{ ...accionBtn, opacity: archivoDescargando === archivo.id ? 0.6 : 1 }}
-                              >
-                                {archivoDescargando === archivo.id ? "Descargando…" : "Descargar"}
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </section>
-                  ))}
-                </div>
-              )}
-            </div>
+                    )}
+                  </section>
+                ))}
+              </div>
+            )}
+          </div>
           ) : null}
 
           {tab === "informacion" && (
