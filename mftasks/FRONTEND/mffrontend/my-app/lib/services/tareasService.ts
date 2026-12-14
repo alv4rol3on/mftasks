@@ -103,6 +103,7 @@ export async function iniciarTarea(tareaId: number, payload: IniciarPayload): Pr
 
 export interface AprobarReaperturaPayload {
   plazo_dias: number;
+  fecha_entrega_aproximada?: string;
   subtareas: { descripcion: string; asignado: number; peso: number }[];
   subtareas_reactivar: number[];
 }

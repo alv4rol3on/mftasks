@@ -96,6 +96,92 @@ export function fechaHoraEnHorario(
   return horasValidasParaFecha(horarios, fecha, incluirFin).includes(hora);
 }
 
+export function fechaAInput(fecha: Date): string {
+  return `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(
+    2,
+    "0"
+  )}-${String(fecha.getDate()).padStart(2, "0")}`;
+}
+
+function fechaDeInput(fecha: string): Date | null {
+  const [year, month, day] = fecha.split("-").map(Number);
+
+  if (!year || !month || !day) return null;
+
+  return new Date(year, month - 1, day);
+}
+
+/** Indica si la fecha corresponde a un día con horario laboral configurado. */
+export function esDiaLaborable(
+  horarios: HorarioLaboral[],
+  fecha: string
+): boolean {
+  return horasValidasParaFecha(horarios, fecha, true).length > 0;
+}
+
+/** Siguiente fecha (YYYY-MM-DD) con horario laboral, sin contar el día base. */
+export function siguienteDiaLaborable(
+  horarios: HorarioLaboral[],
+  fecha: string
+): string {
+  const base = fechaDeInput(fecha);
+
+  if (!base) return fecha;
+
+  const cursor = new Date(base);
+
+  for (let i = 0; i < 370; i++) {
+    cursor.setDate(cursor.getDate() + 1);
+
+    const candidata = fechaAInput(cursor);
+
+    if (esDiaLaborable(horarios, candidata)) return candidata;
+  }
+
+  return fecha;
+}
+
+/** Suma N días laborables a una fecha (YYYY-MM-DD). */
+export function sumarDiasLaborables(
+  horarios: HorarioLaboral[],
+  fecha: string,
+  dias: number
+): string {
+  let actual = fecha;
+  const restantes = Math.max(0, Math.floor(dias));
+
+  for (let i = 0; i < restantes; i++) {
+    actual = siguienteDiaLaborable(horarios, actual);
+  }
+
+  return actual;
+}
+
+/** Cuenta días laborables en (desde, hasta], según el horario configurado. */
+export function contarDiasLaborables(
+  horarios: HorarioLaboral[],
+  desde: string,
+  hasta: string
+): number {
+  const inicio = fechaDeInput(desde);
+  const fin = fechaDeInput(hasta);
+
+  if (!inicio || !fin || fin <= inicio) return 0;
+
+  const cursor = new Date(inicio);
+  let dias = 0;
+
+  for (let i = 0; i < 3700 && cursor < fin; i++) {
+    cursor.setDate(cursor.getDate() + 1);
+
+    if (esDiaLaborable(horarios, fechaAInput(cursor))) {
+      dias++;
+    }
+  }
+
+  return dias;
+}
+
 export async function obtenerHorariosLaborales(): Promise<HorarioLaboral[]> {
   const data = await apiFetch<RespuestaHorarios>(
     "/api/tasks/horarios-laborales/"

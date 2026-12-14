@@ -2,11 +2,21 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api";
+import {
+  contarDiasLaborables,
+  fechaAInput,
+  fechaHoraEnHorario,
+  horasValidasParaFecha,
+  obtenerHorariosLaborales,
+  sumarDiasLaborables,
+  type HorarioLaboral,
+} from "@/lib/horariosLaborales";
 import type { EquipoInfo, Task } from "@/lib/types";
 import Modal from "@/components/ui/Modal";
 
 export type AprobarReaperturaPayload = {
   plazo_dias: number;
+  fecha_entrega_aproximada: string;
   subtareas: { descripcion: string; asignado: number; peso: number }[];
   subtareas_reactivar: number[];
 };
@@ -43,80 +53,16 @@ const inputStyle: React.CSSProperties = {
   fontFamily: "inherit",
 };
 
-const formatearFechaLocal = (fecha: Date): string => {
-  const year = fecha.getFullYear();
-  const month = String(fecha.getMonth() + 1).padStart(2, "0");
-  const day = String(fecha.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
-};
-
-const sumarDiasHabiles = (fecha: Date, dias: number): Date => {
-  const resultado = new Date(fecha);
-  let agregados = 0;
-
-  while (agregados < dias) {
-    resultado.setDate(resultado.getDate() + 1);
-
-    const dia = resultado.getDay();
-
-    if (dia !== 0 && dia !== 6) {
-      agregados++;
-    }
-  }
-
-  return resultado;
-};
-
-const contarDiasHabiles = (inicio: Date, fin: Date): number => {
-  const actual = new Date(inicio);
-  actual.setHours(0, 0, 0, 0);
-
-  const limite = new Date(fin);
-  limite.setHours(0, 0, 0, 0);
-
-  let dias = 0;
-
-  while (actual < limite) {
-    actual.setDate(actual.getDate() + 1);
-
-    if (actual.getDay() !== 0 && actual.getDay() !== 6) {
-      dias++;
-    }
-  }
-
-  return dias;
-};
-
-const formatearFechaHoraLocal = (fecha: Date): string => {
-  const year = fecha.getFullYear();
-  const month = String(fecha.getMonth() + 1).padStart(2, "0");
-  const day = String(fecha.getDate()).padStart(2, "0");
-  const hours = String(fecha.getHours()).padStart(2, "0");
-  const minutes = String(fecha.getMinutes()).padStart(2, "0");
-
-  return `${year}-${month}-${day}T${hours}:${minutes}`;
-};
-
-const obtenerFechaHoraMinima = () =>
-  formatearFechaHoraLocal(sumarDiasHabiles(new Date(), 1));
-
-const obtenerFechaHoraMaxima = () => {
-  const fecha = sumarDiasHabiles(new Date(), 5);
-  fecha.setHours(23, 59, 0, 0);
-
-  return formatearFechaHoraLocal(fecha);
-};
-
 export default function ReaperturaAprobarModal({
   tarea,
   onClose,
   onSaved,
 }: Props) {
   const [miembros, setMiembros] = useState<{ id: number; nombre: string }[]>([]);
-  const [fechaLimite, setFechaLimite] = useState(() =>
-    formatearFechaLocal(sumarDiasHabiles(new Date(), 3))
-  );
+  const [horarios, setHorarios] = useState<HorarioLaboral[]>([]);
+  const [cargandoHorarios, setCargandoHorarios] = useState(true);
+  const [fechaEntregaDia, setFechaEntregaDia] = useState("");
+  const [horaEntrega, setHoraEntrega] = useState("");
   const [reactivar, setReactivar] = useState<number[]>([]);
   const [nuevas, setNuevas] = useState<NuevaSubtarea[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -141,6 +87,37 @@ export default function ReaperturaAprobarModal({
       })
       .catch(() => setMiembros([]));
   }, [tarea.equipo]);
+
+  useEffect(() => {
+    let vigente = true;
+
+    obtenerHorariosLaborales()
+      .then((data) => {
+        if (!vigente) return;
+
+        setHorarios(data);
+
+        const hoy = fechaAInput(new Date());
+        const inicial = sumarDiasLaborables(data, hoy, 3);
+
+        setFechaEntregaDia(inicial);
+        setHoraEntrega(
+          horasValidasParaFecha(data, inicial, true)[0] ?? ""
+        );
+      })
+      .catch((e: Error) => {
+        if (vigente) {
+          setError(`No se pudo cargar el horario laboral: ${e.message}`);
+        }
+      })
+      .finally(() => {
+        if (vigente) setCargandoHorarios(false);
+      });
+
+    return () => {
+      vigente = false;
+    };
+  }, []);
 
   const anteriores = useMemo(
     () =>
@@ -168,32 +145,101 @@ export default function ReaperturaAprobarModal({
     setError(null);
   };
 
+  const hoyInput = useMemo(() => fechaAInput(new Date()), []);
+
+  const fechaMinima = useMemo(
+    () =>
+      horarios.length > 0
+        ? sumarDiasLaborables(horarios, hoyInput, 1)
+        : "",
+    [horarios, hoyInput]
+  );
+
+  const fechaMaxima = useMemo(
+    () =>
+      horarios.length > 0
+        ? sumarDiasLaborables(horarios, hoyInput, 5)
+        : "",
+    [horarios, hoyInput]
+  );
+
+  const horasDisponibles = useMemo(
+    () =>
+      fechaEntregaDia
+        ? horasValidasParaFecha(horarios, fechaEntregaDia, true)
+        : [],
+    [horarios, fechaEntregaDia]
+  );
+
+  const plazoCalculado = useMemo(
+    () =>
+      fechaEntregaDia
+        ? contarDiasLaborables(horarios, hoyInput, fechaEntregaDia)
+        : 0,
+    [horarios, hoyInput, fechaEntregaDia]
+  );
+
+  const seleccionarFechaEntrega = (fecha: string) => {
+    setFechaEntregaDia(fecha);
+
+    const opciones = horasValidasParaFecha(horarios, fecha, true);
+
+    setHoraEntrega(
+      opciones.includes(horaEntrega) ? horaEntrega : opciones[0] ?? ""
+    );
+    setError(null);
+  };
+
   const confirmar = async () => {
-    const fechaSeleccionada = new Date(fechaLimite);
-
-    const ahora = new Date();
-    const fechaMaxima = sumarDiasHabiles(ahora, 5);
-    fechaMaxima.setHours(23, 59, 59, 999);
-
-    if (
-      !fechaLimite ||
-      Number.isNaN(fechaSeleccionada.getTime()) ||
-      fechaSeleccionada <= ahora ||
-      fechaSeleccionada > fechaMaxima ||
-      fechaSeleccionada.getDay() === 0 ||
-      fechaSeleccionada.getDay() === 6
-    ) {
-      setError("Selecciona una fecha y hora válida dentro de los próximos 5 días hábiles.");
+    if (cargandoHorarios) {
+      setError("Espera a que se cargue el horario laboral.");
       return;
     }
 
-    const hoy = new Date();
-    hoy.setHours(0, 0, 0, 0);
+    if (horarios.length === 0) {
+      setError("No se pudo cargar el horario laboral configurado.");
+      return;
+    }
 
-    const fechaDia = new Date(fechaSeleccionada);
-    fechaDia.setHours(0, 0, 0, 0);
+    if (!fechaEntregaDia || !horaEntrega) {
+      setError("Selecciona la fecha y hora de entrega.");
+      return;
+    }
 
-    const plazo = contarDiasHabiles(hoy, fechaDia);
+    if (fechaEntregaDia < fechaMinima || fechaEntregaDia > fechaMaxima) {
+      setError(
+        "Selecciona una fecha dentro de los próximos 5 días hábiles."
+      );
+      return;
+    }
+
+    if (!fechaHoraEnHorario(horarios, fechaEntregaDia, horaEntrega, true)) {
+      setError(
+        "La hora de entrega debe estar dentro del horario laboral del día seleccionado."
+      );
+      return;
+    }
+
+    const fechaEntrega = `${fechaEntregaDia}T${horaEntrega}`;
+    const entrega = new Date(fechaEntrega);
+
+    if (Number.isNaN(entrega.getTime()) || entrega <= new Date()) {
+      setError("La fecha de entrega debe ser futura.");
+      return;
+    }
+
+    const plazo = contarDiasLaborables(
+      horarios,
+      hoyInput,
+      fechaEntregaDia
+    );
+
+    if (plazo < 1) {
+      setError(
+        "La fecha de entrega debe ser al menos 1 día hábil posterior."
+      );
+      return;
+    }
 
     const validas = nuevas.filter(
       (fila) => fila.descripcion.trim() && fila.asignado !== ""
@@ -209,6 +255,7 @@ export default function ReaperturaAprobarModal({
     try {
       await onSaved({
         plazo_dias: plazo,
+        fecha_entrega_aproximada: fechaEntrega,
         subtareas: validas.map((fila) => ({
           descripcion: fila.descripcion.trim(),
           asignado: Number(fila.asignado),
@@ -285,25 +332,43 @@ export default function ReaperturaAprobarModal({
 
         <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <span style={{ fontSize: 13, fontWeight: 600 }}>
-            Fecha límite para solucionarlo *
+            Fecha de entrega aproximada *
           </span>
 
-          <input
-            type="datetime-local"
-            value={fechaLimite}
-            min={obtenerFechaHoraMinima()}
-            max={obtenerFechaHoraMaxima()}
-            onChange={(e) => {
-              setFechaLimite(e.target.value);
-              setError(null);
-            }}
-            disabled={enviando}
-            style={{
-              ...inputStyle,
-              maxWidth: 260,
-              colorScheme: "light dark",
-            }}
-          />
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <input
+              type="date"
+              value={fechaEntregaDia}
+              min={fechaMinima || undefined}
+              max={fechaMaxima || undefined}
+              onChange={(e) => seleccionarFechaEntrega(e.target.value)}
+              disabled={enviando || cargandoHorarios}
+              style={{ ...inputStyle, maxWidth: 180 }}
+            />
+
+            <select
+              value={horaEntrega}
+              onChange={(e) => {
+                setHoraEntrega(e.target.value);
+                setError(null);
+              }}
+              disabled={
+                enviando ||
+                cargandoHorarios ||
+                !fechaEntregaDia ||
+                horasDisponibles.length === 0
+              }
+              aria-label="Hora de entrega"
+              style={{ ...inputStyle, maxWidth: 120 }}
+            >
+              <option value="">Hora</option>
+              {horasDisponibles.map((hora) => (
+                <option key={hora} value={hora}>
+                  {hora}
+                </option>
+              ))}
+            </select>
+          </div>
 
           <span
             style={{
@@ -311,8 +376,18 @@ export default function ReaperturaAprobarModal({
               color: "var(--color-text-secondary)",
             }}
           >
-            Puedes elegir una fecha dentro de los próximos 5 días hábiles.
+            {cargandoHorarios
+              ? "Cargando horario laboral…"
+              : `Dentro del horario laboral configurado. Plazo: ${plazoCalculado} día(s) hábil(es).`}
           </span>
+
+          {fechaEntregaDia &&
+            !cargandoHorarios &&
+            horasDisponibles.length === 0 && (
+              <span style={{ fontSize: 11, color: "var(--color-danger)" }}>
+                El día seleccionado no es laborable.
+              </span>
+            )}
         </label>
 
         <section>

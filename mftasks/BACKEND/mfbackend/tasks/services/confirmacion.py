@@ -12,9 +12,6 @@ from .tiempo_laboral import (
 )
 
 
-MAX_REAPERTURAS_CLIENTE = 2
-
-
 class ConfirmacionInvalida(Exception):
     pass
 
@@ -22,6 +19,32 @@ class ConfirmacionInvalida(Exception):
 def _ahora():
     return timezone.localtime(timezone.now())
 
+
+def horas_confirmacion_de(tarea: Tarea) -> int:
+    """Horas de confirmación congeladas al crear la solicitud.
+
+    Si la solicitud no tiene snapshot (datos previos a la migración), se usa
+    la configuración global como respaldo.
+    """
+    valor = getattr(tarea, "horas_confirmacion_snapshot", None)
+    if valor is None:
+        return ConfiguracionAprobacion.obtener().horas_confirmacion
+    return valor
+
+
+def max_reaperturas_cliente(tarea: Tarea | None = None) -> int:
+    """Límite de reaperturas congelado en la solicitud.
+
+    Sin snapshot se usa la configuración global como respaldo.
+    """
+    valor = (
+        getattr(tarea, "reaperturas_permitidas_snapshot", None)
+        if tarea is not None
+        else None
+    )
+    if valor is None:
+        return ConfiguracionAprobacion.obtener().reaperturas_permitidas
+    return valor
 
 
 def programar_confirmacion(tarea: Tarea) -> Tarea:
@@ -33,7 +56,7 @@ def programar_confirmacion(tarea: Tarea) -> Tarea:
       cliente durante ese plazo en horas laborales.
     """
     ahora = _ahora()
-    horas = ConfiguracionAprobacion.obtener().horas_confirmacion
+    horas = horas_confirmacion_de(tarea)
 
     if not tarea.fecha_solucion:
         tarea.fecha_solucion = ahora
@@ -84,7 +107,7 @@ def puede_confirmar_solucion(tarea: Tarea, usuario) -> bool:
 def puede_reabrir_solucion(tarea: Tarea, usuario) -> bool:
     if not puede_confirmar_solucion(tarea, usuario):
         return False
-    return tarea.reaperturas_cliente < MAX_REAPERTURAS_CLIENTE
+    return tarea.reaperturas_cliente < max_reaperturas_cliente(tarea)
 
 
 def confirmar_solucion(tarea: Tarea, usuario) -> Tarea:
@@ -131,7 +154,7 @@ def reabrir_tarea(tarea: Tarea, usuario, motivo: str) -> Tarea:
         actual = Tarea.objects.select_for_update().get(pk=tarea.pk)
 
         if not puede_reabrir_solucion(actual, usuario):
-            if actual.reaperturas_cliente >= MAX_REAPERTURAS_CLIENTE:
+            if actual.reaperturas_cliente >= max_reaperturas_cliente(actual):
                 raise ConfirmacionInvalida(
                     "La solicitud alcanzó el máximo de reaperturas permitidas."
                 )
@@ -190,6 +213,7 @@ def aprobar_reapertura(
     plazo_dias,
     subtareas_nuevas=None,
     subtareas_reactivar=None,
+    fecha_entrega_aproximada=None,
 ) -> Tarea:
     try:
         plazo_dias = int(plazo_dias)
@@ -198,6 +222,14 @@ def aprobar_reapertura(
 
     if plazo_dias < 1:
         raise ConfirmacionInvalida("El plazo debe ser de al menos 1 día.")
+
+    if fecha_entrega_aproximada is not None and timezone.is_naive(
+        fecha_entrega_aproximada
+    ):
+        fecha_entrega_aproximada = timezone.make_aware(
+            fecha_entrega_aproximada,
+            timezone.get_current_timezone(),
+        )
 
     subtareas_nuevas = subtareas_nuevas or []
     ids_reactivar = []
@@ -213,6 +245,11 @@ def aprobar_reapertura(
         if actual.estado != Tarea.Estado.REAPERTURA_PENDIENTE:
             raise ConfirmacionInvalida(
                 "La solicitud no tiene una reapertura pendiente."
+            )
+
+        if actual.reaperturas_cliente >= max_reaperturas_cliente(actual):
+            raise ConfirmacionInvalida(
+                "La solicitud alcanzó el máximo de reaperturas permitidas."
             )
 
         equipo = actual.equipo
@@ -299,7 +336,11 @@ def aprobar_reapertura(
         actual.fecha_ultima_reapertura = ahora
         actual.plazo_reapertura_dias = plazo_dias
         actual.motivo_rechazo_reapertura = ""
-        actual.fecha_entrega_aproximada = sumar_dias_habiles(ahora, plazo_dias)
+        actual.fecha_entrega_aproximada = (
+            fecha_entrega_aproximada
+            if fecha_entrega_aproximada is not None
+            else sumar_dias_habiles(ahora, plazo_dias)
+        )
         actual.save(
             update_fields=[
                 "estado",
@@ -330,7 +371,7 @@ def aprobar_reapertura(
                 f"Nuevas subtareas: {len(creadas)}; "
                 f"reactivadas: {len(reactivadas)}. "
                 f"Reapertura {actual.reaperturas_cliente} de "
-                f"{MAX_REAPERTURAS_CLIENTE}."
+                f"{max_reaperturas_cliente(actual)}."
             ),
         )
 
@@ -358,8 +399,7 @@ def rechazar_reapertura(tarea: Tarea, usuario, motivo: str) -> Tarea:
         # Si el cliente aún tiene plazo para confirmar, vuelve a revisión
         # final; de lo contrario la solicitud queda solucionada.
         if (
-            ConfiguracionAprobacion.obtener().horas_confirmacion > 0
-            and actual.confirmacion_cliente == Tarea.ConfirmacionCliente.PENDIENTE
+            actual.confirmacion_cliente == Tarea.ConfirmacionCliente.PENDIENTE
             and actual.fecha_limite_confirmacion
             and actual.fecha_limite_confirmacion > ahora
         ):

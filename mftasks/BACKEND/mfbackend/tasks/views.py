@@ -1972,13 +1972,83 @@ class TaskViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        fecha_entrega = _parsear_fecha(
+            request.data.get("fecha_entrega_aproximada")
+        )
+        plazo_dias = request.data.get("plazo_dias")
+
+        if fecha_entrega is not None:
+            from .services.tiempo_laboral import (
+                contar_dias_habiles,
+                sumar_dias_habiles,
+                validar_fecha_laboral,
+            )
+
+            tz = timezone.get_current_timezone()
+
+            if timezone.is_naive(fecha_entrega):
+                fecha_entrega = timezone.make_aware(fecha_entrega, tz)
+
+            ahora = timezone.localtime(timezone.now())
+
+            if fecha_entrega <= ahora:
+                return Response(
+                    {"detail": "La fecha de entrega debe ser futura."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            error_fecha = validar_fecha_laboral(
+                fecha_entrega,
+                incluir_fin=True,
+            )
+            if error_fecha:
+                return Response(
+                    {
+                        "detail": (
+                            f"Fecha de entrega inválida. {error_fecha}"
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            fecha_maxima = sumar_dias_habiles(ahora, 5).replace(
+                hour=23,
+                minute=59,
+                second=59,
+                microsecond=0,
+            )
+            if fecha_entrega > fecha_maxima:
+                return Response(
+                    {
+                        "detail": (
+                            "La fecha de entrega debe estar dentro de los "
+                            "próximos 5 días hábiles."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            plazo_dias = contar_dias_habiles(ahora, fecha_entrega)
+
+            if plazo_dias < 1:
+                return Response(
+                    {
+                        "detail": (
+                            "La fecha de entrega debe ser al menos 1 día "
+                            "hábil posterior."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
         try:
             tarea = aprobar_reapertura(
                 tarea,
                 request.user,
-                request.data.get("plazo_dias"),
+                plazo_dias,
                 subtareas_nuevas=request.data.get("subtareas") or [],
                 subtareas_reactivar=request.data.get("subtareas_reactivar") or [],
+                fecha_entrega_aproximada=fecha_entrega,
             )
         except ConfirmacionInvalida as exc:
             return Response(
@@ -3152,45 +3222,46 @@ class ConfiguracionAprobacionViewSet(
 
     def perform_update(self, serializer):
         from datetime import timedelta
-        from .services.plazos import recalcular_confirmaciones_pendientes
         from .services.tiempo_laboral import sumar_tiempo_laboral
 
         with transaction.atomic():
             # Recuperar configuración anterior
             configuracion = ConfiguracionAprobacion.obtener()
             horas_anteriores = configuracion.horas_limite
-
-            # Completar únicamente solicitudes antiguas
-            # que todavía no tengan fecha límite registrada.
-            pendientes = Tarea.objects.filter(
-                estado__in=Tarea.ESTADOS_EN_ESPERA,
-                activo=True,
-                fecha_limite_aprobacion__isnull=True,
+            cambia_horas_limite = (
+                "horas_limite" in serializer.validated_data
+                and serializer.validated_data["horas_limite"] != horas_anteriores
             )
 
-            tareas_actualizadas = []
-
-            for tarea in pendientes.iterator():
-                tarea.fecha_limite_aprobacion = sumar_tiempo_laboral(
-                    tarea.fecha_creacion,
-                    timedelta(hours=horas_anteriores),
-                )
-                tareas_actualizadas.append(tarea)
-
-            if tareas_actualizadas:
-                Tarea.objects.bulk_update(
-                    tareas_actualizadas,
-                    ["fecha_limite_aprobacion"],
-                    batch_size=200,
+            if cambia_horas_limite:
+                # Completar únicamente solicitudes antiguas que todavía no
+                # tengan fecha límite registrada. Se usa el plazo anterior para
+                # no alterar solicitudes ya creadas.
+                pendientes = Tarea.objects.filter(
+                    estado__in=Tarea.ESTADOS_EN_ESPERA,
+                    activo=True,
+                    fecha_limite_aprobacion__isnull=True,
                 )
 
-            # Actualizar la configuración global.
-            # No recalcular las fechas de aprobación ya existentes.
+                tareas_actualizadas = []
+
+                for tarea in pendientes.iterator():
+                    tarea.fecha_limite_aprobacion = sumar_tiempo_laboral(
+                        tarea.fecha_creacion,
+                        timedelta(hours=horas_anteriores),
+                    )
+                    tareas_actualizadas.append(tarea)
+
+                if tareas_actualizadas:
+                    Tarea.objects.bulk_update(
+                        tareas_actualizadas,
+                        ["fecha_limite_aprobacion"],
+                        batch_size=200,
+                    )
+
+            # Las solicitudes ya creadas conservan sus plazos congelados; la
+            # nueva configuración solo aplica a solicitudes nuevas.
             serializer.save()
-
-            # El plazo de confirmación sí se recalcula con la nueva
-            # configuración (solo aprobación es inmutable).
-            recalcular_confirmaciones_pendientes()
 
 
 class TipoSolicitudViewSet(

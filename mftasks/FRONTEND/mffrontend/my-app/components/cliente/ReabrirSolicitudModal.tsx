@@ -11,7 +11,7 @@ type Props = {
   onSaved: (tarea: Task) => void;
 };
 
-const MAX_REAPERTURAS = 2;
+const MAX_REAPERTURAS_DEFAULT = 2;
 
 export default function ReabrirSolicitudModal({
   tarea,
@@ -22,9 +22,11 @@ export default function ReabrirSolicitudModal({
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
+  const maxReaperturas = tarea.reaperturas_permitidas ?? MAX_REAPERTURAS_DEFAULT;
+
   const restantes = Math.max(
     0,
-    MAX_REAPERTURAS - (tarea.reaperturas_cliente ?? 0)
+    maxReaperturas - (tarea.reaperturas_cliente ?? 0)
   );
 
   const reabrir = async () => {
@@ -101,7 +103,7 @@ export default function ReabrirSolicitudModal({
         plazo y las subtareas que defina el equipo.
       </p>
       <p style={{ margin: "8px 0 12px", fontSize: 12, color: "var(--color-text-secondary)" }}>
-        Reaperturas restantes: <strong>{restantes}</strong> de {MAX_REAPERTURAS}.
+        Reaperturas restantes: <strong>{restantes}</strong> de {maxReaperturas}.
       </p>
 
       <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>

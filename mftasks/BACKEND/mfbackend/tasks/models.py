@@ -227,6 +227,25 @@ class Tarea(models.Model):
     plazo_reapertura_dias = models.PositiveSmallIntegerField(null=True, blank=True)
     motivo_rechazo_reapertura = models.TextField(blank=True)
 
+    horas_confirmacion_snapshot = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Horas de confirmación vigentes al crear la solicitud. "
+            "Se usa para que cambios posteriores de configuración no afecten "
+            "a esta solicitud."
+        ),
+    )
+    reaperturas_permitidas_snapshot = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Cantidad de reaperturas permitidas vigente al crear la solicitud. "
+            "Se usa para que cambios posteriores de configuración no afecten "
+            "a esta solicitud."
+        ),
+    )
+
     incluye_sabado = models.BooleanField(default=False, help_text="Si está activo, el contador incluye sábados de 9am a 1pm; si no, solo L-V 9-18.")
 
     activo = models.BooleanField(default=True, db_index=True)
@@ -310,6 +329,15 @@ class Tarea(models.Model):
                 self.estado = self.Estado.EN_ESPERA_EQUIPO
             else:
                 self.estado = self.Estado.EN_ESPERA_SUPERIORES
+
+        if self._state.adding:
+            config = ConfiguracionAprobacion.obtener()
+
+            if self.horas_confirmacion_snapshot is None:
+                self.horas_confirmacion_snapshot = config.horas_confirmacion
+
+            if self.reaperturas_permitidas_snapshot is None:
+                self.reaperturas_permitidas_snapshot = config.reaperturas_permitidas
 
         if not self.ticket:
             from .services.tickets import asignar_ticket_tarea
@@ -792,6 +820,19 @@ class ConfiguracionAprobacion(models.Model):
         help_text="Configura 0 para confirmar automáticamente la solución.",
     )
 
+    reaperturas_permitidas = models.PositiveSmallIntegerField(
+        default=2,
+        validators=[
+            MinValueValidator(0),
+            MaxValueValidator(10),
+        ],
+        verbose_name="Reaperturas permitidas al solicitante",
+        help_text=(
+            "Solo configurable cuando el plazo de confirmación es mayor a 0. "
+            "Con plazo 0 se fuerza a 0."
+        ),
+    )
+
     hora_alerta_diaria = models.TimeField(
         default=time(9, 0),
         verbose_name="Hora de la alerta diaria",
@@ -812,6 +853,7 @@ class ConfiguracionAprobacion(models.Model):
             defaults={
                 "horas_limite": 72,
                 "horas_confirmacion": 45,
+                "reaperturas_permitidas": 2,
             },
         )
         return config

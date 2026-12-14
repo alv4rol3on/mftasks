@@ -16,6 +16,7 @@ from .services.cliente_acciones import (
     puede_cancelar_cliente,
 )
 from .services.confirmacion import (
+    max_reaperturas_cliente,
     puede_confirmar_solucion,
     puede_reabrir_solucion,
 )
@@ -290,6 +291,7 @@ class TaskSerializer(serializers.ModelSerializer):
     puede_agregar_informacion = serializers.SerializerMethodField()
     puede_confirmar_solucion = serializers.SerializerMethodField()
     puede_reabrir = serializers.SerializerMethodField()
+    reaperturas_permitidas = serializers.SerializerMethodField()
     puedo_resolver_reapertura = serializers.SerializerMethodField()
     puede_cerrar = serializers.SerializerMethodField()
     cierre_disponible = serializers.SerializerMethodField()
@@ -310,7 +312,7 @@ class TaskSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Tarea
-        fields = ["id", "ticket", "asunto","tipo_solicitud", "detalle_tipo_solicitud", "descripcion", "cliente", "cliente_nombre", "entidad", "entidad_nombre", "campana_nombre", "subcampana", "subcampana_nombre", "equipo", "equipo_nombre", "aprobador", "aprobador_nombre", "solicitante", "solicitante_nombre", "estado", "paso_aprobacion", "paso_aprobacion_nombre", "aprobaciones", "puedo_aprobar", "auto_aprobada", "motivo_rechazo", "motivo_cancelacion", "motivo_standby", "fecha_standby", "fecha_fin_standby", "standby_por", "fecha_solucion", "fecha_creacion", "fecha_respuesta", "fecha_inicio", "fecha_entrega_aproximada", "incluye_sabado", "progreso", "prioridad", "subtareas", "puedo_operar", "puede_cancelar", "puede_agregar_informacion", "puede_confirmar_solucion", "puede_reabrir", "puedo_resolver_reapertura", "puede_cerrar", "cierre_disponible", "tiene_cierres", "estado_explicado", "siguiente_paso", "motivo_demora", "equipo_lider_nombre", "confirmacion_cliente", "fecha_limite_confirmacion", "fecha_confirmacion_cliente", "reaperturas_cliente", "fecha_ultima_reapertura", "motivo_reapertura", "fecha_solicitud_reapertura", "plazo_reapertura_dias", "motivo_rechazo_reapertura", "tiempo_tomado_segundos", "tiempo_tomado_horas", "tiempo_tomado_formateado", "tiempo_planificado_segundos", "fuera_de_tiempo", "activo", "fecha_inactivacion", "inactivada_por", "archivos", "fecha_limite_aprobacion"]
+        fields = ["id", "ticket", "asunto","tipo_solicitud", "detalle_tipo_solicitud", "descripcion", "cliente", "cliente_nombre", "entidad", "entidad_nombre", "campana_nombre", "subcampana", "subcampana_nombre", "equipo", "equipo_nombre", "aprobador", "aprobador_nombre", "solicitante", "solicitante_nombre", "estado", "paso_aprobacion", "paso_aprobacion_nombre", "aprobaciones", "puedo_aprobar", "auto_aprobada", "motivo_rechazo", "motivo_cancelacion", "motivo_standby", "fecha_standby", "fecha_fin_standby", "standby_por", "fecha_solucion", "fecha_creacion", "fecha_respuesta", "fecha_inicio", "fecha_entrega_aproximada", "incluye_sabado", "progreso", "prioridad", "subtareas", "puedo_operar", "puede_cancelar", "puede_agregar_informacion", "puede_confirmar_solucion", "puede_reabrir", "reaperturas_permitidas", "puedo_resolver_reapertura", "puede_cerrar", "cierre_disponible", "tiene_cierres", "estado_explicado", "siguiente_paso", "motivo_demora", "equipo_lider_nombre", "confirmacion_cliente", "fecha_limite_confirmacion", "fecha_confirmacion_cliente", "reaperturas_cliente", "fecha_ultima_reapertura", "motivo_reapertura", "fecha_solicitud_reapertura", "plazo_reapertura_dias", "motivo_rechazo_reapertura", "tiempo_tomado_segundos", "tiempo_tomado_horas", "tiempo_tomado_formateado", "tiempo_planificado_segundos", "fuera_de_tiempo", "activo", "fecha_inactivacion", "inactivada_por", "archivos", "fecha_limite_aprobacion"]
         read_only_fields = ["estado", "paso_aprobacion", "progreso", "fecha_respuesta", "fecha_inicio", "fecha_entrega_aproximada", "motivo_rechazo", "motivo_cancelacion", "aprobador", "solicitante", "ticket", "motivo_standby", "fecha_standby", "fecha_fin_standby", "standby_por", "fecha_solucion", "tiempo_tomado_segundos", "tiempo_tomado_horas", "tiempo_tomado_formateado", "tiempo_planificado_segundos", "fuera_de_tiempo", "activo", "fecha_inactivacion", "inactivada_por", "confirmacion_cliente", "fecha_limite_confirmacion", "fecha_confirmacion_cliente", "reaperturas_cliente", "fecha_ultima_reapertura", "motivo_reapertura", "fecha_solicitud_reapertura", "plazo_reapertura_dias", "motivo_rechazo_reapertura"]
 
     def get_cliente_nombre(self, obj):
@@ -434,6 +436,9 @@ class TaskSerializer(serializers.ModelSerializer):
         if request is None:
             return False
         return puede_reabrir_solucion(obj, request.user)
+
+    def get_reaperturas_permitidas(self, obj):
+        return max_reaperturas_cliente(obj)
 
     def get_puedo_resolver_reapertura(self, obj):
         request = self.context.get("request")
@@ -711,6 +716,7 @@ class ConfiguracionAprobacionSerializer(serializers.ModelSerializer):
             "id",
             "horas_limite",
             "horas_confirmacion",
+            "reaperturas_permitidas",
             "hora_alerta_diaria",
         ]
         read_only_fields = ["id"]
@@ -731,3 +737,39 @@ class ConfiguracionAprobacionSerializer(serializers.ModelSerializer):
             )
 
         return value
+
+    def validate(self, attrs):
+        instance = self.instance
+
+        if "horas_confirmacion" in attrs:
+            horas = attrs["horas_confirmacion"]
+        elif instance is not None:
+            horas = instance.horas_confirmacion
+        else:
+            horas = 45
+
+        if "reaperturas_permitidas" in attrs:
+            reaperturas = attrs["reaperturas_permitidas"]
+        elif instance is not None:
+            reaperturas = instance.reaperturas_permitidas
+        else:
+            reaperturas = 2
+
+        # Sin plazo de confirmación no tiene sentido permitir reaperturas.
+        if horas == 0:
+            attrs["reaperturas_permitidas"] = 0
+            return attrs
+
+        if "reaperturas_permitidas" in attrs:
+            if not 1 <= reaperturas <= 10:
+                raise serializers.ValidationError({
+                    "reaperturas_permitidas": (
+                        "La cantidad debe estar entre 1 y 10 cuando el plazo "
+                        "de confirmación está activo."
+                    )
+                })
+        elif reaperturas < 1:
+            # Al reactivar la confirmación, restaurar un límite válido.
+            attrs["reaperturas_permitidas"] = 2
+
+        return attrs

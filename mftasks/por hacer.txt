@@ -1,11 +1,2 @@
-2. cuando una solicitud se encuentra en "EN REVISION FINAL", en TaskDetailClienteModal 
-debe aparecer un Tab más que muestre la respuesta de cierre por parte del equipo
-
-3. desde administrador, se debe colocar la cantidad de reaperturas permitidas
-para que no sea siempre fijo en 2
-Esta opcion solo debe configurarse si el tiempo de confirmacion es mayor a 1(indicando que esta activo)
-
 5. el cuadro de Flujo de aprobación en el modal de solicitudes solo debe estar si el estado de la solicitud 
 es uno de los ESPERA
-
-6. en el modal de APROBAR REAPERTURA, cambiar el formato de fecha de entrega

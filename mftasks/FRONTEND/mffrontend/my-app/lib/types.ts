@@ -153,6 +153,7 @@ export interface Task {
     fecha_limite_confirmacion?: string | null;
     fecha_confirmacion_cliente?: string | null;
     reaperturas_cliente?: number;
+    reaperturas_permitidas?: number;
     fecha_ultima_reapertura?: string | null;
     motivo_reapertura?: string | null;
     fecha_solicitud_reapertura?: string | null;

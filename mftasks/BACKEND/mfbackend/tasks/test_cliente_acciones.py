@@ -281,6 +281,84 @@ class ClienteAccionesTestCase(APITestCase):
             ).exists()
         )
 
+    def test_lider_aprueba_reapertura_con_fecha_entrega_exacta(self):
+        from .services.tiempo_laboral import sumar_dias_habiles
+
+        tarea = self._tarea_solucionada()
+        self._auth()
+        self.client.post(
+            f"/api/tasks/tasks/{tarea.id}/reabrir/",
+            {"motivo": "Falta corregir"},
+            format="json",
+        )
+
+        ahora = timezone.localtime(timezone.now())
+        entrega = sumar_dias_habiles(ahora, 2).replace(
+            hour=10,
+            minute=0,
+            second=0,
+            microsecond=0,
+        )
+
+        self._auth(self.lider)
+        res = self.client.post(
+            f"/api/tasks/tasks/{tarea.id}/aprobar-reapertura/",
+            {
+                "plazo_dias": 2,
+                "fecha_entrega_aproximada": entrega.isoformat(),
+                "subtareas": [
+                    {
+                        "descripcion": "Corregir detalle",
+                        "asignado": self.lider.id,
+                        "peso": 1,
+                    }
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+
+        tarea.refresh_from_db()
+        self.assertEqual(tarea.fecha_entrega_aproximada, entrega)
+        self.assertEqual(tarea.plazo_reapertura_dias, 2)
+
+    def test_aprobar_reapertura_rechaza_fecha_fuera_horario(self):
+        from .services.tiempo_laboral import sumar_dias_habiles
+
+        tarea = self._tarea_solucionada()
+        self._auth()
+        self.client.post(
+            f"/api/tasks/tasks/{tarea.id}/reabrir/",
+            {"motivo": "Falta corregir"},
+            format="json",
+        )
+
+        ahora = timezone.localtime(timezone.now())
+        entrega = sumar_dias_habiles(ahora, 2).replace(
+            hour=23,
+            minute=0,
+            second=0,
+            microsecond=0,
+        )
+
+        self._auth(self.lider)
+        res = self.client.post(
+            f"/api/tasks/tasks/{tarea.id}/aprobar-reapertura/",
+            {
+                "plazo_dias": 2,
+                "fecha_entrega_aproximada": entrega.isoformat(),
+                "subtareas": [
+                    {
+                        "descripcion": "Corregir detalle",
+                        "asignado": self.lider.id,
+                        "peso": 1,
+                    }
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
     def test_lider_rechaza_reapertura_con_motivo(self):
         tarea = self._tarea_solucionada()
         self._auth()
@@ -337,6 +415,43 @@ class ClienteAccionesTestCase(APITestCase):
             format="json",
         )
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_reabrir_usa_limite_congelado_al_crear(self):
+        config = ConfiguracionAprobacion.obtener()
+        config.reaperturas_permitidas = 2
+        config.save()
+
+        tarea = self._tarea_solucionada(reaperturas_cliente=1)
+        self.assertEqual(tarea.reaperturas_permitidas_snapshot, 2)
+
+        # El admin reduce el límite después de crear la solicitud.
+        config.reaperturas_permitidas = 1
+        config.save()
+
+        self._auth()
+        res = self.client.post(
+            f"/api/tasks/tasks/{tarea.id}/reabrir/",
+            {"motivo": "Ajuste pendiente"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+    def test_aprobar_reapertura_respeta_limite(self):
+        from .services.confirmacion import ConfirmacionInvalida, aprobar_reapertura
+
+        config = ConfiguracionAprobacion.obtener()
+        config.reaperturas_permitidas = 2
+        config.save()
+
+        tarea = self._tarea_solucionada(
+            estado=Tarea.Estado.REAPERTURA_PENDIENTE,
+            reaperturas_cliente=2,
+            motivo_reapertura="Otra vez",
+            fecha_solicitud_reapertura=timezone.localtime(timezone.now()),
+        )
+
+        with self.assertRaises(ConfirmacionInvalida):
+            aprobar_reapertura(tarea, self.lider, 2)
 
     def test_reabrir_fuera_de_plazo(self):
         tarea = self._tarea_solucionada(
@@ -516,6 +631,7 @@ class RecalculoPlazosConfiguracionTestCase(APITestCase):
             estado=Tarea.Estado.EN_REVISION_FINAL,
             fecha_solucion=timezone.localtime(timezone.now()),
             confirmacion_cliente=Tarea.ConfirmacionCliente.PENDIENTE,
+            fecha_limite_confirmacion=timezone.now() + timedelta(days=5),
         )
         self.tarea_cerrada = Tarea.objects.create(
             asunto="Cerrada",
@@ -532,7 +648,11 @@ class RecalculoPlazosConfiguracionTestCase(APITestCase):
 
     def test_guardar_configuracion_no_altera_plazos_de_aprobacion_existentes(self):
         plazo_aprobacion_original = self.tarea_espera.fecha_limite_aprobacion
+        plazo_confirmacion_original = (
+            self.tarea_confirmacion.fecha_limite_confirmacion
+        )
         self.assertIsNotNone(plazo_aprobacion_original)
+        self.assertIsNotNone(plazo_confirmacion_original)
 
         res = self.client.patch(
             "/api/tasks/configuracion-aprobacion/1/",
@@ -551,13 +671,14 @@ class RecalculoPlazosConfiguracionTestCase(APITestCase):
             plazo_aprobacion_original,
         )
 
-        # La confirmación sí se recalcula con la nueva configuración.
+        # La confirmación también queda congelada: no se recalcula.
         self.assertEqual(
             self.tarea_confirmacion.fecha_limite_confirmacion,
-            sumar_tiempo_laboral(
-                self.tarea_confirmacion.fecha_solucion,
-                timedelta(hours=3),
-            ),
+            plazo_confirmacion_original,
+        )
+        self.assertEqual(
+            self.tarea_confirmacion.estado,
+            Tarea.Estado.EN_REVISION_FINAL,
         )
 
         # Las solicitudes cerradas no se alteran.
@@ -587,25 +708,88 @@ class RecalculoPlazosConfiguracionTestCase(APITestCase):
             timedelta(seconds=2),
         )
 
-    def test_horas_confirmacion_cero_confirma_pendientes(self):
+    def test_horas_confirmacion_cero_no_afecta_solicitudes_existentes(self):
+        plazo_original = self.tarea_confirmacion.fecha_limite_confirmacion
+
         res = self.client.patch(
             "/api/tasks/configuracion-aprobacion/1/",
             {"horas_confirmacion": 0},
             format="json",
         )
         self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["reaperturas_permitidas"], 0)
 
         self.tarea_confirmacion.refresh_from_db()
         self.assertEqual(
             self.tarea_confirmacion.confirmacion_cliente,
-            Tarea.ConfirmacionCliente.CONFIRMADA,
+            Tarea.ConfirmacionCliente.PENDIENTE,
         )
         self.assertEqual(
             self.tarea_confirmacion.estado,
-            Tarea.Estado.SOLUCIONADO,
+            Tarea.Estado.EN_REVISION_FINAL,
         )
-        self.assertIsNotNone(self.tarea_confirmacion.fecha_confirmacion_cliente)
-        self.assertIsNone(self.tarea_confirmacion.fecha_limite_confirmacion)
+        self.assertEqual(
+            self.tarea_confirmacion.fecha_limite_confirmacion,
+            plazo_original,
+        )
+
+        # Una solicitud nueva sí nace con plazo 0 y se soluciona al cerrar.
+        nueva = Tarea.objects.create(
+            asunto="Nueva sin plazo",
+            descripcion="d",
+            equipo=self.equipo,
+            estado=Tarea.Estado.EN_DESARROLLO,
+            fecha_inicio=timezone.localtime(timezone.now()),
+        )
+        self.assertEqual(nueva.horas_confirmacion_snapshot, 0)
+
+        programar_confirmacion(nueva)
+        nueva.refresh_from_db()
+        self.assertEqual(nueva.estado, Tarea.Estado.SOLUCIONADO)
+        self.assertEqual(
+            nueva.confirmacion_cliente,
+            Tarea.ConfirmacionCliente.CONFIRMADA,
+        )
+        self.assertIsNone(nueva.fecha_limite_confirmacion)
+
+    def test_configuracion_reaperturas_fuera_de_rango(self):
+        res = self.client.patch(
+            "/api/tasks/configuracion-aprobacion/1/",
+            {"reaperturas_permitidas": 11},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        res = self.client.patch(
+            "/api/tasks/configuracion-aprobacion/1/",
+            {"horas_confirmacion": 45, "reaperturas_permitidas": 0},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_configuracion_horas_cero_fuerza_reaperturas_cero(self):
+        res = self.client.patch(
+            "/api/tasks/configuracion-aprobacion/1/",
+            {"horas_confirmacion": 0, "reaperturas_permitidas": 5},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["reaperturas_permitidas"], 0)
+
+    def test_configuracion_reactivar_horas_restaura_reaperturas(self):
+        self.client.patch(
+            "/api/tasks/configuracion-aprobacion/1/",
+            {"horas_confirmacion": 0},
+            format="json",
+        )
+
+        res = self.client.patch(
+            "/api/tasks/configuracion-aprobacion/1/",
+            {"horas_confirmacion": 45},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["reaperturas_permitidas"], 2)
 
 
 class RevisionFinalTestCase(APITestCase):
@@ -678,10 +862,78 @@ class RevisionFinalTestCase(APITestCase):
             CierreTarea.objects.filter(tarea=self.tarea).exists()
         )
 
+    def test_cierre_usa_plazo_congelado_al_crear(self):
+        # La tarea del setUp se creó con 45 horas de confirmación.
+        config = ConfiguracionAprobacion.obtener()
+        config.horas_confirmacion = 3
+        config.save()
+
+        self._completar()
+        res_cierre = self.client.post(
+            f"/api/tasks/tasks/{self.tarea.id}/cierre/",
+            {"contenido": "<p>Cierre</p>"},
+            format="multipart",
+        )
+        self.assertEqual(
+            res_cierre.status_code,
+            status.HTTP_201_CREATED,
+            res_cierre.data,
+        )
+
+        self.tarea.refresh_from_db()
+        self.assertEqual(self.tarea.estado, Tarea.Estado.EN_REVISION_FINAL)
+        esperado = sumar_tiempo_laboral(
+            self.tarea.fecha_solucion,
+            timedelta(hours=45),
+        )
+        self.assertEqual(self.tarea.fecha_limite_confirmacion, esperado)
+
+    def test_plazo_confirmacion_existente_no_cambia_tras_config(self):
+        self._completar()
+        res_cierre = self.client.post(
+            f"/api/tasks/tasks/{self.tarea.id}/cierre/",
+            {"contenido": "<p>Cierre</p>"},
+            format="multipart",
+        )
+        self.assertEqual(
+            res_cierre.status_code,
+            status.HTTP_201_CREATED,
+            res_cierre.data,
+        )
+
+        self.tarea.refresh_from_db()
+        plazo = self.tarea.fecha_limite_confirmacion
+        self.assertIsNotNone(plazo)
+
+        admin = User.objects.create_user(
+            email="admin-cierre@test.com",
+            nombres="Admin",
+            apellidos="Cierre",
+            password="segura-123",
+            tipo_usuario="ADMINISTRADOR",
+        )
+        self.client.force_authenticate(user=admin)
+        res = self.client.patch(
+            "/api/tasks/configuracion-aprobacion/1/",
+            {"horas_confirmacion": 1},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+        self.tarea.refresh_from_db()
+        self.assertEqual(self.tarea.fecha_limite_confirmacion, plazo)
+        self.assertEqual(self.tarea.estado, Tarea.Estado.EN_REVISION_FINAL)
+
     def test_sin_plazo_el_cierre_pasa_directo_a_solucionado(self):
         config = ConfiguracionAprobacion.obtener()
         config.horas_confirmacion = 0
         config.save()
+
+        # Simula una solicitud creada cuando el plazo ya estaba desactivado.
+        Tarea.objects.filter(pk=self.tarea.pk).update(
+            horas_confirmacion_snapshot=0,
+            reaperturas_permitidas_snapshot=0,
+        )
 
         res = self._completar()
         self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)

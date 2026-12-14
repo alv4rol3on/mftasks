@@ -237,6 +237,34 @@ def sumar_dias_habiles(base: datetime, dias: int) -> datetime:
     return cursor
 
 
+def contar_dias_habiles(desde: datetime, hasta: datetime) -> int:
+    """Cuenta días laborables en el intervalo (desde, hasta]."""
+    if not desde or not hasta:
+        return 0
+
+    tz = timezone.get_current_timezone()
+
+    if desde.tzinfo is None:
+        desde = timezone.make_aware(desde, tz)
+    if hasta.tzinfo is None:
+        hasta = timezone.make_aware(hasta, tz)
+
+    desde = timezone.localtime(desde)
+    hasta = timezone.localtime(hasta)
+
+    cursor = desde
+    dias = 0
+
+    while cursor.date() < hasta.date():
+        cursor += timedelta(days=1)
+        activo, _, _ = obtener_horarios_laborales()[cursor.weekday()]
+
+        if activo:
+            dias += 1
+
+    return dias
+
+
 def _merge_intervalos(intervalos: list) -> list:
     """Une intervalos solapados/contiguos."""
     if not intervalos:

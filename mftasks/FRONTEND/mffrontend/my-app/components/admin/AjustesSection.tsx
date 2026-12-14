@@ -50,6 +50,9 @@ export default function AjustesSection({ setMsg }: Props) {
   const [horasConfirmacion, setHorasConfirmacion] = useState(45);
   const [horasConfirmacionOriginales, setHorasConfirmacionOriginales] = useState(45);
 
+  const [reaperturasPermitidas, setReaperturasPermitidas] = useState(2);
+  const [reaperturasOriginales, setReaperturasOriginales] = useState(2);
+
   const [horaAlerta, setHoraAlerta] = useState("09:00");
   const [horaOriginal, setHoraOriginal] = useState("09:00");
 
@@ -66,6 +69,7 @@ export default function AjustesSection({ setMsg }: Props) {
         id: number;
         horas_limite: number;
         horas_confirmacion: number;
+        reaperturas_permitidas: number;
         hora_alerta_diaria: string;
       }>("/api/tasks/configuracion-aprobacion/1/");
 
@@ -74,6 +78,9 @@ export default function AjustesSection({ setMsg }: Props) {
 
       setHorasConfirmacion(data.horas_confirmacion);
       setHorasConfirmacionOriginales(data.horas_confirmacion);
+
+      setReaperturasPermitidas(data.reaperturas_permitidas ?? 2);
+      setReaperturasOriginales(data.reaperturas_permitidas ?? 2);
 
       const hora = (data.hora_alerta_diaria || "09:00").slice(0, 5);
       setHoraAlerta(hora);
@@ -128,6 +135,9 @@ export default function AjustesSection({ setMsg }: Props) {
     }
   };
 
+  const reaperturasEfectivas =
+    horasConfirmacion > 0 ? reaperturasPermitidas : 0;
+
   const guardarConfirmacion = async () => {
     if (
       !Number.isInteger(horasConfirmacion) ||
@@ -140,7 +150,23 @@ export default function AjustesSection({ setMsg }: Props) {
       return;
     }
 
-    if (horasConfirmacion === horasConfirmacionOriginales) {
+    if (horasConfirmacion > 0) {
+      if (
+        !Number.isInteger(reaperturasPermitidas) ||
+        reaperturasPermitidas < 1 ||
+        reaperturasPermitidas > 10
+      ) {
+        setMsg(
+          "La cantidad de reaperturas debe ser un número entero entre 1 y 10."
+        );
+        return;
+      }
+    }
+
+    if (
+      horasConfirmacion === horasConfirmacionOriginales &&
+      reaperturasEfectivas === reaperturasOriginales
+    ) {
       setMsg("No hay cambios pendientes.");
       return;
     }
@@ -148,17 +174,25 @@ export default function AjustesSection({ setMsg }: Props) {
     setGuardandoConfirmacion(true);
 
     try {
-      await apiFetch(
+      const data = await apiFetch<{
+        horas_confirmacion: number;
+        reaperturas_permitidas: number;
+      }>(
         "/api/tasks/configuracion-aprobacion/1/",
         {
           method: "PATCH",
           body: JSON.stringify({
             horas_confirmacion: horasConfirmacion,
+            reaperturas_permitidas: reaperturasEfectivas,
           }),
         }
       );
 
-      setHorasConfirmacionOriginales(horasConfirmacion);
+      setHorasConfirmacion(data.horas_confirmacion);
+      setHorasConfirmacionOriginales(data.horas_confirmacion);
+
+      setReaperturasPermitidas(data.reaperturas_permitidas);
+      setReaperturasOriginales(data.reaperturas_permitidas);
 
       setMsg("Plazo de confirmación actualizado");
 
@@ -489,30 +523,73 @@ export default function AjustesSection({ setMsg }: Props) {
                 disabled={guardandoConfirmacion}
                 onChange={e => {
                   const valor = e.target.value;
-                  setHorasConfirmacion(valor === "" ? 0 : Number(valor));
+                  const nuevo = valor === "" ? 0 : Number(valor);
+                  setHorasConfirmacion(nuevo);
+                  if (nuevo > 0 && reaperturasPermitidas < 1) {
+                    setReaperturasPermitidas(2);
+                  }
                 }}
                 className={styles.input}
               />
             </label>
+
+            {horasConfirmacion > 0 ? (
+              <label className={styles.field}>
+                <span>Cantidad de reaperturas permitidas</span>
+
+                <input
+                  type="number"
+                  min={1}
+                  max={10}
+                  step={1}
+                  value={reaperturasPermitidas}
+                  disabled={guardandoConfirmacion}
+                  onChange={e => {
+                    const valor = e.target.value;
+                    setReaperturasPermitidas(
+                      valor === "" ? 1 : Number(valor)
+                    );
+                  }}
+                  className={styles.input}
+                />
+              </label>
+            ) : (
+              <label className={styles.field}>
+                <span>Cantidad de reaperturas permitidas</span>
+
+                <input
+                  type="number"
+                  value={0}
+                  disabled
+                  className={styles.input}
+                />
+              </label>
+            )}
 
             <div className={styles.settingsNote}>
               <strong>Importante:</strong>{" "}
               Si el solicitante no confirma ni reabre dentro del plazo, la solicitud
               será confirmada automáticamente como solucionada.
               El tiempo se cuenta únicamente durante los horarios laborales configurados.
-              Al guardar, se recalcularán las soluciones pendientes de confirmación.
-              Si estableces el valor en 0, la solución se confirma inmediatamente.
+              Las solicitudes ya creadas conservan su plazo; los cambios aplican
+              únicamente a las solicitudes nuevas.
+              Si estableces el valor en 0, la solución se confirma inmediatamente
+              y no se permiten reaperturas.
             </div>
             <div className={styles.settingsActions}>
               <button
                 type="button"
                 className={styles.btnSecondary}
                 disabled={
-                  horasConfirmacion === horasConfirmacionOriginales ||
+                  (horasConfirmacion === horasConfirmacionOriginales &&
+                    reaperturasEfectivas === reaperturasOriginales) ||
                   guardandoConfirmacion ||
                   cargandoConfig
                 }
-                onClick={() => setHorasConfirmacion(horasConfirmacionOriginales)}
+                onClick={() => {
+                  setHorasConfirmacion(horasConfirmacionOriginales);
+                  setReaperturasPermitidas(reaperturasOriginales);
+                }}
               >
                 Descartar
               </button>
@@ -521,7 +598,8 @@ export default function AjustesSection({ setMsg }: Props) {
                 type="button"
                 className={styles.btnPrimary}
                 disabled={
-                  horasConfirmacion === horasConfirmacionOriginales ||
+                  (horasConfirmacion === horasConfirmacionOriginales &&
+                    reaperturasEfectivas === reaperturasOriginales) ||
                   guardandoConfirmacion ||
                   cargandoConfig
                 }
