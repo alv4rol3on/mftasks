@@ -62,7 +62,9 @@ from .permissions import (
     tiene_permiso_subcampana,
 )
 
-from usuarios.jerarquia import solicitante_autoaprueba_equipo
+from usuarios.jerarquia import (
+    solicitante_autoaprueba_equipo
+)
 
 from .serializers import (
     SubtareaSerializer,
@@ -637,8 +639,8 @@ class TaskViewSet(viewsets.ModelViewSet):
             raise ValidationError({
                 "detail": (
                     "No es posible crear esta solicitud, no existen "
-                    "usuarios que sean aprobadores de esa subcampaña."                    
-                    "Contacta al administrador."             
+                    "usuarios que sean aprobadores de esa subcampaña. "
+                    "Contacta al administrador."
                 )
             })
 
@@ -667,10 +669,10 @@ class TaskViewSet(viewsets.ModelViewSet):
                 tipo_evento=TareaLog.TipoEvento.CREACION,
                 estado_nuevo=tarea.estado,
                 detalle=(
-                    f"Tarea creada con {len(archivos)} archivo(s): "
+                    f"Solicitud creada con {len(archivos)} archivo(s): "
                     f"{', '.join(a.name for a in archivos)}"
                     if archivos
-                    else "Tarea creada"
+                    else "Solicitud creada"
                 ),
             )
 
@@ -1358,7 +1360,7 @@ class TaskViewSet(viewsets.ModelViewSet):
                 estado_anterior=estado_anterior,
                 estado_nuevo=tarea.estado,
                 detalle=(
-                    f"Tarea programada. Inicio programado: {fecha_inicio.isoformat()}. "
+                    f"Solicitud programada. Inicio programado: {fecha_inicio.isoformat()}. "
                     f"Entrega aproximada: {fecha_entrega.isoformat()}. "
                     f"Quedará en APROBADO hasta las {fecha_inicio.isoformat()} (solo en horario laboral)."
                 ),
@@ -2258,7 +2260,7 @@ class TaskViewSet(viewsets.ModelViewSet):
                         tipo_evento=TareaLog.TipoEvento.CAMBIO_ESTADO,
                         estado_anterior=estado_tarea_ant,
                         estado_nuevo=tarea_actualizada.estado,
-                        detalle=f"Tarea promovida a EN_DESARROLLO por inicio anticipado de subtarea #{subtarea.id} a las {ahora.isoformat()}{extra_str}.",
+                        detalle=f"Solicitud promovida a EN_DESARROLLO por inicio anticipado de subtarea #{subtarea.id} a las {ahora.isoformat()}{extra_str}.",
                     )
                     tarea = tarea_actualizada
 

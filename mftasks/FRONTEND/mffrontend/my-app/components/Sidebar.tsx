@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import "../components/Sidebar.css";
 import { useCapacidades } from "./CapacidadesProvider";
 import type { Caps } from "@/lib/capacidades";
@@ -21,8 +21,7 @@ const menuAll: MenuItem[] = [
   { nombre: "Centro de solicitudes", ruta: "/solicitudes", show: (c) => c.isAdmin },
   { nombre: "Administración general", ruta: "/admin", show: (c) => c.isAdmin },
   // Personal interno no-admin
-  { nombre: "Bandeja de solicitudes", ruta: "/solicitudes", show: (c) => !c.isAdmin && (c.isAsignador || c.isLider || c.isSubLider || c.isMiembro) },
-  { nombre: "Tareas en desarrollo", ruta: "/tareas", show: (c) => !c.isAdmin && (c.isAsignador || c.isLider || c.isSubLider || c.isMiembro) },
+  { nombre: "Solicitudes recibidas", ruta: "/solicitudes", show: (c) => !c.isAdmin && (c.isAsignador || c.isLider || c.isSubLider || c.isMiembro) },
   { nombre: "Equipos", ruta: "/equipos", show: () => true },
 ];
 
@@ -44,12 +43,21 @@ export default function Sidebar({
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const visible = pinned || menuOpen;
+  const [solicitudesAbiertas, setSolicitudesAbiertas] = useState(
+    pathname === "/solicitudes" || pathname.startsWith("/solicitudes/") ||
+    pathname === "/tareas" || pathname.startsWith("/tareas/")
+  );
 
   const menu = useMemo(() => menuAll.filter((m) => m.show(caps)), [caps]);
 
   // Al navegar se cierra el menú temporal, pero el sidebar fijado permanece visible.
+  // El submenú queda abierto mientras se esté en cualquiera de sus dos páginas.
   useEffect(() => {
     setMenuOpen(false);
+    const enSolicitudesRecibidas =
+      pathname === "/solicitudes" || pathname.startsWith("/solicitudes/") ||
+      pathname === "/tareas" || pathname.startsWith("/tareas/");
+    setSolicitudesAbiertas(enSolicitudesRecibidas);
   }, [pathname, setMenuOpen]);
 
   useEffect(() => {
@@ -130,6 +138,58 @@ export default function Sidebar({
 
         <nav className="sidebar-nav">
           {menu.map((item) => {
+            if (item.nombre === "Solicitudes recibidas") {
+              const activo =
+                pathname === "/solicitudes" || pathname.startsWith("/solicitudes/") ||
+                pathname === "/tareas" || pathname.startsWith("/tareas/");
+
+              return (
+                <div className="sidebar-menu-group" key="solicitudes-recibidas">
+                  <button
+                    type="button"
+                    className={`sidebar-link sidebar-group-trigger ${activo ? "active" : ""}`}
+                    aria-expanded={solicitudesAbiertas}
+                    aria-controls="sidebar-solicitudes-submenu"
+                    onClick={() => setSolicitudesAbiertas((abierto) => !abierto)}
+                  >
+                    <span>{item.nombre}</span>
+                    <svg
+                      className={`sidebar-chevron ${solicitudesAbiertas ? "is-open" : ""}`}
+                      viewBox="0 0 24 24"
+                      aria-hidden="true"
+                    >
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </button>
+
+                  <div
+                    id="sidebar-solicitudes-submenu"
+                    className={`sidebar-submenu ${solicitudesAbiertas ? "is-open" : ""}`}
+                    aria-hidden={!solicitudesAbiertas}
+                  >
+                    <Link
+                      href="/solicitudes"
+                      className={`sidebar-submenu-link ${pathname === "/solicitudes" || pathname.startsWith("/solicitudes/") ? "active" : ""}`}
+                      aria-current={pathname === "/solicitudes" || pathname.startsWith("/solicitudes/") ? "page" : undefined}
+                      tabIndex={solicitudesAbiertas ? 0 : -1}
+                      onClick={() => setMenuOpen(false)}
+                    >
+                      Bandeja de solicitudes
+                    </Link>
+                    <Link
+                      href="/tareas"
+                      className={`sidebar-submenu-link ${pathname === "/tareas" || pathname.startsWith("/tareas/") ? "active" : ""}`}
+                      aria-current={pathname === "/tareas" || pathname.startsWith("/tareas/") ? "page" : undefined}
+                      tabIndex={solicitudesAbiertas ? 0 : -1}
+                      onClick={() => setMenuOpen(false)}
+                    >
+                      Tareas en desarrollo
+                    </Link>
+                  </div>
+                </div>
+              );
+            }
+
             const activo =
               pathname === item.ruta || pathname.startsWith(`${item.ruta}/`);
 

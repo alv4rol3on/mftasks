@@ -298,7 +298,7 @@
         min-width: 860px;
     }
 
-    .taskTable thead th:nth-child(3),
+    .taskTable thead th[data-col="equipo"],
     .taskTable tbody td[data-col="equipo"] {
         display: none;
     }

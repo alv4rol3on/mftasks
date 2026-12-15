@@ -488,7 +488,7 @@ export default function PerfilPage() {
 
             {esEquipo && (
               <div className={styles.notifGroup}>
-                <h4 className={styles.notifGroupTitle}>Como líder / miembro</h4>
+                <h4 className={styles.notifGroupTitle}>Como líder / miembro de equipo</h4>
                 {CAMPOS_EQUIPO.map((campo) => (
                   <CampoNotificacion
                     key={campo.key}

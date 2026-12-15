@@ -122,9 +122,15 @@
     font: inherit;
     font-size: 13px;
     cursor: pointer;
-    transition: background-color 0.2s ease;
+    transition:
+        background-color 0.2s ease,
+        border-color 0.2s ease,
+        color 0.2s ease;
 }
-.dashboard-theme-toggle:hover { background: rgb(235, 118, 22); }
+.dashboard-theme-toggle:hover {
+    background: color-mix(in srgb, var(--modo) 55%, rgb(235, 118, 22));
+    border-color: rgba(235, 118, 22, 0.7);
+}
 .dashboard-theme-toggle:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 2px; }
 
 @media (max-width: 992px) {

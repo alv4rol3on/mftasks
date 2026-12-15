@@ -483,7 +483,7 @@ export default function TareasPage() {
       />
 
       {tab === "aprobadas" && (
-        <section aria-label="Solicitudes aprobadas">
+        <section aria-label="Solicitudes aprobadas" className={styles.taskSection}>
           <header className={styles.pageHeader}>
             <div>
               <p className={styles.subtitle}>
