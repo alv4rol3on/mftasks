@@ -147,7 +147,7 @@ function FilaTarea({
         )}
       </td>
       {soloAprobadas && (<td data-label="Solicitante" className={styles.subjectCell}>
-          {tarea.solicitante_nombre}
+        {tarea.solicitante_nombre}
       </td>)}
 
       {!soloAprobadas && (
@@ -205,15 +205,22 @@ function FilaTarea({
 export default function TaskTableEnDesarrollo({
   tareas,
   soloAprobadas = false,
+  soloLectura = false,
 }: {
   tareas: Task[];
   soloAprobadas?: boolean;
+  soloLectura?: boolean;
 }) {
   const router = useRouter();
   const { prioridadOrdenMap } = useCatalogos();
   const abrirTarea = (tarea: Task) => {
     const segmento = crearSegmentoTarea(tarea.asunto, tarea.id);
-    router.push(`/tareas/${segmento}`);
+
+    router.push(
+      soloLectura
+        ? `/tareas/${segmento}?vista=superior`
+        : `/tareas/${segmento}`
+    );
   };
   const usuario = getUsuarioActual();
   const tienePendienteEnTarea = (tarea: Task) =>

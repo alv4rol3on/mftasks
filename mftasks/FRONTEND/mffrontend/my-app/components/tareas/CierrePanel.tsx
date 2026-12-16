@@ -22,6 +22,7 @@ import styles from "./TareaDetalle.module.css";
 type Props = {
   tarea: Task;
   onCreado?: (res: CierreResponse) => void;
+  soloLectura?: boolean;
 };
 
 const formatter = new Intl.DateTimeFormat("es-PE", {
@@ -40,7 +41,11 @@ const formatearFecha = (fecha: string | null | undefined) => {
   return formatter.format(date);
 };
 
-export default function CierrePanel({ tarea, onCreado }: Props) {
+export default function CierrePanel({
+  tarea,
+  onCreado,
+  soloLectura = false,
+}: Props) {
   const [cierres, setCierres] = useState<CierreTarea[] | null>(null);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -270,7 +275,7 @@ export default function CierrePanel({ tarea, onCreado }: Props) {
         </ol>
       )}
 
-      {tarea.puede_cerrar && (
+      {tarea.puede_cerrar && !soloLectura && (
         <div style={{ marginTop: 16 }}>
           <RichTextEditor
             value={contenido}

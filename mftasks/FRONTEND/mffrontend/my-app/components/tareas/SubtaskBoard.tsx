@@ -40,6 +40,7 @@ function Columna({
     tarea,
     puedeMover,
     procesandoId,
+    soloLectura,
     onMove,
 }: {
     estado: string;
@@ -48,6 +49,7 @@ function Columna({
     tarea: Task;
     puedeMover: (subtarea: Subtarea) => boolean;
     procesandoId: number | null;
+    soloLectura?: boolean;
     onMove: (subtarea: Subtarea, destino: string) => void;
 }) {
     const { setNodeRef, isOver } = useDroppable({ id: `col-${estado}` });
@@ -76,9 +78,9 @@ function Columna({
                             key={subtarea.id}
                             subtarea={subtarea}
                             tarea={tarea}
-                            puedeMover={puedeMover}
+                            puedeMover={soloLectura ? () => false : puedeMover}
                             procesando={procesandoId === subtarea.id}
-                            onMove={onMove}
+                            onMove={soloLectura ? () => { } : onMove}
                         />
                     ))
                 )}
@@ -92,9 +94,16 @@ type Props = {
     puedeMover: (subtarea: Subtarea) => boolean;
     procesandoId?: number | null;
     onMove: (subtarea: Subtarea, destino: string) => void;
+    soloLectura?: boolean;
 };
 
-export default function SubtaskBoard({ tarea, puedeMover, procesandoId, onMove }: Props) {
+export default function SubtaskBoard({
+    tarea,
+    puedeMover,
+    procesandoId,
+    onMove,
+    soloLectura = false,
+}: Props) {
     const [activa, setActiva] = useState<Subtarea | null>(null);
     const sensors = useSensors(
         useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -149,9 +158,11 @@ export default function SubtaskBoard({ tarea, puedeMover, procesandoId, onMove }
     return (
         <div>
             <p className={styles.boardHint}>
-                {tarea.estado === "APROBADO"
-                    ? "Solicitud programada: puedes iniciar una subtarea antes de la hora establecida."
-                    : "Arrastra las tarjetas entre columnas para modificar su estado"}
+                {soloLectura
+                    ? "Vista de consulta: no puedes modificar el estado de las subtareas."
+                    : tarea.estado === "APROBADO"
+                        ? "Solicitud programada: puedes iniciar una subtarea antes de la hora establecida."
+                        : "Arrastra las tarjetas entre columnas para modificar su estado"}
             </p>
             <DndContext
                 sensors={sensors}
@@ -171,6 +182,7 @@ export default function SubtaskBoard({ tarea, puedeMover, procesandoId, onMove }
                             puedeMover={puedeMover}
                             procesandoId={procesandoId ?? null}
                             onMove={onMove}
+                            soloLectura={soloLectura}
                         />
                     ))}
                 </div>

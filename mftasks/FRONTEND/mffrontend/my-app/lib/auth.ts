@@ -29,6 +29,7 @@ export interface DatosUsuario {
     puede_crear_solicitudes?: boolean;
     puede_liderar?: boolean;
     es_aprobador?: boolean;
+    ver_solicitudes_como_superior?: boolean; // NUEVO
     disponibilidad?: {
         estado: "DISPONIBLE" | "INDISPONIBLE";
         fecha_inicio?: string | null;
@@ -38,7 +39,7 @@ export interface DatosUsuario {
     } | null;
 }
 
-export class ErrorDeSesion extends Error {}
+export class ErrorDeSesion extends Error { }
 
 function decodificarPayload(token: string): Record<string, unknown> | null {
     try {

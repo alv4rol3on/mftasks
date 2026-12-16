@@ -17,6 +17,7 @@ class NivelSerializer(serializers.ModelSerializer):
             "auto_aprobar",
             "puede_aprobar_superior",
             "puede_crear_solicitudes",
+            "ver_solicitudes_como_superior",
             "color",
             "activo",
             "es_sistema",
@@ -443,6 +444,8 @@ class UserMeSerializer(serializers.ModelSerializer):
 
     es_aprobador = serializers.SerializerMethodField()
 
+    ver_solicitudes_como_superior = serializers.SerializerMethodField()
+
     class Meta:
 
         model = User
@@ -461,6 +464,7 @@ class UserMeSerializer(serializers.ModelSerializer):
             "nivel_color",
             "puede_liderar",
             "es_aprobador",
+            "ver_solicitudes_como_superior",
         ]
 
     def get_nivel(self, obj):
@@ -500,6 +504,11 @@ class UserMeSerializer(serializers.ModelSerializer):
             and not nivel.es_sistema
             and nivel.puede_crear_solicitudes
         )
+
+    def get_ver_solicitudes_como_superior(self, obj):
+        from .permissions import puede_ver_solicitudes_como_superior
+
+        return puede_ver_solicitudes_como_superior(obj)
 
 class PreferenciaNotificacionSerializer(serializers.ModelSerializer):
 

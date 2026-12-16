@@ -461,3 +461,19 @@ def eliminar_nivel(nivel):
         "detalle": "Nivel eliminado y niveles renumerados.",
         "renombrados": resumen["niveles_afectados"],
     }
+
+
+def lider_tiene_autoaprobacion(equipo):
+    """True si el nivel efectivo del líder tiene ambos permisos."""
+    lider = getattr(equipo, "lider", None)
+
+    if lider is None:
+        return False
+
+    nivel = nivel_efectivo(lider)
+
+    return bool(
+        nivel
+        and nivel.auto_aprobar
+        and nivel.puede_aprobar_superior
+    )

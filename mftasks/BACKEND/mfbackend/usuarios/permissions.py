@@ -208,4 +208,58 @@ def es_aprobador_organizacional(user):
 
     return False
 
+def ids_usuarios_niveles_subordinados(user):
+    from django.contrib.auth import get_user_model
+    from .jerarquia import nivel_efectivo, niveles_subordinados
+
+    nivel = nivel_efectivo(user)
+
+    if nivel is None:
+        return set()
+
+    ids_niveles = {
+        n.pk
+        for n in niveles_subordinados(nivel)
+        if n.activo and not n.es_sistema
+    }
+
+    if not ids_niveles:
+        return set()
+
+    User = get_user_model()
+
+    candidatos = (
+        User.objects
+        .filter(niveles__nivel_id__in=ids_niveles)
+        .distinct()
+        .prefetch_related("niveles__nivel")
+    )
+
+    return {
+        candidato.pk
+        for candidato in candidatos
+        if (
+            (nivel_candidato := nivel_efectivo(candidato)) is not None
+            and nivel_candidato.pk in ids_niveles
+        )
+    }
+
+def puede_ver_solicitudes_como_superior(user):
+    """True si el nivel efectivo permite consultar solicitudes inferiores."""
+    if not user or not user.is_authenticated or not user.is_active:
+        return False
+
+    if es_administrador(user):
+        return False
+
+    from .jerarquia import nivel_efectivo
+
+    nivel = nivel_efectivo(user)
+
+    return bool(
+        nivel
+        and nivel.activo
+        and not nivel.es_sistema
+        and nivel.ver_solicitudes_como_superior
+    )
 

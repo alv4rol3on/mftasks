@@ -53,7 +53,7 @@ export default function CrearSolicitudModal({ open, onClose, onCreated }: Props)
   const [validacionAprobacion, setValidacionAprobacion] = useState<{
     puede_crear: boolean;
     tiene_aprobadores: boolean;
-    puede_autoaprobar: boolean;
+    lider_autoaprueba: boolean;
     mensaje: string;
   } | null>(null);
   const [creada, setCreada] = useState<{ ticket: string | null; asunto: string } | null>(null);
@@ -140,7 +140,7 @@ export default function CrearSolicitudModal({ open, onClose, onCreated }: Props)
         const resultado = await apiFetch<{
           puede_crear: boolean;
           tiene_aprobadores: boolean;
-          puede_autoaprobar: boolean;
+          lider_autoaprueba: boolean;
           mensaje: string;
         }>("/api/tasks/tasks/validar-aprobacion/", {
           method: "POST",

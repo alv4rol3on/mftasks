@@ -35,6 +35,8 @@ from usuarios.permissions import (
     puede_crear_solicitudes,
     ids_equipos_visibles,
     ids_equipos_aprobables,
+    puede_ver_solicitudes_como_superior,
+    ids_usuarios_niveles_subordinados,
 )
 
 from .models import (
@@ -62,9 +64,7 @@ from .permissions import (
     tiene_permiso_subcampana,
 )
 
-from usuarios.jerarquia import (
-    solicitante_autoaprueba_equipo
-)
+from usuarios.jerarquia import lider_tiene_autoaprobacion
 
 from .serializers import (
     SubtareaSerializer,
@@ -330,6 +330,27 @@ class TaskViewSet(viewsets.ModelViewSet):
             return base_qs
 
         # =========================================================
+        # VISTA DE SOLICITUDES COMO SUPERIOR
+        # =========================================================
+        if self.request.query_params.get("vista_superior") in (
+            "1",
+            "true",
+            "yes",
+        ):
+            # El permiso depende exclusivamente del nivel efectivo.
+            if not puede_ver_solicitudes_como_superior(user):
+                return base_qs.none()
+
+            # Obtener usuarios cuyo nivel efectivo sea subordinado
+            # al nivel efectivo del usuario que consulta.
+            ids_usuarios = ids_usuarios_niveles_subordinados(user)
+
+            # Mostrar únicamente solicitudes creadas por esos usuarios.
+            return base_qs.filter(
+                solicitante_id__in=ids_usuarios
+            ).distinct()
+
+        # =========================================================
         # USUARIO CON NIVEL JERÁRQUICO
         #
         # Los niveles superiores pueden visualizar las solicitudes de los
@@ -375,7 +396,29 @@ class TaskViewSet(viewsets.ModelViewSet):
                     )
                 )
 
-        return base_qs.filter(condicion).distinct()
+        queryset = base_qs.filter(condicion).distinct()
+
+        # En el listado habitual de /tareas, excluir solicitudes
+        # creadas por usuarios de niveles inferiores.
+        #
+        # Estas solicitudes solo aparecerán al activar vista_superior=1.
+        # La bandeja de aprobación conserva su comportamiento independiente.
+        if (
+            self.action == "list"
+            and self.request.query_params.get("bandeja") not in (
+                "1",
+                "true",
+                "yes",
+            )
+        ):
+            ids_usuarios_subordinados = ids_usuarios_niveles_subordinados(user)
+
+            if ids_usuarios_subordinados:
+                queryset = queryset.exclude(
+                    solicitante_id__in=ids_usuarios_subordinados
+                )
+
+        return queryset
 
     def filter_queryset(self, queryset):
         """Filtros opcionales de listado: search, estado, fecha, exclusión de en espera y antigüedad."""
@@ -629,13 +672,12 @@ class TaskViewSet(viewsets.ModelViewSet):
             tarea_validacion
         )
 
-        puede_autoaprobar = solicitante_autoaprueba_equipo(
-            user,
-            equipo,
-        )
+        lider_autoaprueba = lider_tiene_autoaprobacion(equipo)
 
-        # No permitir solicitudes sin una ruta válida de aprobación.
-        if not tiene_aprobadores and not puede_autoaprobar:
+        # Permitir crear si existen aprobadores superiores o si el nivel
+        # efectivo del líder tiene habilitados ambos permisos:
+        # auto_aprobar y puede_aprobar_superior.
+        if not tiene_aprobadores and not lider_autoaprueba:
             raise ValidationError({
                 "detail": (
                     "No es posible crear esta solicitud, no existen "
@@ -699,8 +741,8 @@ class TaskViewSet(viewsets.ModelViewSet):
     )
     def validar_aprobacion(self, request):
         """
-        Comprueba si el equipo seleccionado tiene aprobadores
-        superiores habilitados o si el solicitante puede autoaprobar.
+        Comprueba si existen aprobadores superiores habilitados o si
+        el nivel efectivo del líder puede autoaprobar.
         """
 
         user = request.user
@@ -756,7 +798,7 @@ class TaskViewSet(viewsets.ModelViewSet):
                 {
                     "puede_crear": False,
                     "tiene_aprobadores": False,
-                    "puede_autoaprobar": False,
+                    "lider_autoaprueba": False,
                     "mensaje": (
                         "El líder del equipo no tiene permiso "
                         "para la subcampaña seleccionada."
@@ -775,21 +817,19 @@ class TaskViewSet(viewsets.ModelViewSet):
             tarea_validacion
         )
 
-        puede_autoaprobar = solicitante_autoaprueba_equipo(
-            user,
-            equipo,
-        )
+        lider_autoaprueba = lider_tiene_autoaprobacion(equipo)
 
-        puede_crear = tiene_aprobadores or puede_autoaprobar
+        puede_crear = tiene_aprobadores or lider_autoaprueba
 
         if tiene_aprobadores:
             mensaje = (
                 "El equipo cuenta con aprobadores superiores habilitados."
             )
-        elif puede_autoaprobar:
+        elif lider_autoaprueba:
             mensaje = (
-                "Puedes autoaprobar esta solicitud. "
-                "Pasará directamente a la revisión del líder del equipo."
+                "El nivel efectivo del líder tiene habilitados los permisos "
+                "de autoaprobación y aprobación como superior. "
+                "La solicitud pasará directamente a la revisión del líder."
             )
         else:
             mensaje = (
@@ -801,7 +841,7 @@ class TaskViewSet(viewsets.ModelViewSet):
             {
                 "puede_crear": puede_crear,
                 "tiene_aprobadores": tiene_aprobadores,
-                "puede_autoaprobar": puede_autoaprobar,
+                "lider_autoaprueba": lider_autoaprueba,
                 "mensaje": mensaje,
             },
             status=status.HTTP_200_OK,

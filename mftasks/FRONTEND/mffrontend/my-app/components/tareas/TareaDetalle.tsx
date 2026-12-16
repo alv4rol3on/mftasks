@@ -1,7 +1,7 @@
 ﻿"use client";
 
 import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useTareaDetalle } from "@/app/(dashboard)/tareas/hooks/useTareaDetalle";
 import { useTareaAcciones } from "@/app/(dashboard)/tareas/hooks/useTareaAcciones";
 import { getUsuarioActual } from "@/lib/auth";
@@ -77,7 +77,11 @@ export default function TareaDetalle({
   } | null>(null);
   const usuario = getUsuarioActual();
   const esAdmin = usuario?.tipo_usuario === "ADMINISTRADOR";
-  const soloLectura = esAdmin;
+
+  const searchParams = useSearchParams();
+  const vistaSuperior = searchParams.get("vista") === "superior";
+
+  const soloLectura = esAdmin || vistaSuperior;
 
   const acciones = useTareaAcciones({
     cargar,
@@ -443,6 +447,7 @@ export default function TareaDetalle({
                   puedeMover={puedeMoverSubtarea}
                   procesandoId={acciones.subtaskEnMovimiento}
                   onMove={solicitarMovimiento}
+                  soloLectura={soloLectura}
                 />
               </div>
             )}
@@ -487,6 +492,7 @@ export default function TareaDetalle({
               <div id="detalle-panel-cierre" role="tabpanel" aria-labelledby="detalle-tab-cierre" className={styles.tabPanel}>
                 <CierrePanel
                   tarea={tarea}
+                  soloLectura={soloLectura}
                   onCreado={(res) => {
                     void cargar();
                     setSolicitudResuelta({

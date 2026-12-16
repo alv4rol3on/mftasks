@@ -230,6 +230,15 @@ class Nivel(models.Model):
         ),
     )
 
+    ver_solicitudes_como_superior = models.BooleanField(
+        default=False,
+        db_index=True,
+        help_text=(
+            "Permite a los usuarios de este nivel visualizar solicitudes "
+            "creadas por usuarios de niveles inferiores."
+        ),
+    )
+
     color = models.CharField(
         max_length=7,
         blank=True,

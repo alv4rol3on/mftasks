@@ -22,6 +22,7 @@ type FormNivel = {
   auto_aprobar: boolean;
   puede_aprobar_superior: boolean;
   puede_crear_solicitudes: boolean;
+  ver_solicitudes_como_superior: boolean;
   activo: boolean;
   color: string;
 };
@@ -47,6 +48,7 @@ export default function NivelModal({
     auto_aprobar: nivel?.auto_aprobar ?? false,
     puede_aprobar_superior: nivel?.puede_aprobar_superior ?? false,
     puede_crear_solicitudes: nivel?.puede_crear_solicitudes ?? false,
+    ver_solicitudes_como_superior: nivel?.ver_solicitudes_como_superior ?? false,
     activo: nivel?.activo ?? true,
     color: nivel?.color ?? "",
   });
@@ -73,6 +75,7 @@ export default function NivelModal({
           ? false
           : form.puede_aprobar_superior,
       puede_crear_solicitudes: form.puede_crear_solicitudes,
+      ver_solicitudes_como_superior: form.ver_solicitudes_como_superior,
       activo: form.activo,
       color,
     };
@@ -243,7 +246,42 @@ export default function NivelModal({
             </span>
           </div>
         </label>
+
+        <label className={styles.field}>
+          <span>
+            Ver solicitudes como superior{" "}
+            <InfoHint text="Permite visualizar las solicitudes creadas por usuarios de todos los niveles descendientes de este nivel. No concede permisos para aprobar ni modificar solicitudes." />
+          </span>
+
+          <div style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            minHeight: 36
+          }}>
+            <Switch
+              checked={form.ver_solicitudes_como_superior}
+              onChange={(v) =>
+                setForm({
+                  ...form,
+                  ver_solicitudes_como_superior: v
+                })
+              }
+              label="Ver solicitudes como superior"
+              title="Permite consultar solicitudes de niveles inferiores."
+            />
+
+            <span style={{
+              fontSize: 12,
+              color: "var(--color-text)"
+            }}>
+              {form.ver_solicitudes_como_superior ? "Sí" : "No"}
+            </span>
+          </div>
+        </label>
       </div>
+
+
 
       <label className={styles.field} style={{ marginTop: 12 }}>
         <span>Color</span>

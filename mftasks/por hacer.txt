@@ -1,2 +1,12 @@
-5. el cuadro de Flujo de aprobación en el modal de solicitudes solo debe estar si el estado de la solicitud 
-es uno de los ESPERA
+1. si un nivel tiene activo Ver solicitudes como superior, los usuarios con ese nivel podran acceder a centro de solicitudes
+en esta misma podran ver solicitudes de las que ellos son superiores por subcampaña
+2. eliminar la pestaña Ver solicitudes como superior dentro de /tareas, será inutil una vez será
+haga el cambio dle punto 1
+3. en el centro de solicitudes, solo un administrador puede ser capaz de hacer cambios en el modal, mientras los otros
+usuarios que tengan permiso a dicha pestaña solo podran observar
+4. Los modals de centro de solicitudes debe ser el mismo de /mis-solicitudes
+5. cualquier usuario debe tener prohibido entrar a cualquier https://192.168.202.12/tareas/<solicitud> que no sea suya
+6. en /admin seccion Niveles, el # Usuarios solo debe ser los que estan activos
+7. el modal de Editar usuairo debe cambiar su switch de Estado del usuario a Eliminar usuario(ahora un botón)
+Esto no elimina el usuario, solo lo inactiva con el fin de no perder su rastro pero si sacarlo de la logica de algunos 
+procesos donde se necesita de usuarios activos

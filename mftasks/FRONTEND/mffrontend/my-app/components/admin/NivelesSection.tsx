@@ -218,6 +218,7 @@ export default function NivelesSection({ setMsg }: Props) {
                   <th>Autoaprobación permitida</th>
                   <th>Aprobación como superior</th>
                   <th>Puede generar solicitudes</th>
+                  <th>Ver solicitudes como superior</th>
                   <th># Usuarios</th>
                   <th>Acciones</th>
                 </tr>
@@ -345,6 +346,18 @@ export default function NivelesSection({ setMsg }: Props) {
                             <span
                               className={`${styles.badgeActive} ${styles.badgeActiveOff}`}
                             >
+                              X
+                            </span>
+                          )}
+                        </td>
+
+                        <td>
+                          {rol.ver_solicitudes_como_superior ? (
+                            <span className={`${styles.badgeActive} ${styles.badgeActiveOn}`}>
+                              ✓
+                            </span>
+                          ) : (
+                            <span className={`${styles.badgeActive} ${styles.badgeActiveOff}`}>
                               X
                             </span>
                           )}

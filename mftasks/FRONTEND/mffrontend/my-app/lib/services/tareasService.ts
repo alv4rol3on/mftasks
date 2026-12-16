@@ -40,6 +40,7 @@ export interface FiltrosTareas {
   campana?: number | "";
   subcampana?: number | "";
   prioridad?: string;
+  vistaSuperior?: boolean;
 }
 
 /**
@@ -49,6 +50,10 @@ export interface FiltrosTareas {
  */
 export async function fetchTareas(filtros: FiltrosTareas = {}): Promise<Task[]> {
   const params = new URLSearchParams({ con_retraso: "1", excluir_espera: "1" });
+
+  if (filtros.vistaSuperior) {
+    params.set("vista_superior", "1");
+  }
 
   const q = filtros.busqueda?.trim();
   if (q) params.set("search", q);
@@ -84,8 +89,17 @@ export async function fetchTareas(filtros: FiltrosTareas = {}): Promise<Task[]> 
   if (filtros.prioridad) params.set("prioridad", filtros.prioridad);
 
   // Regla de antigüedad: solo cuando no hay búsqueda ni filtros (replica el comportamiento previo).
-  const hayFiltro = estados.length > 0 || !!filtros.desde || !!filtros.hasta || !!filtros.entidad || !!filtros.campana || !!filtros.subcampana || !!filtros.prioridad;
-  if (!q && !hayFiltro) params.set("solo_recientes", "1");
+  const hayFiltro =
+    estados.length > 0 ||
+    !!filtros.desde ||
+    !!filtros.hasta ||
+    !!filtros.entidad ||
+    !!filtros.campana ||
+    !!filtros.subcampana ||
+    !!filtros.prioridad ||
+    !!filtros.vistaSuperior; 
+    
+    if (!q && !hayFiltro) params.set("solo_recientes", "1");
 
   return apiFetch<Task[]>(`/api/tasks/tasks/?${params.toString()}`);
 }
