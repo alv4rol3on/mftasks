@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTareaDetalle } from "@/app/(dashboard)/tareas/hooks/useTareaDetalle";
 import { useTareaAcciones } from "@/app/(dashboard)/tareas/hooks/useTareaAcciones";
@@ -53,7 +53,14 @@ export default function TareaDetalle({
   tareaId: number | null;
   rutaTarea: string;
 }) {
-  const { tarea, cargando, error, cargar, refreshKey } = useTareaDetalle(tareaId);
+  const {
+    tarea,
+    cargando,
+    error,
+    cargar,
+    refreshKey,
+    redirigirPerfil,
+  } = useTareaDetalle(tareaId);
   const tareaIdContador = tarea?.id;
   const estadoTarea = tarea?.estado;
   const activoTarea = tarea?.activo;
@@ -68,6 +75,13 @@ export default function TareaDetalle({
   );
   const { showToast } = useToast();
   const router = useRouter();
+
+  useEffect(() => {
+    if (redirigirPerfil) {
+      router.replace("/perfil");
+    }
+  }, [redirigirPerfil, router]);
+
   const [tab, setTab] = useState<TabKey>("tablero");
   const [accionPendiente, setAccionPendiente] = useState<AccionPendiente>(null);
   const [descripcionExpandida, setDescripcionExpandida] = useState(false);

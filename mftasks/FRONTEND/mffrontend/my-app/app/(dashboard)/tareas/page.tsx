@@ -541,7 +541,7 @@ export default function TareasPage() {
           <header className={styles.pageHeader}>
             <div>
               <p className={styles.subtitle}>
-                Seguimiento de solicitudes, subtareas, dependencias y tiempos de entrega.
+                Seguimiento de las solicitudes abiertas, sus subtareas asignadas y tiempos de entrega.
               </p>
             </div>
           </header>
@@ -611,7 +611,7 @@ export default function TareasPage() {
           <header className={styles.pageHeader}>
             <div>
               <p className={styles.subtitle}>
-                Solicitudes cerradas (solucionadas, rechazadas o canceladas) en el rango seleccionado.
+                Solicitudes cerradas (solucionadas, rechazadas o canceladas).
               </p>
             </div>
           </header>

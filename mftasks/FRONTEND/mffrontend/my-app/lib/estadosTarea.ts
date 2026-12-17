@@ -39,6 +39,7 @@ export const OPCIONES_ESTADO_EN_DESARROLLO: OpcionEstado[] =
 
 export const OPCIONES_ESTADO_SOLICITUD: OpcionEstado[] = [
   { value: "EN_ESPERA_SUPERIORES", label: "En espera de superiores" },
+  { value: "APROBADO", label: "Aprobado" },
   { value: "EN_ESPERA_EQUIPO", label: "En espera del equipo" },
   ...OPCIONES_ESTADO_TAREA,
   { value: "REAPERTURA_PENDIENTE", label: "Reapertura pendiente" },

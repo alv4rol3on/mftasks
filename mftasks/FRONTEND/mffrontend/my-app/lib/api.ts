@@ -1,6 +1,17 @@
 import { obtenerAccessToken } from "./auth";
 import { apiBaseUrl } from "./authConfig";
 
+
+export class ApiError extends Error {
+    status: number;
+
+    constructor(message: string, status: number) {
+        super(message);
+        this.name = "ApiError";
+        this.status = status;
+    }
+}
+
 export async function refrescarTokens(): Promise<boolean> {
     const refresh = localStorage.getItem("refresh");
 
@@ -93,7 +104,7 @@ export async function apiFetch<T>(
             // respuesta sin JSON
         }
 
-        throw new Error(mensaje);
+        throw new ApiError(mensaje, res.status);
     }
 
     if (res.status === 204) {

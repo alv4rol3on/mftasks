@@ -1,15 +1,26 @@
+
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTasksWebSocket } from "@/app/providers/TasksWebSocketProvider";
 import { fetchTarea } from "@/lib/services/tareasService";
+import { ApiError } from "@/lib/api";
 import type { Task } from "@/lib/types";
 
 export function useTareaDetalle(tareaId: number | null) {
   const [tarea, setTarea] = useState<Task | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const { eventos, subtareaEventos, observarTarea, dejarDeObservarTarea, wsDisponible } = useTasksWebSocket();
+  const [redirigirPerfil, setRedirigirPerfil] = useState(false);
+
+  const {
+    eventos,
+    subtareaEventos,
+    observarTarea,
+    dejarDeObservarTarea,
+    wsDisponible
+  } = useTasksWebSocket();
+
   const reqId = useRef(0);
   const primeraVersion = useRef(true);
 
@@ -20,30 +31,43 @@ export function useTareaDetalle(tareaId: number | null) {
     }
 
     const id = ++reqId.current;
+
     try {
       const data = await fetchTarea(tareaId);
+
       if (id !== reqId.current) return;
+
       setTarea(data);
       setError(null);
+      setRedirigirPerfil(false);
+
     } catch (e) {
       if (id !== reqId.current) return;
+
+      if (e instanceof ApiError && [403, 404].includes(e.status)) {
+        setRedirigirPerfil(true);
+        return;
+      }
+
       setError((e as Error).message);
+
     } finally {
       if (id === reqId.current) setCargando(false);
     }
   }, [tareaId]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setCargando(true);
     setTarea(null);
     setError(null);
+    setRedirigirPerfil(false);
     primeraVersion.current = true;
+
     void cargar();
   }, [cargar]);
 
   useEffect(() => {
-    if (!tareaId || !tarea) return;
+    if (!tareaId || !tarea || redirigirPerfil) return;
 
     const necesitaWebSocket =
       tarea.estado === "EN_DESARROLLO" ||
@@ -63,25 +87,33 @@ export function useTareaDetalle(tareaId: number | null) {
     tarea?.confirmacion_cliente,
     observarTarea,
     dejarDeObservarTarea,
+    redirigirPerfil,
   ]);
 
   useEffect(() => {
-    if (wsDisponible || !tareaId) return;
+    if (wsDisponible || !tareaId || redirigirPerfil) return;
+
     const intervalo = setInterval(() => {
       void cargar();
     }, 30000);
-    return () => clearInterval(intervalo);
-  }, [wsDisponible, tareaId, cargar]);
 
-  const eventoVersion = tareaId !== null && eventos[tareaId]
-    ? JSON.stringify(eventos[tareaId])
-    : "";
+    return () => clearInterval(intervalo);
+  }, [wsDisponible, tareaId, cargar, redirigirPerfil]);
+
+  const eventoVersion =
+    tareaId !== null && eventos[tareaId]
+      ? JSON.stringify(eventos[tareaId])
+      : "";
 
   const subtareaVersion = useMemo(() => {
     if (tareaId === null) return "";
+
     return Object.values(subtareaEventos)
       .filter((evento) => evento.task_id === tareaId)
-      .map((evento) => `${evento.subtarea_id}:${evento.estado_nuevo ?? ""}:${evento.activo ?? ""}`)
+      .map(
+        (evento) =>
+          `${evento.subtarea_id}:${evento.estado_nuevo ?? ""}:${evento.activo ?? ""}`
+      )
       .join("|");
   }, [subtareaEventos, tareaId]);
 
@@ -90,23 +122,27 @@ export function useTareaDetalle(tareaId: number | null) {
       primeraVersion.current = false;
       return;
     }
-    if (!tareaId) return;
+
+    if (!tareaId || redirigirPerfil) return;
 
     const timer = setTimeout(() => {
       void cargar();
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [eventoVersion, subtareaVersion, tareaId, cargar]);
+  }, [eventoVersion, subtareaVersion, tareaId, cargar, redirigirPerfil]);
 
   const refreshKey = useMemo(() => {
     if (!tarea) return "";
+
     return [
       tarea.id,
       tarea.estado,
       tarea.progreso,
       tarea.fecha_entrega_aproximada ?? "",
-      (tarea.subtareas ?? []).map((s) => `${s.id}:${s.estado}:${s.activo ?? true}`).join(","),
+      (tarea.subtareas ?? [])
+        .map((s) => `${s.id}:${s.estado}:${s.activo ?? true}`)
+        .join(","),
     ].join("|");
   }, [tarea]);
 
@@ -118,5 +154,6 @@ export function useTareaDetalle(tareaId: number | null) {
     setTarea,
     setError,
     refreshKey,
+    redirigirPerfil,
   };
 }

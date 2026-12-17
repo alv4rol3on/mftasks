@@ -841,7 +841,7 @@ class TaskViewSet(viewsets.ModelViewSet):
         lider_autoaprueba = lider_tiene_autoaprobacion(equipo)
 
         puede_crear = tiene_aprobadores or lider_autoaprueba
-
+        
         if tiene_aprobadores:
             mensaje = (
                 "El equipo cuenta con aprobadores superiores habilitados."

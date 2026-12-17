@@ -155,13 +155,12 @@
 }
 
 .deliveryCell {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
     white-space: nowrap;
+    vertical-align: middle;
 }
 
 .deliveryDate {
+    display: block;
     color: var(--color-text);
     font-size: 12px;
     font-weight: 600;
@@ -169,6 +168,8 @@
 }
 
 .counter {
+    display: block;
+    margin-top: 4px;
     color: var(--mf-muted);
     font-size: 11px;
     font-variant-numeric: tabular-nums;

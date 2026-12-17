@@ -157,8 +157,7 @@ export default function CentroSolicitudesPage() {
           Centro de solicitudes
         </h2>
         <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
-          {tareas.length} resultado{tareas.length === 1 ? "" : "s"} · Solo
-          lectura
+          {tareas.length} resultado{tareas.length === 1 ? "" : "s"}
         </span>
       </div>
 

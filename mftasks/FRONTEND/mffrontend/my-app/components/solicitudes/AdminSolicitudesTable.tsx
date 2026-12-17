@@ -86,7 +86,7 @@ export default function AdminSolicitudesTable({
                 <th>Fecha solicitud</th>
                 <th>Solicitud</th>
                 <th>Estado</th>
-                <th>Equipo</th>
+                <th>Equipo encargado</th>
               </tr>
             </thead>
             <tbody>

@@ -467,6 +467,7 @@ def eliminar_nivel(nivel):
 
 def lider_tiene_autoaprobacion(equipo):
     """True si el nivel efectivo del líder tiene ambos permisos."""
+
     lider = getattr(equipo, "lider", None)
 
     if lider is None:
