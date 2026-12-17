@@ -339,7 +339,9 @@ def previsualizar_eliminacion_nivel(nivel):
         }
 
     usuarios = list(
-        nivel.usuarios.select_related("usuario").all()
+        nivel.usuarios.select_related("usuario").filter(
+            usuario__is_active=True
+        )
     )
     restantes, nombres, superiores = _renumeracion_tras_eliminar(nivel)
 
@@ -433,7 +435,7 @@ def eliminar_nivel(nivel):
     if nivel.es_sistema:
         raise ValueError("Los niveles de sistema no se pueden eliminar.")
 
-    cantidad = nivel.usuarios.count()
+    cantidad = nivel.usuarios.filter(usuario__is_active=True).count()
     if cantidad:
         raise ValueError(f"Hay {cantidad} usuario(s) con este nivel.")
 

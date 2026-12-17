@@ -1,7 +1,7 @@
 ﻿"use client";
 
 import { useMemo, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useTareaDetalle } from "@/app/(dashboard)/tareas/hooks/useTareaDetalle";
 import { useTareaAcciones } from "@/app/(dashboard)/tareas/hooks/useTareaAcciones";
 import { getUsuarioActual } from "@/lib/auth";
@@ -78,10 +78,7 @@ export default function TareaDetalle({
   const usuario = getUsuarioActual();
   const esAdmin = usuario?.tipo_usuario === "ADMINISTRADOR";
 
-  const searchParams = useSearchParams();
-  const vistaSuperior = searchParams.get("vista") === "superior";
-
-  const soloLectura = esAdmin || vistaSuperior;
+  const soloLectura = esAdmin;
 
   const acciones = useTareaAcciones({
     cargar,

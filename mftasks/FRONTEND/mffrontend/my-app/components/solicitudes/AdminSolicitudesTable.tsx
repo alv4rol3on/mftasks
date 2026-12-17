@@ -2,13 +2,11 @@
 
 import { useState, useMemo, useEffect } from "react";
 import { Task } from "@/lib/types";
-import TaskModal from "@/components/tareas/TaskModal";
+import TaskDetailClienteModal from "@/components/cliente/TaskDetailClienteModal";
 import Pagination from "@/components/ui/Pagination";
 import styles from "@/components/shared/SharedTable.module.css";
 import { ContadoresProvider, useContador } from "@/components/tareas/ContadoresProvider";
 import TaskStatusBadge from "@/components/tareas/TaskStatusBadge";
-import CancelarSolicitudModal from "@/components/solicitudes/CancelarSolicitudModal";
-import { useToast } from "@/components/ui/Toast";
 
 const fmt = new Intl.DateTimeFormat("es-PE", {
   timeZone: "America/Lima",
@@ -35,14 +33,17 @@ function EstadoCell({ tarea }: { tarea: Task }) {
 type Props = {
   tareas: Task[];
   onReload: () => void;
+  soloLectura?: boolean;
 };
 
-export default function AdminSolicitudesTable({ tareas, onReload }: Props) {
+export default function AdminSolicitudesTable({
+  tareas,
+  onReload,
+  soloLectura = false,
+}: Props) {
   const [selected, setSelected] = useState<Task | null>(null);
-  const [cancelando, setCancelando] = useState<Task | null>(null);
   const [pagina, setPagina] = useState(1);
   const pageSize = 10;
-  const { showToast } = useToast();
 
   const totalPages = Math.max(1, Math.ceil(tareas.length / pageSize));
   const paginaClamped = Math.min(pagina, totalPages);
@@ -137,18 +138,13 @@ export default function AdminSolicitudesTable({ tareas, onReload }: Props) {
         )}
       </div>
       {tareas.length > 0 && <Pagination page={paginaClamped} totalPages={totalPages} totalItems={tareas.length} pageSize={pageSize} onPageChange={setPagina} />}
-      <TaskModal tarea={selected} onClose={() => setSelected(null)} onTareaMutated={onReload} />
-      {cancelando && (
-        <CancelarSolicitudModal
-          tarea={cancelando}
-          onClose={() => setCancelando(null)}
-          onCancelled={() => {
-            showToast("Solicitud cancelada", "success");
-            setSelected(null);
-            onReload();
-          }}
-        />
-      )}
+      <TaskDetailClienteModal
+        key={selected?.id ?? "none"}
+        tarea={selected}
+        onClose={() => setSelected(null)}
+        onRefresh={onReload}
+        soloLectura={soloLectura}
+      />
     </ContadoresProvider>
   );
 }

@@ -4,7 +4,6 @@ import { useState } from "react";
 import { apiFetch } from "@/lib/api";
 
 import Modal from "@/components/ui/Modal";
-import Switch from "@/components/ui/Switch";
 
 import styles from "./AdminSections.module.css";
 
@@ -46,7 +45,6 @@ type FormState = {
   telefono: string;
   tipo_usuario: TipoUsuario;
   nivel: string;
-  is_active: boolean;
 };
 
 const TIPOS_USUARIO: { value: TipoUsuario; label: string }[] = [
@@ -83,9 +81,9 @@ export default function EditarUsuarioModal({
     telefono: usuario.telefono ?? "",
     tipo_usuario: tipoInicial,
     nivel: nivelActual === "" ? "" : String(nivelActual),
-    is_active: usuario.is_active,
   });
   const [guardando, setGuardando] = useState(false);
+  const [eliminando, setEliminando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleDniChange = (value: string) => {
@@ -132,7 +130,6 @@ export default function EditarUsuarioModal({
 
       payload.tipo_usuario = form.tipo_usuario;
       payload.nivel = nivel;
-      payload.is_active = form.is_active;
     }
 
     setGuardando(true);
@@ -153,13 +150,40 @@ export default function EditarUsuarioModal({
     }
   };
 
+  const eliminarUsuario = async () => {
+    if (bloqueo || eliminando || guardando) return;
+
+    const confirmado = confirm(
+      `¿Estás seguro de eliminar al usuario ${usuario.nombres} ${usuario.apellidos}?\n\n` +
+        "Esto no borra su registro: la cuenta quedará inactiva y no podrá iniciar sesión."
+    );
+    if (!confirmado) return;
+
+    setEliminando(true);
+    setError(null);
+
+    try {
+      await apiFetch(`/api/usuarios/usuarios/${usuario.id}/`, {
+        method: "PATCH",
+        body: JSON.stringify({ is_active: false }),
+      });
+
+      await onSaved("Usuario eliminado");
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setEliminando(false);
+    }
+  };
+
   const footer = (
     <>
       <button
         type="button"
         className={styles.btnSecondary}
         onClick={onClose}
-        disabled={guardando}
+        disabled={guardando || eliminando}
       >
         Cancelar
       </button>
@@ -167,7 +191,7 @@ export default function EditarUsuarioModal({
         type="button"
         className={styles.btnPrimary}
         onClick={guardar}
-        disabled={guardando}
+        disabled={guardando || eliminando}
       >
         {guardando ? "Guardando..." : "Guardar"}
       </button>
@@ -299,25 +323,25 @@ export default function EditarUsuarioModal({
 
 
         <div className={styles.field}>
-          <span>Estado del usuario</span>
+          <span>Eliminar usuario</span>
 
           <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 36 }}>
-            <Switch
-              checked={form.is_active}
-              disabled={Boolean(bloqueo)}
-              onChange={(v) => setForm({ ...form, is_active: v })}
-              label={form.is_active ? "Desactivar usuario" : "Activar usuario"}
+            <button
+              type="button"
+              className={styles.btnDanger}
+              onClick={() => void eliminarUsuario()}
+              disabled={Boolean(bloqueo) || eliminando || guardando || !usuario.is_active}
               title={
                 bloqueo
                   ? bloqueo
-                  : form.is_active
-                    ? "Desactivar"
-                    : "Activar"
+                  : "Elimina la cuenta de la operación sin borrar su registro"
               }
-            />
+            >
+              {eliminando ? "Eliminando..." : "Eliminar usuario"}
+            </button>
 
-            <span style={{ fontSize: 12, color: "var(--color-text)" }}>
-              {form.is_active ? "Habilitado" : "Inhabilitado"}
+            <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
+              La cuenta quedará inactiva y no podrá iniciar sesión.
             </span>
           </div>
         </div>

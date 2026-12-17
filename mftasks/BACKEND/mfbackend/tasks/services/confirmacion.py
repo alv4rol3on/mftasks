@@ -200,6 +200,7 @@ def _miembros_asignables(equipo):
     ids = set(
         equipo.miembros.filter(
             estado=EquipoMiembro.EstadoMiembro.ACTIVO,
+            usuario__is_active=True,
         ).values_list("usuario_id", flat=True)
     )
     if equipo.lider_id:

@@ -9,6 +9,7 @@ export type Caps = {
   isSubLider: boolean;
   isMiembro: boolean;
   isAprobador: boolean;
+  verSolicitudesComoSuperior: boolean;
 };
 
 /**
@@ -30,6 +31,8 @@ export function calcularCaps(
   // Aprobador dinámico: lo determina el backend por jerarquía + permiso.
   const isAprobador = Boolean(user?.es_aprobador);
   const isAsignador = isAdmin || isAprobador;
+  const verSolicitudesComoSuperior =
+    !isAdmin && user?.ver_solicitudes_como_superior === true;
 
   let isLider = false;
   let isSubLider = false;
@@ -94,6 +97,7 @@ export function calcularCaps(
     isSubLider,
     isMiembro,
     isAprobador,
+    verSolicitudesComoSuperior,
   };
 }
 
@@ -106,6 +110,10 @@ export const RUTAS_PROTEGIDAS: { ruta: string; permitido: (c: Caps) => boolean }
   { ruta: "/equipos", permitido: () => true },
   { ruta: "/admin", permitido: (c) => c.isAdmin },
   { ruta: "/solicitudes", permitido: (c) => c.isAdmin || c.isMiembro },
+  {
+    ruta: "/centro-solicitudes",
+    permitido: (c) => c.isAdmin || c.verSolicitudesComoSuperior,
+  },
   { ruta: "/tareas", permitido: (c) => c.isAdmin || c.isMiembro },
   {
     ruta: "/mis-solicitudes",

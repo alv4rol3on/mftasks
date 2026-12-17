@@ -244,6 +244,51 @@ def ids_usuarios_niveles_subordinados(user):
         )
     }
 
+def ids_subcampanas_permitidas(user):
+    """IDs de subcampañas activas a las que el usuario tiene permiso.
+
+    Considera permisos otorgados a nivel de subcampaña puntual o de campaña
+    completa. Los catálogos eliminados o inactivos no se incluyen.
+    """
+    if not user or not user.is_authenticated or not user.is_active:
+        return set()
+
+    from entidades.models import PermisoCampana, SubCampana
+
+    permisos = PermisoCampana.objects.filter(usuario=user)
+    ids_subcampanas = set(
+        permisos.filter(subcampana__isnull=False).values_list(
+            "subcampana_id", flat=True
+        )
+    )
+    ids_campanas = set(
+        permisos.filter(campana__isnull=False).values_list(
+            "campana_id", flat=True
+        )
+    )
+    if ids_campanas:
+        ids_subcampanas |= set(
+            SubCampana.objects.filter(
+                campana_id__in=ids_campanas,
+            ).values_list("id", flat=True)
+        )
+
+    if not ids_subcampanas:
+        return set()
+
+    return set(
+        SubCampana.objects.filter(
+            id__in=ids_subcampanas,
+            activo=True,
+            eliminado=False,
+            campana__activo=True,
+            campana__eliminado=False,
+            campana__entidad__activo=True,
+            campana__entidad__eliminado=False,
+        ).values_list("id", flat=True)
+    )
+
+
 def puede_ver_solicitudes_como_superior(user):
     """True si el nivel efectivo permite consultar solicitudes inferiores."""
     if not user or not user.is_authenticated or not user.is_active:

@@ -1890,3 +1890,75 @@ class NivelEliminacionTestCase(APITestCase):
         )
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertTrue(Nivel.objects.filter(pk=self.nivel5.pk).exists())
+
+class NivelUsuariosActivosTestCase(APITestCase):
+
+    def setUp(self):
+        self.admin = _crear_usuario("admin-nivel-activos@empresa.com")
+        self.admin.tipo_usuario = "ADMINISTRADOR"
+        self.admin.save(update_fields=["tipo_usuario"])
+        self.nivel = Nivel.objects.create(nombre="Nivel Activos", activo=True)
+        self.activo = _crear_usuario("activo-nivel@empresa.com")
+        self.inactivo = _crear_usuario("inactivo-nivel@empresa.com")
+        self.inactivo.is_active = False
+        self.inactivo.save(update_fields=["is_active"])
+        UserNivel.objects.create(usuario=self.activo, nivel=self.nivel)
+        UserNivel.objects.create(usuario=self.inactivo, nivel=self.nivel)
+        self.client.force_authenticate(user=self.admin)
+
+    def test_usuarios_count_solo_cuenta_activos(self):
+        res = self.client.get(
+            reverse("nivel-detail", args=[self.nivel.pk])
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.assertEqual(res.data["usuarios_count"], 1)
+
+    def test_previsualizacion_ignora_usuarios_inactivos(self):
+        self.activo.is_active = False
+        self.activo.save(update_fields=["is_active"])
+
+        res = self.client.get(
+            reverse(
+                "nivel-previsualizar-eliminacion", args=[self.nivel.pk]
+            )
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.assertTrue(res.data["puede_eliminar"])
+        self.assertEqual(res.data["usuarios_count"], 0)
+
+class EliminarUsuarioLogicoTestCase(APITestCase):
+
+    def setUp(self):
+        self.admin = _crear_usuario("admin-elimina-usuario@empresa.com")
+        _asignar_rol(self.admin, "Administrador")
+        self.usuario = _crear_usuario("usuario-eliminar@empresa.com")
+        _asignar_rol(self.usuario, "MIEMBRO")
+        self.client.force_authenticate(user=self.admin)
+
+    def test_eliminar_inactiva_sin_borrar_registro(self):
+        res = self.client.patch(
+            reverse("user-detail", args=[self.usuario.id]),
+            {"is_active": False},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.usuario.refresh_from_db()
+        self.assertFalse(self.usuario.is_active)
+        self.assertTrue(User.objects.filter(pk=self.usuario.pk).exists())
+
+        listado = self.client.get(reverse("user-list"))
+        ids = {u["id"] for u in listado.data}
+        self.assertNotIn(self.usuario.id, ids)
+
+    def test_respeta_bloqueo_por_equipo(self):
+        Equipo.objects.create(
+            nombre="Equipo Bloqueo Baja", lider=self.usuario
+        )
+        res = self.client.patch(
+            reverse("user-detail", args=[self.usuario.id]),
+            {"is_active": False},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST, res.data)
+        self.usuario.refresh_from_db()
+        self.assertTrue(self.usuario.is_active)

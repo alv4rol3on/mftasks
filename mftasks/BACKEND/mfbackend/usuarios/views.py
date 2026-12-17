@@ -468,7 +468,7 @@ class NivelViewSet(ModelViewSet):
         # No se puede inactivar un nivel que aún tiene usuarios asignados.
         if request.data.get("activo") is False:
             nivel = self.get_object()
-            cantidad = nivel.usuarios.count()
+            cantidad = nivel.usuarios.filter(usuario__is_active=True).count()
             if cantidad:
                 return Response(
                     {"detail": f"Hay {cantidad} usuario(s) con este nivel."},

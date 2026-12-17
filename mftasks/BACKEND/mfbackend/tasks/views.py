@@ -37,6 +37,7 @@ from usuarios.permissions import (
     ids_equipos_aprobables,
     puede_ver_solicitudes_como_superior,
     ids_usuarios_niveles_subordinados,
+    ids_subcampanas_permitidas,
 )
 
 from .models import (
@@ -313,6 +314,16 @@ class TaskViewSet(viewsets.ModelViewSet):
             .order_by("-fecha_creacion")
         )
 
+        # El detalle navegable /tareas/<solicitud> es exclusivo del admin y
+        # de los miembros/líder del equipo asignado. El solicitante y otros
+        # usuarios consultan la solicitud desde sus respectivos modales.
+        if self.action == "retrieve":
+            if es_administrador(user):
+                return base_qs
+            return base_qs.filter(
+                equipo_id__in=ids_equipos_visibles(user)
+            ).distinct()
+
         # Pestaña "Mis solicitudes": requiere permiso del nivel efectivo.
         # Pestaña "Mis solicitudes": cualquier usuario activo
         # puede consultar sus propias solicitudes.
@@ -345,9 +356,30 @@ class TaskViewSet(viewsets.ModelViewSet):
             # al nivel efectivo del usuario que consulta.
             ids_usuarios = ids_usuarios_niveles_subordinados(user)
 
-            # Mostrar únicamente solicitudes creadas por esos usuarios.
+            # Mostrar únicamente solicitudes creadas por esos usuarios y
+            # limitadas a las subcampañas con permiso del usuario.
+            ids_subcampanas = ids_subcampanas_permitidas(user)
+
+            if not ids_usuarios or not ids_subcampanas:
+                return base_qs.none()
+
             return base_qs.filter(
-                solicitante_id__in=ids_usuarios
+                solicitante_id__in=ids_usuarios,
+                subcampana_id__in=ids_subcampanas,
+            ).distinct()
+
+        # En /tareas (listado normal) cada usuario solo ve las solicitudes
+        # cuyo equipo está a su cargo: lidera o integra activamente.
+        if (
+            self.action == "list"
+            and self.request.query_params.get("bandeja") not in (
+                "1",
+                "true",
+                "yes",
+            )
+        ):
+            return base_qs.filter(
+                equipo_id__in=ids_equipos_visibles(user)
             ).distinct()
 
         # =========================================================
@@ -367,6 +399,17 @@ class TaskViewSet(viewsets.ModelViewSet):
         # solicitud; en listados solo aparece en "Mis solicitudes".
         if self.action != "list":
             condicion |= Q(solicitante=user)
+
+            # Los superiores con el permiso habilitado pueden consultar en
+            # solo lectura las solicitudes visibles en su Centro.
+            if puede_ver_solicitudes_como_superior(user):
+                ids_usuarios_superior = ids_usuarios_niveles_subordinados(user)
+                ids_subcampanas_superior = ids_subcampanas_permitidas(user)
+                if ids_usuarios_superior and ids_subcampanas_superior:
+                    condicion |= Q(
+                        solicitante_id__in=ids_usuarios_superior,
+                        subcampana_id__in=ids_subcampanas_superior,
+                    )
 
         if equipos_aprobables:
             ids_subcampanas = set(
@@ -396,29 +439,7 @@ class TaskViewSet(viewsets.ModelViewSet):
                     )
                 )
 
-        queryset = base_qs.filter(condicion).distinct()
-
-        # En el listado habitual de /tareas, excluir solicitudes
-        # creadas por usuarios de niveles inferiores.
-        #
-        # Estas solicitudes solo aparecerán al activar vista_superior=1.
-        # La bandeja de aprobación conserva su comportamiento independiente.
-        if (
-            self.action == "list"
-            and self.request.query_params.get("bandeja") not in (
-                "1",
-                "true",
-                "yes",
-            )
-        ):
-            ids_usuarios_subordinados = ids_usuarios_niveles_subordinados(user)
-
-            if ids_usuarios_subordinados:
-                queryset = queryset.exclude(
-                    solicitante_id__in=ids_usuarios_subordinados
-                )
-
-        return queryset
+        return base_qs.filter(condicion).distinct()
 
     def filter_queryset(self, queryset):
         """Filtros opcionales de listado: search, estado, fecha, exclusión de en espera y antigüedad."""
@@ -1233,7 +1254,10 @@ class TaskViewSet(viewsets.ModelViewSet):
         equipo = tarea.equipo
 
         miembros_qs = excluir_no_disponibles(
-            equipo.miembros.filter(estado=EquipoMiembro.EstadoMiembro.ACTIVO),
+            equipo.miembros.filter(
+                estado=EquipoMiembro.EstadoMiembro.ACTIVO,
+                usuario__is_active=True,
+            ),
             prefix="usuario",
         )
         miembros_ids = set(
@@ -1502,7 +1526,10 @@ class TaskViewSet(viewsets.ModelViewSet):
         equipo = tarea.equipo
 
         miembros_qs = excluir_no_disponibles(
-            equipo.miembros.filter(estado=EquipoMiembro.EstadoMiembro.ACTIVO),
+            equipo.miembros.filter(
+                estado=EquipoMiembro.EstadoMiembro.ACTIVO,
+                usuario__is_active=True,
+            ),
             prefix="usuario",
         )
         miembros_ids = set(
@@ -2470,7 +2497,8 @@ class TaskViewSet(viewsets.ModelViewSet):
         miembros_activos = set(
             excluir_no_disponibles(
                 equipo.miembros.filter(
-                    estado=EquipoMiembro.EstadoMiembro.ACTIVO
+                    estado=EquipoMiembro.EstadoMiembro.ACTIVO,
+                    usuario__is_active=True,
                 ),
                 prefix="usuario",
             ).values_list("usuario_id", flat=True)

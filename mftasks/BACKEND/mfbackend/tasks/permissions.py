@@ -5,6 +5,9 @@ from usuarios.permissions import (
     ids_equipos_visibles,
     es_lider_del_equipo,
     es_aprobador_del_equipo,
+    puede_ver_solicitudes_como_superior,
+    ids_usuarios_niveles_subordinados,
+    ids_subcampanas_permitidas,
 )
 from usuarios.jerarquia import nivel_efectivo, cadena_aprobacion
 from usuarios.models import EquipoMiembro
@@ -91,6 +94,15 @@ def puede_observar_tarea(user, tarea):
     # Aprobador jerárquico del equipo (incluye equipos con autoaprobación).
     if es_aprobador_del_equipo(user, tarea.equipo):
         return tiene_permiso_subcampana(user, tarea.subcampana)
+
+    # Superior con permiso de visualización: solo lectura de solicitudes de
+    # niveles inferiores dentro de sus subcampañas permitidas.
+    if puede_ver_solicitudes_como_superior(user):
+        if (
+            tarea.solicitante_id in ids_usuarios_niveles_subordinados(user)
+            and tarea.subcampana_id in ids_subcampanas_permitidas(user)
+        ):
+            return True
 
     return False
 

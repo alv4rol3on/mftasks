@@ -1482,7 +1482,14 @@ class AprobacionPorEquipoTestCase(APITestCase):
 
     def test_aprobador_ve_solicitudes_del_equipo(self):
         self.client.force_authenticate(user=self.gerente)
+
+        # En el listado normal de /tareas solo ve solicitudes de su equipo.
         res = self.client.get(reverse("task-list"))
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertNotIn(self.tarea.id, {t["id"] for t in res.data})
+
+        # En la bandeja de aprobaciones conserva la visibilidad por jerarquía.
+        res = self.client.get(reverse("task-list"), {"bandeja": "1"})
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertIn(self.tarea.id, {t["id"] for t in res.data})
 
@@ -1501,12 +1508,18 @@ class AprobacionPorEquipoTestCase(APITestCase):
 
         self.client.force_authenticate(user=self.gerente)
 
-        res = self.client.get(reverse("task-list"), {"subcampana": self.sub.id})
+        res = self.client.get(
+            reverse("task-list"),
+            {"bandeja": "1", "subcampana": self.sub.id},
+        )
         ids = {t["id"] for t in res.data}
         self.assertIn(self.tarea.id, ids)
         self.assertNotIn(tarea_otra.id, ids)
 
-        res = self.client.get(reverse("task-list"), {"campana": otra_campana.id})
+        res = self.client.get(
+            reverse("task-list"),
+            {"bandeja": "1", "campana": otra_campana.id},
+        )
         ids = {t["id"] for t in res.data}
         self.assertIn(tarea_otra.id, ids)
         self.assertNotIn(self.tarea.id, ids)
@@ -1633,13 +1646,26 @@ class AprobacionPorEquipoTestCase(APITestCase):
         tarea.refresh_from_db()
         self.assertEqual(tarea.estado, Tarea.Estado.APROBADO)
 
-    def test_superior_ve_tareas_en_desarrollo_del_equipo(self):
+    def test_tareas_solo_muestran_solicitudes_del_equipo_propio(self):
         lider_auto, tarea = self._crear_equipo_auto("Equipo Auto Desarrollo")
         self.client.force_authenticate(user=lider_auto)
         res = self.client.post(reverse("task-aprobar", args=[tarea.id]))
         self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
 
+        # El superior no integra el equipo asignado: no aparece en /tareas.
         self.client.force_authenticate(user=self.jefe)
+        res = self.client.get(
+            reverse("task-list"),
+            {
+                "estado": ["APROBADO", "EN_DESARROLLO"],
+                "excluir_espera": "1",
+            },
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertNotIn(tarea.id, {t["id"] for t in res.data})
+
+        # El líder del equipo sí la ve en su listado normal y en su detalle.
+        self.client.force_authenticate(user=lider_auto)
         res = self.client.get(
             reverse("task-list"),
             {
@@ -1973,3 +1999,85 @@ class CatalogosTareaTestCase(APITestCase):
         self.assertTrue(
             {"BAJA", "MEDIA", "ALTA", "URGENTE"}.issubset(codigos)
         )
+
+class CentroSolicitudesSuperiorTestCase(APITestCase):
+
+    def setUp(self):
+        self.campana = Campana.objects.create(
+            nombre="Campana Centro Sup", codigo="CAMP_CENTRO_SUP"
+        )
+        self.sub_permitida = SubCampana.objects.create(
+            campana=self.campana, nombre="Sub Permitida", codigo="SUB_PERM"
+        )
+        self.sub_no_permitida = SubCampana.objects.create(
+            campana=self.campana, nombre="Sub No Permitida", codigo="SUB_NO_PERM"
+        )
+
+        self.superior = _crear_usuario("superior-centro@empresa.com")
+        _asignar_rol(self.superior, "JEFE")
+        self.subordinado = _crear_usuario("subordinado-centro@empresa.com")
+        _asignar_rol(self.subordinado, "GTR")
+
+        nivel_superior = UserNivel.objects.select_related("nivel").get(
+            usuario=self.superior
+        ).nivel
+        nivel_superior.ver_solicitudes_como_superior = True
+        nivel_superior.save(update_fields=["ver_solicitudes_como_superior"])
+
+        PermisoCampana.objects.create(
+            usuario=self.superior, subcampana=self.sub_permitida
+        )
+
+        self.equipo = Equipo.objects.create(
+            nombre="Equipo Centro Sup", lider=self.subordinado
+        )
+        self.tarea_permitida = Tarea.objects.create(
+            asunto="Visible por subcampana",
+            descripcion="d",
+            subcampana=self.sub_permitida,
+            equipo=self.equipo,
+            solicitante=self.subordinado,
+        )
+        self.tarea_no_permitida = Tarea.objects.create(
+            asunto="Fuera de subcampana",
+            descripcion="d",
+            subcampana=self.sub_no_permitida,
+            equipo=self.equipo,
+            solicitante=self.subordinado,
+        )
+
+    def test_vista_superior_filtra_por_subcampania_permitida(self):
+        self.client.force_authenticate(user=self.superior)
+        res = self.client.get(reverse("task-list"), {"vista_superior": "1"})
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        ids = {t["id"] for t in res.data}
+        self.assertIn(self.tarea_permitida.id, ids)
+        self.assertNotIn(self.tarea_no_permitida.id, ids)
+
+    def test_vista_superior_requiere_permiso_del_nivel(self):
+        nivel_superior = UserNivel.objects.select_related("nivel").get(
+            usuario=self.superior
+        ).nivel
+        nivel_superior.ver_solicitudes_como_superior = False
+        nivel_superior.save(update_fields=["ver_solicitudes_como_superior"])
+
+        self.client.force_authenticate(user=self.superior)
+        res = self.client.get(reverse("task-list"), {"vista_superior": "1"})
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(res.data), 0)
+
+    def test_superior_no_accede_al_detalle_pero_si_al_historial_de_su_centro(self):
+        self.client.force_authenticate(user=self.superior)
+        detalle = self.client.get(
+            reverse("task-detail", args=[self.tarea_permitida.id])
+        )
+        self.assertEqual(detalle.status_code, status.HTTP_404_NOT_FOUND)
+        logs = self.client.get(
+            reverse("task-logs", args=[self.tarea_permitida.id])
+        )
+        self.assertEqual(logs.status_code, status.HTTP_200_OK)
+
+        detalle_ajeno = self.client.get(
+            reverse("task-detail", args=[self.tarea_no_permitida.id])
+        )
+        self.assertEqual(detalle_ajeno.status_code, status.HTTP_404_NOT_FOUND)

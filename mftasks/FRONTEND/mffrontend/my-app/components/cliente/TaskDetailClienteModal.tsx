@@ -45,6 +45,7 @@ type Props = {
   tarea: Task | null;
   onClose: () => void;
   onRefresh: () => void | Promise<void>;
+  soloLectura?: boolean;
 };
 
 type Accion = "cancelar" | "informacion" | "confirmar" | "reabrir" | null;
@@ -65,7 +66,12 @@ type CierreTarea = {
   archivos: ArchivoCierre[];
 };
 
-export default function TaskDetailClienteModal({ tarea, onClose, onRefresh }: Props) {
+export default function TaskDetailClienteModal({
+  tarea,
+  onClose,
+  onRefresh,
+  soloLectura = false,
+}: Props) {
   const [tab, setTab] = useState<"detalle" | "historial" | "informacion" | "cierre">("detalle");
   const [accion, setAccion] = useState<Accion>(null);
   const [descargando, setDescargando] = useState(false);
@@ -194,7 +200,8 @@ export default function TaskDetailClienteModal({ tarea, onClose, onRefresh }: Pr
       }}
     >
 
-      {puedeCancelar &&
+      {!soloLectura &&
+        puedeCancelar &&
         (tarea.estado === "EN_ESPERA_SUPERIORES" ||
           tarea.estado === "EN_ESPERA_EQUIPO") && (
           <button
@@ -344,7 +351,7 @@ export default function TaskDetailClienteModal({ tarea, onClose, onRefresh }: Pr
                       </p>
                     )}
 
-                  {(puedeConfirmar || puedeReabrir) && (
+                  {!soloLectura && (puedeConfirmar || puedeReabrir) && (
                     <div
                       style={{
                         display: "flex",
@@ -573,7 +580,9 @@ export default function TaskDetailClienteModal({ tarea, onClose, onRefresh }: Pr
                 subtitulo="Notas y archivos que agregaste después de crear la solicitud."
                 mostrarAutor={false}
                 headerAction={
-                  puedeAgregarInfo && tarea.estado !== "SOLUCIONADO" ? (
+                  !soloLectura &&
+                  puedeAgregarInfo &&
+                  tarea.estado !== "SOLUCIONADO" ? (
                     <button
                       type="button"
                       onClick={() => setAccion("informacion")}

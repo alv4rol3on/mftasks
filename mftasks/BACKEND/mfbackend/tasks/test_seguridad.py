@@ -290,3 +290,150 @@ class CuotaImagenesTestCase(_BaseTareas):
         self.assertEqual(
             segunda.status_code, status.HTTP_400_BAD_REQUEST, segunda.data
         )
+
+class DetalleTareaSoloEquipoTestCase(APITestCase):
+
+    def setUp(self):
+        self.admin = _crear_usuario(
+            "admin-detalle@empresa.com",
+            tipo_usuario=TipoUsuario.ADMINISTRADOR,
+        )
+        self.lider = _crear_usuario("lider-detalle@empresa.com")
+        self.miembro = _crear_usuario("miembro-detalle@empresa.com")
+        self.solicitante = _crear_usuario("solicitante-detalle@empresa.com")
+        self.ajeno = _crear_usuario("ajeno-detalle@empresa.com")
+
+        campana = Campana.objects.create(
+            nombre="Campana Detalle", codigo="CAMP_DETALLE"
+        )
+        self.sub = SubCampana.objects.create(
+            campana=campana, nombre="Sub Detalle", codigo="SUB_DETALLE"
+        )
+        self.equipo = Equipo.objects.create(
+            nombre="Equipo Detalle", lider=self.lider
+        )
+        EquipoMiembro.objects.create(
+            equipo=self.equipo,
+            usuario=self.miembro,
+            estado=EquipoMiembro.EstadoMiembro.ACTIVO,
+        )
+        self.tarea = Tarea.objects.create(
+            asunto="Solicitud Detalle",
+            descripcion="d",
+            subcampana=self.sub,
+            estado=Tarea.Estado.EN_DESARROLLO,
+            equipo=self.equipo,
+            solicitante=self.solicitante,
+        )
+
+    def _detalle(self, usuario):
+        self.client.force_authenticate(user=usuario)
+        return self.client.get(
+            reverse("task-detail", args=[self.tarea.id])
+        )
+
+    def test_admin_lider_y_miembro_acceden_al_detalle(self):
+        for usuario in (self.admin, self.lider, self.miembro):
+            res = self._detalle(usuario)
+            self.assertEqual(res.status_code, status.HTTP_200_OK, usuario.email)
+
+    def test_solicitante_no_miembro_no_accede_al_detalle(self):
+        res = self._detalle(self.solicitante)
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_usuario_ajeno_no_accede_al_detalle(self):
+        res = self._detalle(self.ajeno)
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_solicitante_mantiene_acceso_al_historial_del_modal(self):
+        self.client.force_authenticate(user=self.solicitante)
+        res = self.client.get(reverse("task-logs", args=[self.tarea.id]))
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+class TareasSoloEquipoPropioTestCase(APITestCase):
+
+    def setUp(self):
+        self.campana = Campana.objects.create(
+            nombre="Campana Tareas Equipo", codigo="CAMP_TAREAS_EQ"
+        )
+        self.sub = SubCampana.objects.create(
+            campana=self.campana,
+            nombre="Sub Tareas Equipo",
+            codigo="SUB_TAREAS_EQ",
+        )
+        self.lider = _crear_usuario("lider-tareas-eq@empresa.com")
+        self.miembro = _crear_usuario("miembro-tareas-eq@empresa.com")
+        self.ajeno = _crear_usuario("ajeno-tareas-eq@empresa.com")
+        self.otro_equipo = Equipo.objects.create(
+            nombre="Equipo Tareas Ajeno", lider=self.ajeno
+        )
+        self.equipo = Equipo.objects.create(
+            nombre="Equipo Tareas Propio", lider=self.lider
+        )
+        EquipoMiembro.objects.create(
+            equipo=self.equipo,
+            usuario=self.miembro,
+            estado=EquipoMiembro.EstadoMiembro.ACTIVO,
+        )
+        self.tareas = [
+            Tarea.objects.create(
+                asunto=f"Solicitud {estado}",
+                descripcion="d",
+                subcampana=self.sub,
+                estado=estado,
+                equipo=self.equipo,
+                solicitante=self.lider,
+            )
+            for estado in (
+                Tarea.Estado.APROBADO,
+                Tarea.Estado.EN_DESARROLLO,
+                Tarea.Estado.SOLUCIONADO,
+            )
+        ]
+        self.tarea_ajena = Tarea.objects.create(
+            asunto="Solicitud ajena",
+            descripcion="d",
+            subcampana=self.sub,
+            estado=Tarea.Estado.EN_DESARROLLO,
+            equipo=self.otro_equipo,
+            solicitante=self.ajeno,
+        )
+        self.params = {
+            "estado": [
+                Tarea.Estado.APROBADO,
+                Tarea.Estado.EN_DESARROLLO,
+                Tarea.Estado.SOLUCIONADO,
+            ],
+            "excluir_espera": "1",
+        }
+
+    def test_miembro_solo_ve_solicitudes_de_su_equipo_y_puede_abrir_detalle(self):
+        self.client.force_authenticate(user=self.miembro)
+        res = self.client.get(reverse("task-list"), self.params)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        ids = {t["id"] for t in res.data}
+        self.assertEqual(ids, {t.id for t in self.tareas})
+        self.assertNotIn(self.tarea_ajena.id, ids)
+
+        for tarea in self.tareas:
+            detalle = self.client.get(
+                reverse("task-detail", args=[tarea.id])
+            )
+            self.assertEqual(detalle.status_code, status.HTTP_200_OK)
+
+    def test_usuario_ajeno_no_ve_ni_accede_a_solicitudes_de_otro_equipo(self):
+        self.client.force_authenticate(user=self.ajeno)
+        res = self.client.get(reverse("task-list"), self.params)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        ids = {t["id"] for t in res.data}
+        self.assertEqual(ids, {self.tarea_ajena.id})
+        self.assertTrue(ids.isdisjoint({t.id for t in self.tareas}))
+        for tarea in self.tareas:
+            detalle = self.client.get(
+                reverse("task-detail", args=[tarea.id])
+            )
+            self.assertEqual(detalle.status_code, status.HTTP_404_NOT_FOUND)
+        detalle_propio = self.client.get(
+            reverse("task-detail", args=[self.tarea_ajena.id])
+        )
+        self.assertEqual(detalle_propio.status_code, status.HTTP_200_OK)

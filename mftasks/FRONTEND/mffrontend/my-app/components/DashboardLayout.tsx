@@ -39,6 +39,7 @@ function tituloParaRuta(pathname: string): string | null {
   if (pathname.startsWith("/tareas/")) return "Detalle de tarea · MF Tasks";
   if (pathname.startsWith("/tareas")) return "Tareas en desarrollo · MF Tasks";
   if (pathname.startsWith("/solicitudes")) return "Solicitudes · MF Tasks";
+  if (pathname.startsWith("/centro-solicitudes")) return "Centro de solicitudes · MF Tasks";
   if (pathname.startsWith("/equipos")) return "Equipos · MF Tasks";
   if (pathname.startsWith("/perfil")) return "Perfil · MF Tasks";
   if (pathname.startsWith("/mis-solicitudes")) {

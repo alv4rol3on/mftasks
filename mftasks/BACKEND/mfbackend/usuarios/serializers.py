@@ -27,7 +27,7 @@ class NivelSerializer(serializers.ModelSerializer):
         read_only_fields = ["nombre", "es_sistema", "superior"]
 
     def get_usuarios_count(self, obj):
-        return obj.usuarios.count()
+        return obj.usuarios.filter(usuario__is_active=True).count()
 
     def get_tiene_subordinados(self, obj):
         return obj.subordinados.exists()
@@ -690,7 +690,10 @@ class EquipoDetailSerializer(serializers.ModelSerializer):
 
     def get_miembros(self, obj):
         request = self.context.get("request")
-        qs = obj.miembros.select_related("usuario", "usuario__disponibilidad").all()
+        qs = (
+            obj.miembros.select_related("usuario", "usuario__disponibilidad")
+            .filter(usuario__is_active=True)
+        )
         user = getattr(request, "user", None) if request else None
 
         if user and not user.is_authenticated:
@@ -718,6 +721,7 @@ class EquipoDetailSerializer(serializers.ModelSerializer):
         """Cantidad de miembros activos, visible incluso para clientes."""
         return obj.miembros.filter(
             estado=EquipoMiembro.EstadoMiembro.ACTIVO,
+            usuario__is_active=True,
         ).count()
 
     def get_puedo_gestionar(self, obj):

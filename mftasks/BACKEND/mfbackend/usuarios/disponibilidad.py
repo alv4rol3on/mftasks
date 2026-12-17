@@ -23,7 +23,7 @@ def excluir_no_disponibles(queryset, prefix="usuario", fecha=None):
 
 
 def esta_disponible(usuario, fecha=None):
-    if usuario is None:
+    if usuario is None or not getattr(usuario, "is_active", True):
         return False
 
     try:

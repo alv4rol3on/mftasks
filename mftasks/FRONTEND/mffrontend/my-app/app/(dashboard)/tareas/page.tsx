@@ -21,25 +21,11 @@ import {
   ESTADOS_SOLICITUD_CERRADAS_POR_DEFECTO,
   ESTADOS_TAREA_POR_DEFECTO,
   OPCIONES_ESTADO_TAREA_CERRADAS,
-  OPCIONES_ESTADO_SOLICITUD,
   estadosIguales,
   normalizarEstados,
 } from "@/lib/estadosTarea";
 import type { EstadoFiltro, FiltrosTareas } from "@/lib/services/tareasService";
-import type { OpcionEstado } from "@/lib/estadosTarea";
 import styles from "./Tareas.module.css";
-
-
-
-// Catálogo completo de estados para la vista de solicitudes de subordinados.
-// Se agrega APROBADO porque no forma parte de OPCIONES_ESTADO_SOLICITUD.
-const OPCIONES_ESTADO_SUBORDINADOS: OpcionEstado[] = [
-  { value: "APROBADO", label: "Aprobado" },
-  ...OPCIONES_ESTADO_SOLICITUD,
-];
-
-const ESTADOS_SUBORDINADOS_POR_DEFECTO: EstadoFiltro[] =
-  OPCIONES_ESTADO_SUBORDINADOS.map((opcion) => opcion.value);
 
 type FiltrosGuardados = {
   version: 2;
@@ -58,7 +44,7 @@ type FiltrosGuardados = {
 export default function TareasPage() {
   const { eventos, subtareaEventos, observarTarea, dejarDeObservarTarea, wsDisponible } = useTasksWebSocket();
   const [tab, setTab] = useState<
-    "aprobadas" | "desarrollo" | "cerradas" | "subordinados"
+    "aprobadas" | "desarrollo" | "cerradas"
   >("desarrollo");
   const [busqueda, setBusqueda] = useState("");
   const [filtroEstado, setFiltroEstado] = useState<EstadoFiltro[]>(
@@ -73,8 +59,6 @@ export default function TareasPage() {
   const [filtroPrioridad, setFiltroPrioridad] = useState("");
   const [hidratado, setHidratado] = useState(false);
 
-  const puedeVerSolicitudesComoSuperior =
-    getUsuarioActual()?.ver_solicitudes_como_superior === true;
   const usuarioId = useMemo(() => getUsuarioActual()?.id ?? null, []);
   const claveFiltros = useMemo(
     () => clavePersistencia("tareas:filtros", usuarioId),
@@ -97,21 +81,6 @@ export default function TareasPage() {
     () => clavePersistencia("tareas:filtros:cerradas", usuarioId),
     [usuarioId]
   );
-
-  // Filtros independientes de la pestaña "Solicitudes de subordinados".
-  const [busquedaSubordinados, setBusquedaSubordinados] = useState("");
-  const [filtroEstadoSubordinados, setFiltroEstadoSubordinados] =
-    useState<EstadoFiltro[]>(ESTADOS_SUBORDINADOS_POR_DEFECTO);
-  const [desdeSubordinados, setDesdeSubordinados] = useState(rangoInicial.desde);
-  const [hastaSubordinados, setHastaSubordinados] = useState(rangoInicial.hasta);
-  const [filtroEntidadSubordinados, setFiltroEntidadSubordinados] =
-    useState<number | "">("");
-  const [filtroCampanaSubordinados, setFiltroCampanaSubordinados] =
-    useState<number | "">("");
-  const [filtroSubcampanaSubordinados, setFiltroSubcampanaSubordinados] =
-    useState<number | "">("");
-  const [filtroPrioridadSubordinados, setFiltroPrioridadSubordinados] =
-    useState("");
 
   const filtros = useMemo<FiltrosTareas>(
     () => ({
@@ -138,41 +107,6 @@ export default function TareasPage() {
   const { tareas, cargando, error, cargar, setTareas } = useTareas(
     filtros,
     hidratado
-  );
-
-  // Consulta independiente de solicitudes de usuarios subordinados.
-  const filtrosSubordinados = useMemo<FiltrosTareas>(
-    () => ({
-      busqueda: busquedaSubordinados,
-      estado: filtroEstadoSubordinados,
-      desde: desdeSubordinados,
-      hasta: hastaSubordinados,
-      entidad: filtroEntidadSubordinados,
-      campana: filtroCampanaSubordinados,
-      subcampana: filtroSubcampanaSubordinados,
-      prioridad: filtroPrioridadSubordinados,
-      vistaSuperior: true,
-    }),
-    [
-      busquedaSubordinados,
-      filtroEstadoSubordinados,
-      desdeSubordinados,
-      hastaSubordinados,
-      filtroEntidadSubordinados,
-      filtroCampanaSubordinados,
-      filtroSubcampanaSubordinados,
-      filtroPrioridadSubordinados,
-    ]
-  );
-
-  const {
-    tareas: tareasSubordinados,
-    cargando: cargandoSubordinados,
-    error: errorSubordinados,
-    cargar: cargarSubordinados,
-  } = useTareas(
-    filtrosSubordinados,
-    hidratado && puedeVerSolicitudesComoSuperior
   );
 
   const filtrosCerradas = useMemo<FiltrosTareas>(
@@ -210,26 +144,6 @@ export default function TareasPage() {
     error: errorCerradas,
     cargar: cargarCerradas,
   } = useTareas(filtrosCerradas, hidratado && hidratadoCerradas);
-
-  // Mantiene actualizada la tabla de cerradas aunque no se observen por WebSocket.
-  useEffect(() => {
-    if (
-      !hidratado ||
-      !puedeVerSolicitudesComoSuperior ||
-      wsDisponible
-    ) return;
-
-    const intervalo = setInterval(() => {
-      void cargarSubordinados();
-    }, 30000);
-
-    return () => clearInterval(intervalo);
-  }, [
-    hidratado,
-    puedeVerSolicitudesComoSuperior,
-    wsDisponible,
-    cargarSubordinados,
-  ]);
 
   // Mantiene actualizada la tabla de aprobadas incluso cuando los WebSockets
   // están disponibles; así se reflejan los cambios de estado sin esperar
@@ -471,58 +385,6 @@ export default function TareasPage() {
     );
   };
 
-  const handleEstadoChangeSubordinados = (estado: EstadoFiltro[]) => {
-    setFiltroEstadoSubordinados(
-      normalizarEstados(estado, OPCIONES_ESTADO_SUBORDINADOS)
-    );
-  };
-
-  const hayFiltrosSubordinados =
-    !estadosIguales(
-      filtroEstadoSubordinados,
-      ESTADOS_SUBORDINADOS_POR_DEFECTO
-    ) ||
-    !!busquedaSubordinados ||
-    desdeSubordinados !== rangoDefecto.desde ||
-    hastaSubordinados !== rangoDefecto.hasta ||
-    filtroEntidadSubordinados !== "" ||
-    filtroCampanaSubordinados !== "" ||
-    filtroSubcampanaSubordinados !== "" ||
-    filtroPrioridadSubordinados !== "";
-
-  const handleBuscarSubordinados = (e: React.FormEvent) => {
-    e.preventDefault();
-    void cargarSubordinados({
-      busqueda: busquedaSubordinados,
-      vistaSuperior: true,
-    });
-  };
-
-  const limpiarFiltrosSubordinados = () => {
-    const r = rangoFechasPorDefecto();
-
-    setFiltroEstadoSubordinados(ESTADOS_SUBORDINADOS_POR_DEFECTO);
-    setDesdeSubordinados(r.desde);
-    setHastaSubordinados(r.hasta);
-    setBusquedaSubordinados("");
-    setFiltroEntidadSubordinados("");
-    setFiltroCampanaSubordinados("");
-    setFiltroSubcampanaSubordinados("");
-    setFiltroPrioridadSubordinados("");
-
-    void cargarSubordinados({
-      busqueda: "",
-      estado: ESTADOS_SUBORDINADOS_POR_DEFECTO,
-      desde: r.desde,
-      hasta: r.hasta,
-      entidad: "",
-      campana: "",
-      subcampana: "",
-      prioridad: "",
-      vistaSuperior: true,
-    });
-  };
-
   useEffect(() => {
     const ids = idsTareasKey
       ? idsTareasKey.split(",").map(Number)
@@ -622,15 +484,10 @@ export default function TareasPage() {
           { id: "aprobadas", label: "Solicitudes aprobadas" },
           { id: "desarrollo", label: "En desarrollo" },
           { id: "cerradas", label: "Cerradas" },
-          ...(puedeVerSolicitudesComoSuperior
-            ? [{ id: "subordinados", label: "Ver solicitudes como superior" }]
-            : []),
         ]}
         value={tab}
         onChange={(id) =>
-          setTab(
-            id as "aprobadas" | "desarrollo" | "cerradas" | "subordinados"
-          )
+          setTab(id as "aprobadas" | "desarrollo" | "cerradas")
         }
       />
 
@@ -818,103 +675,6 @@ export default function TareasPage() {
                   <div>
                     <strong>No hay solicitudes cerradas</strong>
                     <p>Ajusta los filtros o el rango de fechas para ver cierres anteriores.</p>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {tab === "subordinados" && puedeVerSolicitudesComoSuperior && (
-        <section className={styles.taskSection}>
-          <header className={styles.pageHeader}>
-            <div>
-              <p className={styles.subtitle}>
-                Solicitudes creadas por usuarios de niveles inferiores
-                dentro de tu jerarquía organizacional.
-              </p>
-            </div>
-          </header>
-
-          <div className={styles.taskLayout}>
-            <div className={styles.filtersContainer}>
-              <TaskFilters
-                entidadId={filtroEntidadSubordinados}
-                onEntidadChange={setFiltroEntidadSubordinados}
-                campanaId={filtroCampanaSubordinados}
-                subcampanaId={filtroSubcampanaSubordinados}
-                onCampanaChange={({ campanaId, subcampanaId }) => {
-                  setFiltroCampanaSubordinados(campanaId);
-                  setFiltroSubcampanaSubordinados(subcampanaId);
-                }}
-                estado={filtroEstadoSubordinados}
-                onEstadoChange={handleEstadoChangeSubordinados}
-                opcionesEstado={OPCIONES_ESTADO_SUBORDINADOS}
-                prioridad={filtroPrioridadSubordinados}
-                onPrioridadChange={setFiltroPrioridadSubordinados}
-                desde={desdeSubordinados}
-                onDesdeChange={setDesdeSubordinados}
-                hasta={hastaSubordinados}
-                onHastaChange={setHastaSubordinados}
-                busqueda={busquedaSubordinados}
-                onBusquedaChange={setBusquedaSubordinados}
-                onBuscar={handleBuscarSubordinados}
-                onLimpiar={limpiarFiltrosSubordinados}
-                hayFiltros={hayFiltrosSubordinados}
-              />
-            </div>
-
-            <div className={styles.taskContent}>
-              {errorSubordinados && tareasSubordinados.length > 0 && (
-                <div className={styles.inlineError} role="alert">
-                  {errorSubordinados}
-                </div>
-              )}
-
-              {cargandoSubordinados && tareasSubordinados.length === 0 ? (
-                <div
-                  className={styles.loadingPanel}
-                  aria-label="Cargando solicitudes de subordinados"
-                >
-                  <span className={styles.srOnly}>
-                    Cargando solicitudes de subordinados…
-                  </span>
-                  <div className={styles.skeletonRow} />
-                  <div className={styles.skeletonRow} />
-                  <div className={styles.skeletonRow} />
-                </div>
-              ) : errorSubordinados && tareasSubordinados.length === 0 ? (
-                <div
-                  className={`${styles.statePanel} ${styles.errorPanel}`}
-                  role="alert"
-                >
-                  <div>
-                    <strong>
-                      No se pudieron cargar las solicitudes de subordinados
-                    </strong>
-                    <p>{errorSubordinados}</p>
-                    <button
-                      type="button"
-                      className={styles.retryButton}
-                      onClick={() => void cargarSubordinados()}
-                    >
-                      Reintentar
-                    </button>
-                  </div>
-                </div>
-              ) : tareasSubordinados.length > 0 ? (
-                <TaskTableEnDesarrollo
-                  tareas={tareasSubordinados}
-                  soloLectura
-                />
-              ) : (
-                <div className={styles.statePanel}>
-                  <div>
-                    <strong>No hay solicitudes de subordinados</strong>
-                    <p>
-                      No se encontraron solicitudes que coincidan con los filtros seleccionados.
-                    </p>
                   </div>
                 </div>
               )}
