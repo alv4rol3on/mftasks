@@ -323,7 +323,6 @@ export default function EditarUsuarioModal({
 
 
         <div className={styles.field}>
-          <span>Eliminar usuario</span>
 
           <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 36 }}>
             <button
@@ -340,9 +339,6 @@ export default function EditarUsuarioModal({
               {eliminando ? "Eliminando..." : "Eliminar usuario"}
             </button>
 
-            <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
-              La cuenta quedará inactiva y no podrá iniciar sesión.
-            </span>
           </div>
         </div>
 

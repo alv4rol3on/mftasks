@@ -456,9 +456,6 @@ export default function AjustesSection({ setMsg }: Props) {
               <strong>Importante:</strong>{" "}
               Si una solicitud no recibe respuesta de aprobación o rechazo dentro del plazo,
               será rechazada automáticamente.
-              El plazo se cuenta únicamente durante el horario laboral configurado.
-              Al guardar, las solicitudes ya creadas conservan su plazo; el nuevo
-              plazo se aplica únicamente a las solicitudes nuevas.
             </div>
             <div className={styles.settingsActions}>
               <button
@@ -572,9 +569,6 @@ export default function AjustesSection({ setMsg }: Props) {
               <strong>Importante:</strong>{" "}
               Si el solicitante no confirma ni reabre dentro del plazo, la solicitud
               será confirmada automáticamente como solucionada.
-              El tiempo se cuenta únicamente durante los horarios laborales configurados.
-              Las solicitudes ya creadas conservan su plazo; los cambios aplican
-              únicamente a las solicitudes nuevas.
               Si estableces el valor en 0, la solución se confirma inmediatamente
               y no se permiten reaperturas.
             </div>
@@ -698,12 +692,6 @@ export default function AjustesSection({ setMsg }: Props) {
             </p>
           </div>
 
-        </div>
-
-        <div className={styles.settingsNote}>
-          <strong>Importante:</strong>{" "}
-          Estos horarios se aplican globalmente a los contadores de tareas y
-          subtareas. Los días desactivados no acumulan tiempo laboral.
         </div>
 
         {cargando ? (

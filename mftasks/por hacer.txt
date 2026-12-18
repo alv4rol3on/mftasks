@@ -6,3 +6,23 @@ ingresar a alguno de estos enlaces
 - los filtros de /centro-solicitudes debe ser el mismo de /tareas(incluyendo su posicion en la pantalla) pero se le añade un campo más de filtro llamado "Equipo encargado" 
 - cuando una solicitud es reabierta y posteriormente resuelta, aparece con tiempo tomado en 00:00:00
 debemos corregir eso
+
+
+
+- /tareas seccion en desarrollo no requiere de filtro por fechas
+corregir
+calendarios
+cierre de tickets, reaperturas replantear
+configuración de correo: desde administrador configurar la cuenta que envia los correos
+selectbox de búsqueda y filtro
+arreglar filtros de horas en planificación
+ponerle limite al peso
+la 1ra subtarea no debería tener dependencia
+motivo de reasignación
+pre cierre para el tiempo neto y bruto
+comentar en ajustes sobre el cierre automatico
+corregir días para la reapertura y ticket
+cuando se genera la tarea, usuario único o multiusuario
+prioridad y complejidad
+solicitar otorgar subtarea a usuarios del mismo nivel y grupo
+solicitar pausar tarea por otra de mayor prioridad(debe aparecer tareas asignadas)

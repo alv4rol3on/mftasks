@@ -618,7 +618,7 @@ export default function PermisosSection({ setMsg }: Props) {
           </div>
         </div>
 
-        {selectedUsuarioId !== "" && elegibilidad && (
+        {/*{selectedUsuarioId !== "" && elegibilidad && (
           <div
             style={{
               marginTop: 10,
@@ -641,7 +641,7 @@ export default function PermisosSection({ setMsg }: Props) {
                 : "Sin restricción de subcampañas para este usuario."}
             {cargandoElegibilidad && " (actualizando...)"}
           </div>
-        )}
+        )}*/}
 
         {/* ------------------------------------------------ */}
         {/* RESUMEN DE PERMISOS                             */}
@@ -674,14 +674,14 @@ export default function PermisosSection({ setMsg }: Props) {
                         p.subcampana}
                     </span>
 
-                    <span
+                    {/*<span
                       style={{
                         fontFamily: "monospace",
                         color: "var(--color-text-secondary)",
                       }}
                     >
                       ({p.subcampana})
-                    </span>
+                    </span>*/}
 
                     <button
                       type="button"

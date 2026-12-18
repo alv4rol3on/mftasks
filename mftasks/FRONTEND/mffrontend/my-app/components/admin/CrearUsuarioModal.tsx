@@ -179,9 +179,11 @@ export default function CrearUsuarioModal({
 
         <input
           className={styles.input}
-          placeholder="Telefono "
+          placeholder="Telefono"
           value={form.telefono}
           onChange={(e) => setForm({ ...form, telefono: e.target.value })}
+          inputMode="numeric"
+          maxLength={9}
         />
 
 

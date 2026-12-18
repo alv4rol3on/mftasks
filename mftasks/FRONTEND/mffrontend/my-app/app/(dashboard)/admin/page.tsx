@@ -136,7 +136,7 @@ export default function AdminPage() {
           className={`${styles.tabBtn} ${tab === "ajustes" ? styles.tabBtnActive : ""
             }`}
         >
-          Ajustes
+          Plazos y horarios
         </button>
       </div>
 
