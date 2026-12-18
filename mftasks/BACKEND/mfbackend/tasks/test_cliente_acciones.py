@@ -280,6 +280,13 @@ class ClienteAccionesTestCase(APITestCase):
                 tipo_evento=TareaLog.TipoEvento.REAPERTURA,
             ).exists()
         )
+        self.assertTrue(
+            TareaLog.objects.filter(
+                tarea=tarea,
+                subtarea=anterior,
+                tipo_evento=TareaLog.TipoEvento.INICIO,
+            ).exists()
+        )
 
     def test_lider_aprueba_reapertura_con_fecha_entrega_exacta(self):
         from .services.tiempo_laboral import sumar_dias_habiles
@@ -526,6 +533,13 @@ class ClienteAccionesTestCase(APITestCase):
                 tarea=self.tarea,
                 subtarea=subtarea,
                 tipo_evento=TareaLog.TipoEvento.REAPERTURA,
+            ).exists()
+        )
+        self.assertTrue(
+            TareaLog.objects.filter(
+                tarea=self.tarea,
+                subtarea=subtarea,
+                tipo_evento=TareaLog.TipoEvento.INICIO,
             ).exists()
         )
 

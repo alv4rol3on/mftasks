@@ -1,0 +1,36 @@
+.layout {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+}
+
+.filtersContainer {
+    min-width: 0;
+}
+
+.content {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+}
+
+@media (min-width: 1025px) {
+    .layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 300px;
+        align-items: start;
+        gap: 18px;
+    }
+
+    .filtersContainer {
+        grid-column: 2;
+        grid-row: 1;
+    }
+
+    .content {
+        grid-column: 1;
+        grid-row: 1;
+    }
+}

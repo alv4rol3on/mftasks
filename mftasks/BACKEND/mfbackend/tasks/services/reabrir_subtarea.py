@@ -68,6 +68,16 @@ def reabrir_subtarea(tarea, subtarea, usuario, motivo):
             ]
         )
 
+        registrar_log(
+            tarea=actual_tarea,
+            subtarea=actual,
+            usuario=usuario,
+            tipo_evento=TareaLog.TipoEvento.INICIO,
+            estado_anterior=estado_anterior,
+            estado_nuevo=actual.estado,
+            detalle="Subtarea reabierta en desarrollo.",
+        )
+
         estado_tarea_anterior = actual_tarea.estado
         if actual_tarea.estado in Tarea.ESTADOS_FINALIZADOS:
             actual_tarea.estado = Tarea.Estado.EN_DESARROLLO

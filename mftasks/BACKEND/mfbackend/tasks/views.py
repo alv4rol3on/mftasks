@@ -459,6 +459,13 @@ class TaskViewSet(viewsets.ModelViewSet):
         if subcampana:
             queryset = queryset.filter(subcampana_id=subcampana)
 
+        equipo = params.get("equipo") or params.get("equipo_id")
+        if equipo:
+            try:
+                queryset = queryset.filter(equipo_id=int(equipo))
+            except (TypeError, ValueError):
+                queryset = queryset.none()
+
         if params.get("bandeja") in ("1", "true", "yes"):
             queryset = queryset.filter(
                 estado__in=[

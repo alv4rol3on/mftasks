@@ -18,6 +18,9 @@ type Props = {
     estado: EstadoFiltro[];
     onEstadoChange: (estado: EstadoFiltro[]) => void;
     opcionesEstado?: OpcionEstado[];
+    equipoId?: number | "";
+    onEquipoChange?: (equipoId: number | "") => void;
+    equipos?: { id: number; nombre: string }[];
     prioridad: string;
     onPrioridadChange: (prioridad: string) => void;
     desde: string;
@@ -52,6 +55,9 @@ export default function TaskFilters({
     estado,
     onEstadoChange,
     opcionesEstado,
+    equipoId,
+    onEquipoChange,
+    equipos,
     prioridad,
     onPrioridadChange,
     desde,
@@ -100,6 +106,29 @@ export default function TaskFilters({
                     className={styles.control}
                 />
             </div>
+
+            {onEquipoChange && (
+                <label className={`${styles.field} ${styles.shortField}`}>
+                    <span className={styles.label}>Equipo encargado</span>
+                    <select
+                        value={equipoId ?? ""}
+                        onChange={(e) =>
+                            onEquipoChange(
+                                e.target.value ? Number(e.target.value) : ""
+                            )
+                        }
+                        className={styles.control}
+                        title="Filtrar por equipo encargado"
+                    >
+                        <option value="">Todos</option>
+                        {(equipos ?? []).map((equipo) => (
+                            <option key={equipo.id} value={equipo.id}>
+                                {equipo.nombre}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+            )}
 
             <label className={`${styles.field} ${styles.shortField}`}>
                 <span className={styles.label}>Prioridad</span>

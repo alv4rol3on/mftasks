@@ -293,6 +293,7 @@ def aprobar_reapertura(
             )
             ahora_reactivacion = _ahora()
             for subtarea in anteriores:
+                estado_anterior_sub = subtarea.estado
                 subtarea.activo = True
                 subtarea.fecha_inactivacion = None
                 subtarea.inactivada_por = None
@@ -316,6 +317,15 @@ def aprobar_reapertura(
                         "fecha_fin_standby",
                         "standby_por",
                     ]
+                )
+                registrar_log(
+                    tarea=actual,
+                    subtarea=subtarea,
+                    usuario=usuario,
+                    tipo_evento=TareaLog.TipoEvento.INICIO,
+                    estado_anterior=estado_anterior_sub,
+                    estado_nuevo=subtarea.estado,
+                    detalle="Subtarea reactivada por reapertura de la solicitud.",
                 )
                 reactivadas.append(subtarea)
 

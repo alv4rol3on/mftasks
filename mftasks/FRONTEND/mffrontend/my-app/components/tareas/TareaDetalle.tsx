@@ -331,7 +331,7 @@ export default function TareaDetalle({
                       ? "Aún no iniciada"
                       : tarea.estado === "EN_REVISION_FINAL" ||
                         tarea.estado === "SOLUCIONADO"
-                        ? `Tiempo laboral utilizado: ${tarea.tiempo_tomado_formateado ?? "00:00:00"
+                        ? `Tiempo laboral utilizado: ${tarea.tiempo_tomado_formateado ?? "—"
                         }`
                         : tarea.estado === "EN_DESARROLLO" && tarea.activo === false
                           ? "Tarea inactiva"

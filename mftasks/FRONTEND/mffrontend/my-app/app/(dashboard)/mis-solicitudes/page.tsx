@@ -21,6 +21,9 @@ import {
 } from "@/lib/estadosTarea";
 import type { EstadoFiltro } from "@/lib/services/tareasService";
 import { useCapacidades } from "@/components/CapacidadesProvider";
+import { rangoFechasPorDefecto } from "@/lib/fechas";
+import layoutStyles from "@/components/filtros/FiltersLayout.module.css";
+import filterStyles from "@/components/tareas/TaskFilters.module.css";
 
 type Tab = "abiertas" | "cerradas";
 
@@ -50,6 +53,9 @@ export default function MisSolicitudesPage() {
   const [filtroCerradas, setFiltroCerradas] = useState<EstadoFiltro[]>(
     ESTADOS_SOLICITUD_CERRADAS_POR_DEFECTO
   );
+  const rangoCerradasInicial = useMemo(() => rangoFechasPorDefecto(), []);
+  const [desdeCerradas, setDesdeCerradas] = useState(rangoCerradasInicial.desde);
+  const [hastaCerradas, setHastaCerradas] = useState(rangoCerradasInicial.hasta);
   const [busqueda, setBusqueda] = useState("");
   const [busquedaDebounced, setBusquedaDebounced] = useState("");
   const [openCrear, setOpenCrear] = useState(false);
@@ -85,13 +91,19 @@ export default function MisSolicitudesPage() {
     const construirParams = (
       estados: EstadoFiltro[],
       opciones: typeof OPCIONES_ESTADO_SOLICITUD_ABIERTAS,
-      defecto: EstadoFiltro[]
+      defecto: EstadoFiltro[],
+      fechas?: { desde: string; hasta: string }
     ) => {
       const params = new URLSearchParams();
       params.set("mis_solicitudes", "1");
       const normalizados = normalizarEstados(estados, opciones);
       const efectivos = normalizados.length > 0 ? normalizados : defecto;
       efectivos.forEach((estado) => params.append("estado", estado));
+      if (fechas?.desde) params.set("desde", fechas.desde);
+      if (fechas?.hasta) params.set("hasta", fechas.hasta);
+      if (fechas && (fechas.desde || fechas.hasta)) {
+        params.set("campo_fecha", "creacion");
+      }
       if (q) params.set("search", q);
       return params;
     };
@@ -116,7 +128,8 @@ export default function MisSolicitudesPage() {
           `/api/tasks/tasks/?${construirParams(
             filtroCerradas,
             OPCIONES_ESTADO_SOLICITUD_CERRADAS,
-            ESTADOS_SOLICITUD_CERRADAS_POR_DEFECTO
+            ESTADOS_SOLICITUD_CERRADAS_POR_DEFECTO,
+            { desde: desdeCerradas, hasta: hastaCerradas }
           ).toString()}`
         ),
       ]);
@@ -131,7 +144,14 @@ export default function MisSolicitudesPage() {
     } finally {
       setCargando(false);
     }
-  }, [filtroAbiertas, filtroCerradas, busquedaDebounced, showToast]);
+  }, [
+    filtroAbiertas,
+    filtroCerradas,
+    desdeCerradas,
+    hastaCerradas,
+    busquedaDebounced,
+    showToast,
+  ]);
 
   useEffect(() => {
     cargar();
@@ -233,7 +253,11 @@ export default function MisSolicitudesPage() {
   }, [eventos, subtareaEventos]);
 
   const hayFiltros =
-    !estadosIguales(filtroActivo, defaultActivo) || !!busqueda;
+    !estadosIguales(filtroActivo, defaultActivo) ||
+    !!busqueda ||
+    (!esAbiertas &&
+      (desdeCerradas !== rangoCerradasInicial.desde ||
+        hastaCerradas !== rangoCerradasInicial.hasta));
 
   const handleEstadoChange = (seleccion: EstadoFiltro[]) => {
     const normalizados = normalizarEstados(seleccion, opcionesActivas);
@@ -251,6 +275,9 @@ export default function MisSolicitudesPage() {
       setFiltroAbiertas(ESTADOS_SOLICITUD_ABIERTAS_POR_DEFECTO);
     } else {
       setFiltroCerradas(ESTADOS_SOLICITUD_CERRADAS_POR_DEFECTO);
+      const r = rangoFechasPorDefecto();
+      setDesdeCerradas(r.desde);
+      setHastaCerradas(r.hasta);
     }
     setBusqueda("");
   };
@@ -326,38 +353,82 @@ export default function MisSolicitudesPage() {
         onChange={(id) => setTab(id as Tab)}
       />
 
-      {/* FILTROS patron admin */}
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 12, marginBottom: 12 }}>
-        <MultiSelectCheckbox
-          options={opcionesActivas}
-          value={filtroActivo}
-          onChange={(seleccion) =>
-            handleEstadoChange(seleccion as EstadoFiltro[])
-          }
-          textPrefix="Estado"
-          buttonStyle={{ minWidth: 160 }}
-        />
-        <input
-          value={busqueda}
-          onChange={(e) => setBusqueda(e.target.value)}
-          placeholder="Buscar por ticket, asunto, descripción..."
-          style={{ border: "1px solid var(--color-border)", borderRadius: 8, padding: "8px 12px", fontSize: 13, minWidth: 240, flex: 1 }}
-        />
-        {hayFiltros && (
-          <button
-            onClick={limpiarFiltros}
-            style={{ border: "1px solid var(--color-border)", background: "var(--color-background)", color: "var(--color-text)", borderRadius: 8, padding: "8px 12px", fontSize: 12, cursor: "pointer" }}
+      <div className={layoutStyles.layout} style={{ marginTop: 12 }}>
+        <div className={layoutStyles.filtersContainer}>
+          <section
+            className={filterStyles.filters}
+            aria-label="Filtros de mis solicitudes"
           >
-            Limpiar
-          </button>
-        )}
-      </div>
+            <div className={`${filterStyles.field} ${filterStyles.shortField}`}>
+              <span className={filterStyles.label}>Estado</span>
+              <MultiSelectCheckbox
+                options={opcionesActivas}
+                value={filtroActivo}
+                onChange={(seleccion) =>
+                  handleEstadoChange(seleccion as EstadoFiltro[])
+                }
+                textPrefix="Estado"
+                className={filterStyles.control}
+              />
+            </div>
 
-      <ClienteSolicitudesTable
-        tareas={tareasActivas}
-        onSelect={(t) => setSelectedId(t.id)}
-        puedeCrearSolicitudes={caps.puedeCrearSolicitudes}
-      />
+            {!esAbiertas && (
+              <>
+                <label className={`${filterStyles.field} ${filterStyles.shortField}`}>
+                  <span className={filterStyles.label}>Desde</span>
+                  <input
+                    type="date"
+                    value={desdeCerradas}
+                    max={hastaCerradas || undefined}
+                    onChange={(e) => setDesdeCerradas(e.target.value)}
+                    className={filterStyles.control}
+                  />
+                </label>
+                <label className={`${filterStyles.field} ${filterStyles.shortField}`}>
+                  <span className={filterStyles.label}>Hasta</span>
+                  <input
+                    type="date"
+                    value={hastaCerradas}
+                    min={desdeCerradas || undefined}
+                    onChange={(e) => setHastaCerradas(e.target.value)}
+                    className={filterStyles.control}
+                  />
+                </label>
+              </>
+            )}
+
+            <label className={`${filterStyles.field} ${filterStyles.searchField}`}>
+              <span className={filterStyles.label}>Buscar</span>
+              <input
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                placeholder="Ticket, asunto o descripción..."
+                className={filterStyles.control}
+              />
+            </label>
+
+            <div className={filterStyles.actions}>
+              {hayFiltros && (
+                <button
+                  type="button"
+                  onClick={limpiarFiltros}
+                  className={filterStyles.clearButton}
+                >
+                  Limpiar filtros
+                </button>
+              )}
+            </div>
+          </section>
+        </div>
+
+        <div className={layoutStyles.content}>
+          <ClienteSolicitudesTable
+            tareas={tareasActivas}
+            onSelect={(t) => setSelectedId(t.id)}
+            puedeCrearSolicitudes={caps.puedeCrearSolicitudes}
+          />
+        </div>
+      </div>
       
       <CrearSolicitudModal
         open={openCrear}

@@ -117,7 +117,7 @@ export default function TaskCountdown({
   if (estado === "SOLUCIONADO" || estado === "EN_REVISION_FINAL") {
     return (
       <span style={{ display: "inline-flex", alignItems: "center", flexWrap: "wrap", gap: 4 }}>
-        Tiempo tomado: {tiempoTomadoFormateado ?? "00:00:00"}
+        Tiempo tomado: {tiempoTomadoFormateado ?? "—"}
       </span>
     );
   }

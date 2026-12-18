@@ -497,7 +497,10 @@ class TaskSerializer(serializers.ModelSerializer):
         if tomado is None:
             return None
         if not obj.fecha_inicio or not obj.fecha_solucion:
-            return 0 if obj.estado in Tarea.ESTADOS_FINALIZADOS else None
+            if obj.estado not in Tarea.ESTADOS_FINALIZADOS:
+                return None
+            segundos = int(tomado.total_seconds())
+            return segundos if segundos > 0 else None
         return int(tomado.total_seconds())
 
     def get_tiempo_tomado_horas(self, obj):

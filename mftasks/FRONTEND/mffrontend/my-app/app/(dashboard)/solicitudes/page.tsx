@@ -61,8 +61,12 @@ export default function SolicitudesPage() {
   useEffect(() => {
     if (!getUsuarioActual()) {
       router.replace("/");
+      return;
     }
-  }, [router]);
+    if (isAdmin) {
+      router.replace("/centro-solicitudes");
+    }
+  }, [router, isAdmin]);
 
   useEffect(() => {
     if (!user || isAdmin) {
@@ -104,6 +108,7 @@ export default function SolicitudesPage() {
 
 
   const cargar = useCallback(() => {
+    if (isAdmin) return;
     setCargando(true);
     const params = new URLSearchParams();
     // La bandeja de aprobación (no-admin) muestra solicitudes nuevas y

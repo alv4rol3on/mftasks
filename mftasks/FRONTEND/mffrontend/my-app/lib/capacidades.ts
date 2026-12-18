@@ -114,7 +114,7 @@ export const RUTAS_PROTEGIDAS: { ruta: string; permitido: (c: Caps) => boolean }
     ruta: "/centro-solicitudes",
     permitido: (c) => c.isAdmin || c.verSolicitudesComoSuperior,
   },
-  { ruta: "/tareas", permitido: (c) => c.isAdmin || c.isMiembro },
+  { ruta: "/tareas", permitido: (c) => c.isMiembro && !c.isAdmin },
   {
     ruta: "/mis-solicitudes",
     permitido: (c) => c.isMiembro && !c.isAdmin,

@@ -1,7 +1,8 @@
 
 - el administrador tampoco deberia poder entrar a  /tareas/<solicitud>, deberia redirigirse a /perfil en caso de intentar
 ingresar a alguno de estos enlaces
-- en /mis-solicitudes en la pestaña cerradas debe haber filtros 
-- los filtros de /centro-solicitudes debe ser el mismo de /tareas 
+- en /mis-solicitudes en la pestaña "cerradas" debe añadirse filtros de fechas similar al de las otras pestañas debe filtrarse dentro de la semana por defecto
+- similar a /tareas, los filtros deben ubicarse a la derecha en pantallas grandes y arriba en pantallas pequeñas 
+- los filtros de /centro-solicitudes debe ser el mismo de /tareas(incluyendo su posicion en la pantalla) pero se le añade un campo más de filtro llamado "Equipo encargado" 
 - cuando una solicitud es reabierta y posteriormente resuelta, aparece con tiempo tomado en 00:00:00
 debemos corregir eso

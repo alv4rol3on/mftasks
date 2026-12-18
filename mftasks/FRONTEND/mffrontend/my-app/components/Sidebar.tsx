@@ -17,13 +17,11 @@ const menuAll: MenuItem[] = [
   { nombre: "Perfil", ruta: "/perfil", show: () => true },
   // Colaboradores con permiso de solicitar: crean y siguen sus solicitudes.
   { nombre: "Mis solicitudes", ruta: "/mis-solicitudes", show: (c) => !c.isAdmin },
-  // Para admin: Centro de solicitudes (seguimiento de todos los estados, solo lectura)
-  { nombre: "Centro de solicitudes", ruta: "/solicitudes", show: (c) => c.isAdmin },
-  // Superiores con permiso del nivel: Centro de solicitudes en solo lectura
+  // Admin y superiores con permiso del nivel: Centro de solicitudes en solo lectura
   {
     nombre: "Centro de solicitudes",
     ruta: "/centro-solicitudes",
-    show: (c) => !c.isAdmin && c.verSolicitudesComoSuperior,
+    show: (c) => c.isAdmin || c.verSolicitudesComoSuperior,
   },
   { nombre: "Administración general", ruta: "/admin", show: (c) => c.isAdmin },
   // Personal interno no-admin

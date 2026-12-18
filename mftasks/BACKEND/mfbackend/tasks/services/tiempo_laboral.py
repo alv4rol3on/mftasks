@@ -448,6 +448,69 @@ def calcular_tiempo_util_subtarea(
     return timedelta(0)
 
 
+def obtener_segmentos_desarrollo_tarea(
+    tarea: Tarea,
+    hasta: Optional[datetime] = None,
+) -> list:
+    """Intervalos de trabajo de la tarea sumando todos sus ciclos y subtareas.
+
+    Usa los logs de cada subtarea (INICIO/STANDBY/FIN) y añade un segmento
+    de respaldo con ``fecha_inicio``/``fecha_fin`` cuando el log de inicio no
+    exista (p. ej. subtareas reactivadas en reaperturas anteriores).
+    """
+    hasta = hasta or tarea.fecha_solucion or timezone.now()
+    logs = list(
+        TareaLog.objects
+        .filter(tarea=tarea, subtarea__isnull=False)
+        .order_by("fecha", "id")
+    )
+    por_subtarea: dict = {}
+    for log in logs:
+        por_subtarea.setdefault(log.subtarea_id, []).append(log)
+
+    intervalos = []
+    subtareas = list(Subtarea.objects.filter(tarea=tarea))
+    for subtarea in subtareas:
+        abierto = None
+        for log in por_subtarea.get(subtarea.id, []):
+            tipo = log.tipo_evento
+            if tipo == TareaLog.TipoEvento.INICIO and abierto is None:
+                abierto = log.fecha
+            elif tipo == TareaLog.TipoEvento.STANDBY_INICIO and abierto is not None:
+                if log.fecha > abierto:
+                    intervalos.append((abierto, log.fecha))
+                abierto = None
+            elif tipo == TareaLog.TipoEvento.FIN and abierto is not None:
+                if log.fecha > abierto:
+                    intervalos.append((abierto, log.fecha))
+                abierto = None
+            elif tipo == TareaLog.TipoEvento.STANDBY_FIN:
+                # Tras reanudar se requiere un nuevo INICIO para trabajar.
+                continue
+
+        fin_abierto = getattr(subtarea, "fecha_fin", None) or hasta
+        if abierto is not None and fin_abierto > abierto:
+            intervalos.append((abierto, fin_abierto))
+
+        inicio_sub = getattr(subtarea, "fecha_inicio", None)
+        fin_sub = getattr(subtarea, "fecha_fin", None)
+        if not fin_sub and getattr(subtarea, "estado", None) == "EN_DESARROLLO":
+            fin_sub = hasta
+        if inicio_sub and fin_sub and fin_sub > inicio_sub:
+            intervalos.append((inicio_sub, fin_sub))
+
+    recortados = []
+    for inicio, fin in intervalos:
+        if not inicio or not fin:
+            continue
+        if hasta and fin > hasta:
+            fin = hasta
+        if inicio < fin:
+            recortados.append((inicio, fin))
+
+    return _merge_intervalos(recortados)
+
+
 # ============================================================
 # CALCULAR TIEMPO TOMADO POR UNA TAREA SOLUCIONADA
 # ============================================================
@@ -455,11 +518,29 @@ def calcular_tiempo_util_subtarea(
 def calcular_tiempo_tomado_tarea(
     tarea: Tarea,
 ) -> timedelta:
-    if not tarea.fecha_inicio:
-        return timedelta(0)
     if not tarea.fecha_solucion:
         return timedelta(0)
-    if tarea.fecha_solucion <= tarea.fecha_inicio:
+
+    segmentos = obtener_segmentos_desarrollo_tarea(
+        tarea,
+        hasta=tarea.fecha_solucion,
+    )
+    if segmentos:
+        incluye = _get_incluye_sabado(tarea)
+        total = timedelta(0)
+        for inicio, fin in segmentos:
+            total += calcular_tiempo_laboral(
+                inicio,
+                fin,
+                incluye_sabado=incluye,
+            )
+        return total
+
+    # Fallback para tareas antiguas sin logs de subtareas.
+    if not tarea.fecha_inicio:
+        return timedelta(0)
+    inicio_ef = obtener_inicio_efectivo_tarea(tarea)
+    if not inicio_ef or tarea.fecha_solucion <= inicio_ef:
         return timedelta(0)
     return calcular_tiempo_util_tarea(tarea, fecha_fin=tarea.fecha_solucion)
 

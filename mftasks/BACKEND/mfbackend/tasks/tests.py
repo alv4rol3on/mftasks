@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.template.loader import render_to_string
@@ -24,6 +25,7 @@ from usuarios.models import (
 from .models import AprobacionTarea, Subtarea, Tarea, TareaLog
 from .services.tiempo_laboral import (
     calcular_tiempo_laboral,
+    calcular_tiempo_tomado_tarea,
     sumar_tiempo_laboral,
     validar_fecha_laboral,
 )
@@ -526,6 +528,117 @@ class TiempoLaboralTestCase(TestCase):
         self.assertEqual(res, datetime(2026, 9, 19, 10, 0, tzinfo=self.lima))
 
 
+class TiempoTomadoReaperturaTestCase(TestCase):
+    """El tiempo tomado debe acumular los ciclos reales de trabajo."""
+
+    lima = ZoneInfo("America/Lima")
+
+    def setUp(self):
+        cache.delete("horarios_laborales")
+        self.lider = _crear_usuario("lider-tiempo@empresa.com")
+        self.equipo = Equipo.objects.create(
+            nombre="Equipo Tiempo",
+            lider=self.lider,
+        )
+
+    def tearDown(self):
+        cache.delete("horarios_laborales")
+
+    def _tarea(self, **kwargs):
+        datos = {
+            "asunto": "Solicitud de prueba",
+            "descripcion": "d",
+            "equipo": self.equipo,
+            "estado": Tarea.Estado.SOLUCIONADO,
+        }
+        datos.update(kwargs)
+        return Tarea.objects.create(**datos)
+
+    def _subtarea(self, tarea, descripcion, inicio=None, fin=None):
+        return Subtarea.objects.create(
+            tarea=tarea,
+            descripcion=descripcion,
+            asignado=self.lider,
+            peso=1,
+            estado=Subtarea.Estado.SOLUCIONADO,
+            fecha_inicio=inicio,
+            fecha_fin=fin,
+        )
+
+    def _log(self, tarea, subtarea, tipo, fecha):
+        log = TareaLog.objects.create(
+            tarea=tarea,
+            subtarea=subtarea,
+            tipo_evento=tipo,
+        )
+        TareaLog.objects.filter(pk=log.pk).update(fecha=fecha)
+
+    def test_suma_ciclos_de_reapertura_y_excluye_espera(self):
+        inicio_ciclo_1 = datetime(2026, 9, 14, 10, 0, tzinfo=self.lima)
+        fin_ciclo_1 = datetime(2026, 9, 14, 10, 30, tzinfo=self.lima)
+        inicio_ciclo_2 = datetime(2026, 9, 14, 11, 0, tzinfo=self.lima)
+        fin_ciclo_2 = datetime(2026, 9, 14, 11, 20, tzinfo=self.lima)
+
+        tarea = self._tarea(
+            fecha_inicio=inicio_ciclo_1,
+            fecha_solucion=fin_ciclo_2,
+        )
+        sub_1 = self._subtarea(
+            tarea, "Trabajo original", inicio_ciclo_1, fin_ciclo_1
+        )
+        sub_2 = self._subtarea(
+            tarea, "Trabajo de reapertura", inicio_ciclo_2, fin_ciclo_2
+        )
+        self._log(tarea, sub_1, TareaLog.TipoEvento.INICIO, inicio_ciclo_1)
+        self._log(tarea, sub_1, TareaLog.TipoEvento.FIN, fin_ciclo_1)
+        self._log(tarea, sub_2, TareaLog.TipoEvento.INICIO, inicio_ciclo_2)
+        self._log(tarea, sub_2, TareaLog.TipoEvento.FIN, fin_ciclo_2)
+
+        self.assertEqual(
+            calcular_tiempo_tomado_tarea(tarea),
+            timedelta(minutes=50),
+        )
+
+    def test_subtareas_paralelas_solapadas_cuentan_una_vez(self):
+        inicio_1 = datetime(2026, 9, 14, 10, 0, tzinfo=self.lima)
+        fin_1 = datetime(2026, 9, 14, 10, 30, tzinfo=self.lima)
+        inicio_2 = datetime(2026, 9, 14, 10, 15, tzinfo=self.lima)
+        fin_2 = datetime(2026, 9, 14, 10, 45, tzinfo=self.lima)
+
+        tarea = self._tarea(fecha_inicio=inicio_1, fecha_solucion=fin_2)
+        sub_1 = self._subtarea(tarea, "Paralela 1", inicio_1, fin_1)
+        sub_2 = self._subtarea(tarea, "Paralela 2", inicio_2, fin_2)
+        self._log(tarea, sub_1, TareaLog.TipoEvento.INICIO, inicio_1)
+        self._log(tarea, sub_1, TareaLog.TipoEvento.FIN, fin_1)
+        self._log(tarea, sub_2, TareaLog.TipoEvento.INICIO, inicio_2)
+        self._log(tarea, sub_2, TareaLog.TipoEvento.FIN, fin_2)
+
+        self.assertEqual(
+            calcular_tiempo_tomado_tarea(tarea),
+            timedelta(minutes=45),
+        )
+
+    def test_trabajo_fuera_de_horario_devuelve_cero(self):
+        inicio = datetime(2026, 9, 14, 19, 0, tzinfo=self.lima)
+        fin = datetime(2026, 9, 14, 19, 30, tzinfo=self.lima)
+        tarea = self._tarea(fecha_inicio=inicio, fecha_solucion=fin)
+        sub = self._subtarea(tarea, "Fuera de horario", inicio, fin)
+        self._log(tarea, sub, TareaLog.TipoEvento.INICIO, inicio)
+        self._log(tarea, sub, TareaLog.TipoEvento.FIN, fin)
+
+        self.assertEqual(calcular_tiempo_tomado_tarea(tarea), timedelta(0))
+
+    def test_fallback_sin_logs_usa_fecha_inicio_y_solucion(self):
+        inicio = datetime(2026, 9, 14, 10, 0, tzinfo=self.lima)
+        fin = datetime(2026, 9, 14, 10, 30, tzinfo=self.lima)
+        tarea = self._tarea(fecha_inicio=inicio, fecha_solucion=fin)
+
+        self.assertEqual(
+            calcular_tiempo_tomado_tarea(tarea),
+            timedelta(minutes=30),
+        )
+
+
 class ReanudarSubtareaTestCase(APITestCase):
 
     def setUp(self):
@@ -920,6 +1033,28 @@ class TaskFiltrosTestCase(APITestCase):
     def test_busqueda_por_equipo(self):
         ids = self._ids(search="Equipo Fil")
         self.assertIn(self.t_dev.id, ids)
+
+    def test_filtra_por_equipo_encargado(self):
+        admin = _crear_usuario("admin-fil@empresa.com")
+        _asignar_rol(admin, "Administrador")
+        otro_equipo = Equipo.objects.create(
+            nombre="Equipo Otro", lider=self.lider
+        )
+        tarea_otro = Tarea.objects.create(
+            asunto="Otra", descripcion="d", subcampana=self.t_dev.subcampana,
+            estado=Tarea.Estado.EN_DESARROLLO, equipo=otro_equipo,
+        )
+        self.client.force_authenticate(user=admin)
+
+        self.assertEqual(
+            self._ids(equipo=self.equipo.id),
+            {self.t_dev.id, self.t_aprob.id, self.t_espera.id, self.t_sol.id},
+        )
+        self.assertEqual(
+            self._ids(equipo=otro_equipo.id),
+            {tarea_otro.id},
+        )
+        self.assertEqual(self._ids(equipo="invalido"), set())
 
     def test_busqueda_respeta_rango_de_fechas(self):
         desde = (timezone.now() - timedelta(days=2)).date().isoformat()
