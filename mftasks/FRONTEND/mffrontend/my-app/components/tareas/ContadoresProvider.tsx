@@ -9,6 +9,7 @@ import {
   limpiarPersistenciaLegacy,
 } from "@/lib/persistencia";
 import { segundosLaboralesEntre } from "@/lib/tiempoLaboral";
+import { useHorarioLaboral, type HorarioSemanal } from "@/lib/horarioLaboral";
 
 export interface ContadorResponse {
   activo: boolean;
@@ -42,7 +43,11 @@ const VIS_DEBOUNCE_MS = 5000;
  * Interpola el restante usando solo segundos laborales entre el snapshot y ahora.
  * Fuera de jornada (noche, domingo, sábado después de 13:00) no decrementa.
  */
-function interpolate(snapshot: Snapshot, now: Date): ContadorResponse {
+function interpolate(
+  snapshot: Snapshot,
+  now: Date,
+  horario: HorarioSemanal
+): ContadorResponse {
   const { raw } = snapshot;
   if (
     !raw.activo ||
@@ -51,7 +56,7 @@ function interpolate(snapshot: Snapshot, now: Date): ContadorResponse {
     raw.tiempo_tomado_segundos !== null
   )
     return raw;
-  const elapsed = segundosLaboralesEntre(snapshot.serverAhora, now);
+  const elapsed = segundosLaboralesEntre(snapshot.serverAhora, now, horario);
   // Firmado: positivo = restante, negativo = excedido (continúa más allá de 0).
   const base = raw.con_retraso ? -(raw.segundos_retraso ?? 0) : raw.segundos_restantes;
   const signed = base - elapsed;
@@ -107,6 +112,7 @@ export function ContadoresProvider({
   refreshKey?: string;
   children: React.ReactNode;
 }) {
+  const horario = useHorarioLaboral();
   // Snapshot autoritativo del servidor (persistido para sobrevivir remounts/cambio de pestaña)
   const usuarioId = useMemo(() => getUsuarioActual()?.id ?? null, []);
   const claveSnapshots = useMemo(
@@ -248,10 +254,10 @@ export function ContadoresProvider({
     const next = new Map<number, ContadorResponse | null>();
     for (const id of ids) {
       const s = snapMap.get(id);
-      next.set(id, s ? interpolate(s, now) : null);
+      next.set(id, s ? interpolate(s, now, horario) : null);
     }
     return next;
-  }, [snapMap, nowTick, ids]);
+  }, [snapMap, nowTick, ids, horario]);
 
   return <ContadoresContext.Provider value={displayMap}>{children}</ContadoresContext.Provider>;
 }

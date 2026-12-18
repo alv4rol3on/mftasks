@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 
 import { apiFetch } from "@/lib/api";
+import { invalidarHorarioLaboral } from "@/lib/horarioLaboral";
 import Switch from "@/components/ui/Switch";
 
 import styles from "./AdminSections.module.css";
@@ -386,6 +387,7 @@ export default function AjustesSection({ setMsg }: Props) {
         })
       );
 
+      invalidarHorarioLaboral();
       setMsg("Horarios actualizados");
       await cargarHorarios();
 

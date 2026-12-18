@@ -4,6 +4,7 @@ import { formatearTiempo, segundosLaboralesEntre, colorContador } from "@/lib/ti
 import { useContador } from "./ContadoresProvider";
 import { useEffect, useState, useRef } from "react";
 import { apiFetch } from "@/lib/api";
+import { useHorarioLaboral } from "@/lib/horarioLaboral";
 
 interface TaskCountdownProps {
   tareaId: number;
@@ -50,6 +51,7 @@ export default function TaskCountdown({
 }: TaskCountdownProps) {
   const ctxData = useContador(tareaId);
   const conProvider = ctxData !== undefined;
+  const horario = useHorarioLaboral();
   const requiereContadorEnVivo = !estado || estado === "EN_DESARROLLO";
 
   // Fallback aislado (hooks siempre declarados): snapshot + interpolación sin drift.
@@ -84,7 +86,11 @@ export default function TaskCountdown({
         if (!snap.raw.activo || snap.raw.pausado || snap.raw.finalizado || snap.raw.tiempo_tomado_segundos !== null) {
           setDisplaySec(baseFirmada(snap.raw));
         } else {
-          const elapsed = segundosLaboralesEntre(snap.serverAhora, new Date());
+          const elapsed = segundosLaboralesEntre(
+            snap.serverAhora,
+            new Date(),
+            horario
+          );
           setDisplaySec(baseFirmada(snap.raw) - elapsed);
         }
       } catch (e) {
@@ -98,7 +104,11 @@ export default function TaskCountdown({
       const snap = snapshotRef.current;
       if (!snap) return;
       if (!snap.raw.activo || snap.raw.pausado || snap.raw.finalizado || snap.raw.tiempo_tomado_segundos !== null) return;
-      const elapsed = segundosLaboralesEntre(snap.serverAhora, new Date());
+      const elapsed = segundosLaboralesEntre(
+        snap.serverAhora,
+        new Date(),
+        horario
+      );
       setDisplaySec(baseFirmada(snap.raw) - elapsed);
     }, 1000);
 
@@ -112,7 +122,7 @@ export default function TaskCountdown({
       if (tick) clearInterval(tick);
       document.removeEventListener("visibilitychange", onVis);
     };
-  }, [tareaId, conProvider, requiereContadorEnVivo]);
+  }, [tareaId, conProvider, requiereContadorEnVivo, horario]);
 
   if (estado === "SOLUCIONADO" || estado === "EN_REVISION_FINAL") {
     return (
