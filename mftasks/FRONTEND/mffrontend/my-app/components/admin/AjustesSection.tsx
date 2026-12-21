@@ -54,13 +54,9 @@ export default function AjustesSection({ setMsg }: Props) {
   const [reaperturasPermitidas, setReaperturasPermitidas] = useState(2);
   const [reaperturasOriginales, setReaperturasOriginales] = useState(2);
 
-  const [horaAlerta, setHoraAlerta] = useState("09:00");
-  const [horaOriginal, setHoraOriginal] = useState("09:00");
-
   const [cargandoConfig, setCargandoConfig] = useState(true);
   const [guardandoConfig, setGuardandoConfig] = useState(false);
   const [guardandoConfirmacion, setGuardandoConfirmacion] = useState(false);
-  const [guardandoHora, setGuardandoHora] = useState(false);
 
   const cargarConfiguracion = async () => {
     setCargandoConfig(true);
@@ -71,7 +67,6 @@ export default function AjustesSection({ setMsg }: Props) {
         horas_limite: number;
         horas_confirmacion: number;
         reaperturas_permitidas: number;
-        hora_alerta_diaria: string;
       }>("/api/tasks/configuracion-aprobacion/1/");
 
       setHorasLimite(data.horas_limite);
@@ -82,10 +77,6 @@ export default function AjustesSection({ setMsg }: Props) {
 
       setReaperturasPermitidas(data.reaperturas_permitidas ?? 2);
       setReaperturasOriginales(data.reaperturas_permitidas ?? 2);
-
-      const hora = (data.hora_alerta_diaria || "09:00").slice(0, 5);
-      setHoraAlerta(hora);
-      setHoraOriginal(hora);
 
     } catch (e) {
       setMsg(
@@ -203,42 +194,6 @@ export default function AjustesSection({ setMsg }: Props) {
       );
     } finally {
       setGuardandoConfirmacion(false);
-    }
-  };
-
-  const guardarHoraAlerta = async () => {
-    if (!horaAlerta) {
-      setMsg("Debes indicar una hora para la alerta diaria.");
-      return;
-    }
-
-    if (horaAlerta === horaOriginal) {
-      setMsg("No hay cambios pendientes.");
-      return;
-    }
-
-    setGuardandoHora(true);
-
-    try {
-      await apiFetch(
-        "/api/tasks/configuracion-aprobacion/1/",
-        {
-          method: "PATCH",
-          body: JSON.stringify({
-            hora_alerta_diaria: horaAlerta,
-          }),
-        }
-      );
-
-      setHoraOriginal(horaAlerta);
-      setMsg("Hora de alerta actualizada");
-
-    } catch (e) {
-      setMsg(
-        `Error al guardar configuración: ${(e as Error).message}`
-      );
-    } finally {
-      setGuardandoHora(false);
     }
   };
 
@@ -614,13 +569,8 @@ export default function AjustesSection({ setMsg }: Props) {
         <div className={styles.settingsHeader}>
           <div>
             <h3 className={styles.settingsTitle}>
-              Hora de la notificación diaria
+              Peso máximo de archivos adjuntos
             </h3>
-
-            <p className={styles.settingsDescription}>
-              Define a qué hora se envía la alerta diaria de solicitudes sin
-              solucionar a los miembros de los equipos.
-            </p>
           </div>
         </div>
 
@@ -631,32 +581,18 @@ export default function AjustesSection({ setMsg }: Props) {
         ) : (
           <div className={styles.settingsForm}>
             <label className={styles.field}>
-              <span>Hora de envío</span>
+              <span>Peso límite (en Mb)</span>
 
               <input
-                type="time"
-                value={horaAlerta}
-                disabled={guardandoHora}
-                onChange={e => setHoraAlerta(e.target.value)}
+                type="number"
+                min={1}
                 className={styles.input}
               />
             </label>
-
-            <div className={styles.settingsNote}>
-              <strong>Importante:</strong>{" "}
-              La alerta se envía a esta hora a todos usuarios con las notificaciones por correo habilitadas. Si se cambia
-              la hora, el nuevo horario se aplica el mismo día.
-            </div>
             <div className={styles.settingsActions}>
               <button
                 type="button"
                 className={styles.btnSecondary}
-                disabled={
-                  horaAlerta === horaOriginal ||
-                  guardandoHora ||
-                  cargandoConfig
-                }
-                onClick={() => setHoraAlerta(horaOriginal)}
               >
                 Descartar
               </button>
@@ -664,14 +600,9 @@ export default function AjustesSection({ setMsg }: Props) {
               <button
                 type="button"
                 className={styles.btnPrimary}
-                disabled={
-                  horaAlerta === horaOriginal ||
-                  guardandoHora ||
-                  cargandoConfig
-                }
-                onClick={guardarHoraAlerta}
+                onClick={guardarConfiguracion}
               >
-                {guardandoHora ? "Guardando..." : "Guardar cambios"}
+                Guardar cambios
               </button>
             </div>
           </div>
@@ -679,7 +610,7 @@ export default function AjustesSection({ setMsg }: Props) {
 
       </div>
 
-        <div className={`${styles.card} ${styles.settingsCard} ${styles.settingsCardWide}`}>
+      <div className={`${styles.card} ${styles.settingsCard} ${styles.settingsCardWide}`}>
 
         <div className={styles.settingsHeader}>
           <div>

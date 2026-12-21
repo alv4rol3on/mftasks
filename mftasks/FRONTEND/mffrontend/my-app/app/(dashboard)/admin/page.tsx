@@ -14,8 +14,9 @@ import CampanasSection from "@/components/admin/CampanasSection";
 import PermisosSection from "@/components/admin/PermisosSection";
 import AjustesSection from "@/components/admin/AjustesSection";
 import NivelesSection from "@/components/admin/NivelesSection";
+import CorreosSection from "@/components/admin/CorreosSection";
 
-type Tab = "usuarios" | "niveles" | "permisos" | "entidades" | "ajustes";
+type Tab = "usuarios" | "niveles" | "permisos" | "entidades" | "ajustes" | "correos";
 
 const TAB_TITULOS: Record<Tab, string> = {
   usuarios: "Usuarios",
@@ -23,6 +24,7 @@ const TAB_TITULOS: Record<Tab, string> = {
   permisos: "Permisos",
   entidades: "Entidades",
   ajustes: "Ajustes",
+  correos: "Correos"
 };
 
 export default function AdminPage() {
@@ -136,8 +138,19 @@ export default function AdminPage() {
           className={`${styles.tabBtn} ${tab === "ajustes" ? styles.tabBtnActive : ""
             }`}
         >
-          Plazos y horarios
+          Config. de solicitudes
         </button>
+
+        <button
+          type="button"
+          onClick={() => setTab("correos")}
+          className={`${styles.tabBtn} ${tab === "correos" ? styles.tabBtnActive : ""
+            }`}
+        >
+          Config. de correos
+        </button>
+
+
       </div>
 
       <div className={styles.tabContent}>
@@ -159,6 +172,10 @@ export default function AdminPage() {
 
         {tab === "ajustes" && (
           <AjustesSection setMsg={setMsg} />
+        )}
+
+        {tab === "correos" && (
+          <CorreosSection setMsg={setMsg} />
         )}
       </div>
     </div>

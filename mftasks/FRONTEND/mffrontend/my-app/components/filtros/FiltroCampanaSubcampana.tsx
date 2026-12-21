@@ -3,6 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import type { CampanaInfo, SubCampanaInfo } from "@/lib/types";
+import SearchableSelect, {
+  type SearchableSelectOption,
+} from "@/components/ui/SearchableSelect";
 
 interface Props {
   campanaId: number | "";
@@ -38,7 +41,10 @@ export default function FiltroCampanaSubcampana({
     const map = new Map<number, string>();
     for (const campana of campanas) {
       if (typeof campana.entidad === "number") {
-        map.set(campana.entidad, campana.entidad_nombre ?? `Entidad ${campana.entidad}`);
+        map.set(
+          campana.entidad,
+          campana.entidad_nombre ?? `Entidad ${campana.entidad}`
+        );
       }
     }
     return Array.from(map.entries())
@@ -59,7 +65,9 @@ export default function FiltroCampanaSubcampana({
     apiFetch<CampanaInfo[] | { results: CampanaInfo[] }>("/api/campanas/campanas/")
       .then((data) => {
         if (cancel) return;
-        const arr = Array.isArray(data) ? data : (data as { results: CampanaInfo[] }).results ?? [];
+        const arr = Array.isArray(data)
+          ? data
+          : (data as { results: CampanaInfo[] }).results ?? [];
         setCampanas(arr.filter((c) => c.activo));
       })
       .catch(() => {
@@ -71,14 +79,22 @@ export default function FiltroCampanaSubcampana({
   }, []);
 
   useEffect(() => {
-    if (!campanaId) return;
     let cancel = false;
+    if (!campanaId) {
+      setSubcampanas([]);
+      return () => {
+        cancel = true;
+      };
+    }
+
     apiFetch<SubCampanaInfo[] | { results: SubCampanaInfo[] }>(
       `/api/campanas/subcampanas/?campana_id=${campanaId}`
     )
       .then((data) => {
         if (cancel) return;
-        const arr = Array.isArray(data) ? data : (data as { results: SubCampanaInfo[] }).results ?? [];
+        const arr = Array.isArray(data)
+          ? data
+          : (data as { results: SubCampanaInfo[] }).results ?? [];
         setSubcampanas(arr.filter((s) => s.activo));
       })
       .catch(() => {
@@ -88,6 +104,21 @@ export default function FiltroCampanaSubcampana({
       cancel = true;
     };
   }, [campanaId]);
+
+  const entidadesOptions: SearchableSelectOption[] = entidades.map((entidad) => ({
+    value: String(entidad.id),
+    label: entidad.nombre,
+  }));
+
+  const campanasOptions: SearchableSelectOption[] = campanasVisibles.map((campana) => ({
+    value: String(campana.id),
+    label: campana.nombre,
+  }));
+
+  const subcampanasOptions: SearchableSelectOption[] = subcampanas.map((subcampana) => ({
+    value: String(subcampana.id),
+    label: subcampana.nombre,
+  }));
 
   const base: React.CSSProperties = {
     border: "1px solid var(--color-border)",
@@ -102,62 +133,53 @@ export default function FiltroCampanaSubcampana({
   return (
     <>
       {onEntidadChange && (
-        <select
-          value={entidadId ?? ""}
-          onChange={(e) => {
-            onEntidadChange(e.target.value ? Number(e.target.value) : "");
+        <SearchableSelect
+          value={entidadId === undefined ? "" : String(entidadId)}
+          options={entidadesOptions}
+          placeholder="--Seleccionar Entidad--"
+          onChange={(nextValue) => {
+            onEntidadChange(nextValue ? Number(nextValue) : "");
             onChange({ campanaId: "", subcampanaId: "" });
           }}
           style={base}
           className={selectClassName}
           title="Filtrar por entidad"
-          aria-label="Filtrar por entidad"
-        >
-          <option value="">Todas las entidades</option>
-          {entidades.map((entidad) => (
-            <option key={entidad.id} value={entidad.id}>{entidad.nombre}</option>
-          ))}
-        </select>
+          ariaLabel="Filtrar por entidad"
+        />
       )}
 
-      <select
-        value={campanaId}
-        onChange={(e) =>
+      <SearchableSelect
+        value={campanaId === "" ? "" : String(campanaId)}
+        options={campanasOptions}
+        placeholder="--Seleccionar campaña--"
+        onChange={(nextValue) =>
           onChange({
-            campanaId: e.target.value ? Number(e.target.value) : "",
+            campanaId: nextValue ? Number(nextValue) : "",
             subcampanaId: "",
           })
         }
         style={base}
         className={selectClassName}
         title="Filtrar por campaña"
-        aria-label={campanaAriaLabel}
-      >
-        <option value="">Todas las campañas</option>
-        {campanasVisibles.map((c) => (
-          <option key={c.id} value={c.id}>{c.nombre}</option>
-        ))}
-      </select>
+        ariaLabel={campanaAriaLabel}
+      />
 
-      <select
-        value={subcampanaId}
-        onChange={(e) =>
+      <SearchableSelect
+        value={subcampanaId === "" ? "" : String(subcampanaId)}
+        options={subcampanasOptions}
+        placeholder="--Seleccionar subcampaña--"
+        onChange={(nextValue) =>
           onChange({
             campanaId,
-            subcampanaId: e.target.value ? Number(e.target.value) : "",
+            subcampanaId: nextValue ? Number(nextValue) : "",
           })
         }
         style={base}
         className={selectClassName}
         disabled={!campanaId}
         title="Filtrar por subcampaña"
-        aria-label={subcampanaAriaLabel}
-      >
-        <option value="">{campanaId ? "Todas las subcampañas" : "Elige campaña"}</option>
-        {subcampanas.map((s) => (
-          <option key={s.id} value={s.id}>{s.nombre}</option>
-        ))}
-      </select>
+        ariaLabel={subcampanaAriaLabel}
+      />
     </>
   );
 }

@@ -368,26 +368,17 @@ export default function TaskIniciarForm({
                                 className={styles.input}
                                 disabled={ocupado}
                             />
-                            <select
+
+                            <input
+                                type="time"
+                                step={60}
                                 value={horaInicio}
-                                onChange={(e) =>
-                                    seleccionarHoraInicio(e.target.value)
-                                }
+                                onChange={(e) => seleccionarHoraInicio(e.target.value)}
                                 className={styles.input}
-                                disabled={
-                                    ocupado ||
-                                    !fechaInicioDia ||
-                                    horasInicioDisponibles.length === 0
-                                }
+                                disabled={ocupado || !fechaInicioDia}
                                 aria-label="Hora de inicio"
-                            >
-                                <option value="">Hora</option>
-                                {horasInicioDisponibles.map((hora) => (
-                                    <option key={hora} value={hora}>
-                                        {hora}
-                                    </option>
-                                ))}
-                            </select>
+                            />
+
                         </div>
                         <small>
                             Entre hoy y el {limitesInicio.max}. Solo horas del
@@ -413,26 +404,17 @@ export default function TaskIniciarForm({
                                 className={styles.input}
                                 disabled={ocupado}
                             />
-                            <select
+
+                            <input
+                                type="time"
+                                step={60}
                                 value={horaEntrega}
-                                onChange={(e) =>
-                                    setHoraEntrega(e.target.value)
-                                }
+                                onChange={(e) => setHoraEntrega(e.target.value)}
                                 className={styles.input}
-                                disabled={
-                                    ocupado ||
-                                    !fechaEntregaDia ||
-                                    horasEntregaDisponibles.length === 0
-                                }
+                                disabled={ocupado || !fechaEntregaDia}
                                 aria-label="Hora de entrega"
-                            >
-                                <option value="">Hora</option>
-                                {horasEntregaDisponibles.map((hora) => (
-                                    <option key={hora} value={hora}>
-                                        {hora}
-                                    </option>
-                                ))}
-                            </select>
+                            />
+
                         </div>
                         <small>
                             Debe ser posterior al inicio y dentro del horario
@@ -498,6 +480,8 @@ export default function TaskIniciarForm({
                             <input
                                 type="number"
                                 min={1}
+                                max={10}
+                                defaultValue={1}
                                 value={subtarea.peso}
                                 aria-label={`Peso de la subtarea ${index + 1}`}
                                 placeholder="Peso"
@@ -511,18 +495,24 @@ export default function TaskIniciarForm({
                                 aria-label={`Dependencia de la subtarea ${index + 1}`}
                                 onChange={(e) => actualizar(index, "dependeDe", e.target.value)}
                                 className={styles.input}
-                                disabled={ocupado || subtareas.length < 2}
-                                title="Subtarea que debe solucionarse antes"
+                                disabled={ocupado || index === 0}
+                                title={
+                                    index === 0
+                                        ? "La primera subtarea no puede tener dependencias"
+                                        : "Subtarea que debe solucionarse antes"
+                                }
                             >
-                                <option value="">— Depende de —</option>
-                                {subtareas
-                                    .filter((s) => s.key !== subtarea.key)
-                                    .map((s) => (
-                                        <option key={s.key} value={s.key}>
-                                            {s.descripcion.trim() ||
-                                                `Subtarea ${subtareas.findIndex((x) => x.key === s.key) + 1}`}
-                                        </option>
-                                    ))}
+                                <option value="">— Sin dependencia —</option>
+
+                                {index > 0 &&
+                                    subtareas
+                                        .filter((s) => s.key !== subtarea.key)
+                                        .map((s, i) => (
+                                            <option key={s.key} value={s.key}>
+                                                {s.descripcion.trim() ||
+                                                    `Subtarea ${subtareas.findIndex((x) => x.key === s.key) + 1}`}
+                                            </option>
+                                        ))}
                             </select>
 
                             <button

@@ -73,6 +73,9 @@ export default function CampanasSection({ setMsg }: Props) {
   const [filtroCampana, setFiltroCampana] = useState("");
   const [filtroEntidad, setFiltroEntidad] = useState("");
 
+  const [busquedaEntidad, setBusquedaEntidad] = useState("");
+  const [mostrarEntidades, setMostrarEntidades] = useState(false);
+
   const [expandidas, setExpandidas] = useState<Set<number>>(new Set());
 
   const [pageCampanas, setPageCampanas] = useState(1);
@@ -445,19 +448,84 @@ export default function CampanasSection({ setMsg }: Props) {
           </div>
 
           <div className={styles.permisosField} style={{ maxWidth: 260 }}>
-            <label style={{ fontSize: 13, fontWeight: 600 }}>Entidad</label>
-            <select
-              value={filtroEntidad}
-              onChange={(e) => setFiltroEntidad(e.target.value)}
-              className={styles.select}
-            >
-              <option value="">Todas las entidades</option>
-              {entidades.map((entidad) => (
-                <option key={entidad.id} value={entidad.id}>
-                  {entidad.nombre}
-                </option>
-              ))}
-            </select>
+            <label style={{ fontSize: 13, fontWeight: 600 }}>
+              Entidad
+            </label>
+
+            <div className={styles.entidadSelectContainer}>
+              <button
+                type="button"
+                className={styles.select}
+                onClick={() => setMostrarEntidades(prev => !prev)}
+              >
+                <span>
+                  {entidades.find(
+                    entidad => String(entidad.id) === filtroEntidad
+                  )?.nombre || "--Seleccionar entidad--"}
+                </span>
+
+                <span>▾</span>
+              </button>
+
+              {mostrarEntidades && (
+                <div className={styles.entidadDropdown}>
+                  <div className={styles.entidadSearch}>
+                    <input
+                      type="text"
+                      placeholder="Buscar entidad..."
+                      value={busquedaEntidad}
+                      onChange={e => setBusquedaEntidad(e.target.value)}
+                      autoFocus
+                    />
+                  </div>
+
+                  <div className={styles.entidadOptions}>
+                    <button
+                      type="button"
+                      className={styles.entidadOption}
+                      onClick={() => {
+                        setFiltroEntidad("");
+                        setBusquedaEntidad("");
+                        setMostrarEntidades(false);
+                      }}
+                    >
+                      Todas las entidades
+                    </button>
+
+                    {entidades
+                      .filter(entidad =>
+                        entidad.nombre
+                          .toLowerCase()
+                          .includes(busquedaEntidad.toLowerCase())
+                      )
+                      .map(entidad => (
+                        <button
+                          key={entidad.id}
+                          type="button"
+                          className={styles.entidadOption}
+                          onClick={() => {
+                            setFiltroEntidad(String(entidad.id));
+                            setBusquedaEntidad("");
+                            setMostrarEntidades(false);
+                          }}
+                        >
+                          {entidad.nombre}
+                        </button>
+                      ))}
+
+                    {entidades.filter(entidad =>
+                      entidad.nombre
+                        .toLowerCase()
+                        .includes(busquedaEntidad.toLowerCase())
+                    ).length === 0 && (
+                        <div className={styles.entidadSinResultados}>
+                          No se encontraron entidades.
+                        </div>
+                      )}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -560,9 +628,8 @@ export default function CampanasSection({ setMsg }: Props) {
                       </span>
 
                       <span
-                        className={`${styles.chevron} ${
-                          abierta ? styles.chevronOpen : ""
-                        }`}
+                        className={`${styles.chevron} ${abierta ? styles.chevronOpen : ""
+                          }`}
                       >
                         ▸
                       </span>
@@ -570,9 +637,8 @@ export default function CampanasSection({ setMsg }: Props) {
                   </div>
 
                   <div
-                    className={`${styles.campanaBody} ${
-                      abierta ? styles.campanaBodyOpen : ""
-                    }`}
+                    className={`${styles.campanaBody} ${abierta ? styles.campanaBodyOpen : ""
+                      }`}
                   >
                     <div className={styles.campanaBodyInner}>
                       <div className={styles.subcampanasGrid}>
