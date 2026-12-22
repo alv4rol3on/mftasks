@@ -1,9 +1,6 @@
 
 CAMBIO MEDIO
 - cierre de tickets, reaperturas replantear
-- pre cierre para el tiempo neto y bruto
-- corregir días para la reapertura y ticket
-
 
 CAMBIO ALTO
 - calendarios
@@ -11,3 +8,6 @@ CAMBIO ALTO
 - solicitar otorgar subtarea a usuarios del mismo nivel y grupo
 - solicitar pausar tarea por otra de mayor prioridad(debe aparecer tareas asignadas)
 
+- Los horarios y dias laborales no deberian ser fijos segunn el archivo HorarioLaboral.tareas
+- si se genera una reapertura, el contador debe seguir donde se quedó, calculando correc
+tamente el tiempo neto y bruto

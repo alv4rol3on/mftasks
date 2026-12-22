@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import {
+    esDiaLaborable,
     fechaHoraEnHorario,
     horasValidasParaFecha,
     obtenerHorariosLaborales,
@@ -160,6 +161,14 @@ export default function TaskIniciarForm({
     }, [horarios, fechaEntregaDia, fechaInicioDia, horaInicio]);
 
     const seleccionarFechaInicio = (fecha: string) => {
+        if (!fecha || !esDiaLaborable(horarios, fecha)) {
+            setFechaInicioDia("");
+            setHoraInicio("");
+            setError("La fecha de inicio debe corresponder a un día laborable.");
+            return;
+        }
+
+        setError(null);
         setFechaInicioDia(fecha);
 
         const opciones = horasValidasParaFecha(horarios, fecha, false);
@@ -186,6 +195,14 @@ export default function TaskIniciarForm({
     };
 
     const seleccionarFechaEntrega = (fecha: string) => {
+        if (!fecha || !esDiaLaborable(horarios, fecha)) {
+            setFechaEntregaDia("");
+            setHoraEntrega("");
+            setError("La fecha de entrega debe corresponder a un día laborable.");
+            return;
+        }
+
+        setError(null);
         setFechaEntregaDia(fecha);
 
         let opciones = horasValidasParaFecha(horarios, fecha, true);
@@ -200,6 +217,12 @@ export default function TaskIniciarForm({
     };
 
     const seleccionarHoraInicio = (hora: string) => {
+        if (!fechaHoraEnHorario(horarios, fechaInicioDia, hora)) {
+            setError("La hora de inicio debe estar dentro del horario laboral del día seleccionado.");
+            return;
+        }
+
+        setError(null);
         setHoraInicio(hora);
 
         if (
@@ -458,7 +481,22 @@ export default function TaskIniciarForm({
                                 type="time"
                                 step={60}
                                 value={horaEntrega}
-                                onChange={(e) => setHoraEntrega(e.target.value)}
+                                onChange={(e) => {
+                                    const hora = e.target.value;
+                                    if (!hora) {
+                                        setHoraEntrega("");
+                                        return;
+                                    }
+                                    if (
+                                        !fechaHoraEnHorario(horarios, fechaEntregaDia, hora, true) ||
+                                        (fechaEntregaDia === fechaInicioDia && horaInicio && hora <= horaInicio)
+                                    ) {
+                                        setError("La hora de entrega debe ser posterior al inicio y estar dentro del horario laboral.");
+                                        return;
+                                    }
+                                    setError(null);
+                                    setHoraEntrega(hora);
+                                }}
                                 className={styles.input}
                                 disabled={ocupado || !fechaEntregaDia}
                                 aria-label="Hora de entrega"

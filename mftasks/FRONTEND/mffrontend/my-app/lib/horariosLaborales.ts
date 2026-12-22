@@ -12,7 +12,7 @@ type RespuestaHorarios =
   | HorarioLaboral[]
   | { results: HorarioLaboral[] };
 
-const PASO_MINUTOS = 30;
+const PASO_MINUTOS = 1;
 
 export const HORARIOS_DEFAULT: HorarioLaboral[] = [
   { dia: 0, activo: true, hora_inicio: "09:00", hora_fin: "18:00" },
@@ -93,7 +93,26 @@ export function fechaHoraEnHorario(
   hora: string,
   incluirFin = false
 ): boolean {
-  return horasValidasParaFecha(horarios, fecha, incluirFin).includes(hora);
+  const horario = horarioDeFecha(horarios, fecha);
+
+  if (!horario || !horario.activo || !hora) return false;
+
+  const inicio = aMinutos(horario.hora_inicio);
+  const fin = aMinutos(horario.hora_fin);
+  const seleccionada = aMinutos(hora);
+
+  if (
+    !Number.isFinite(inicio) ||
+    !Number.isFinite(fin) ||
+    !Number.isFinite(seleccionada)
+  ) {
+    return false;
+  }
+
+  return (
+    seleccionada >= inicio &&
+    (incluirFin ? seleccionada <= fin : seleccionada < fin)
+  );
 }
 
 export function fechaAInput(fecha: Date): string {

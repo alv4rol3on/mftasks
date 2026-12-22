@@ -22,8 +22,9 @@ import DependencyPanel from "@/components/tareas/DependencyPanel";
 import SubtaskActionDialog from "@/components/tareas/SubtaskActionDialog";
 import type { Subtarea } from "@/lib/types";
 import styles from "./TareaDetalle.module.css";
+import DescripcionPanel from "./DescripcionPanel";
 
-type TabKey = "tablero" | "asignaciones" | "dependencias" | "informacion" | "cierre" | "historial";
+type TabKey = "descripcion" | "tablero" | "asignaciones" | "dependencias" | "informacion" | "cierre" | "historial";
 type AccionPendiente = { tipo: "pausa" | "solucionar" | "reanudar"; subtarea: Subtarea } | null;
 
 const formatter = new Intl.DateTimeFormat("es-PE", {
@@ -64,14 +65,27 @@ export default function TareaDetalle({
   const tareaIdContador = tarea?.id;
   const estadoTarea = tarea?.estado;
   const activoTarea = tarea?.activo;
+  const subtareasActivas = tarea?.subtareas.filter(
+    (s) => s.activo !== false
+  ) ?? [];
+
+  const todasSubtareasFinalizadas =
+    subtareasActivas.length > 0 &&
+    subtareasActivas.every((s) => s.estado === "SOLUCIONADO");
   const idsContador = useMemo(
     () =>
       tareaIdContador != null &&
         estadoTarea === "EN_DESARROLLO" &&
-        activoTarea !== false
+        activoTarea !== false &&
+        !todasSubtareasFinalizadas
         ? [tareaIdContador]
         : [],
-    [tareaIdContador, estadoTarea, activoTarea]
+    [
+      tareaIdContador,
+      estadoTarea,
+      activoTarea,
+      todasSubtareasFinalizadas,
+    ]
   );
   const { showToast } = useToast();
   const router = useRouter();
@@ -252,7 +266,6 @@ export default function TareaDetalle({
     );
   }
 
-  const subtareasActivas = tarea.subtareas.filter((s) => s.activo !== false);
   const subtareasInactivas = tarea.subtareas.length - subtareasActivas.length;
   const progreso = Math.max(0, Math.min(100, Math.round(Number(tarea.progreso) || 0)));
   const fueraDeTiempo = tarea.estado === "EN_DESARROLLO" && !!tarea.fuera_de_tiempo;
@@ -265,6 +278,7 @@ export default function TareaDetalle({
     tarea.estado !== "EN_REVISION_FINAL" &&
     tarea.estado !== "SOLUCIONADO";
   const tabsDisponibles: { key: TabKey; label: string }[] = [
+    { key: "descripcion", label: "Descripción" },
     { key: "tablero", label: "Tablero" },
     ...(puedeVerAsignaciones ? [{ key: "asignaciones" as TabKey, label: "Asignaciones" }] : []),
     { key: "dependencias", label: "Dependencias" },
@@ -330,9 +344,9 @@ export default function TareaDetalle({
                     {tarea.estado === "APROBADO"
                       ? "Aún no iniciada"
                       : tarea.estado === "EN_REVISION_FINAL" ||
-                        tarea.estado === "SOLUCIONADO"
-                        ? `Tiempo laboral utilizado: ${tarea.tiempo_tomado_formateado ?? "—"
-                        }`
+                        tarea.estado === "SOLUCIONADO" ||
+                        todasSubtareasFinalizadas
+                        ? `Tiempo laboral utilizado: ${tarea.tiempo_tomado_formateado ?? "—"}`
                         : tarea.estado === "EN_DESARROLLO" && tarea.activo === false
                           ? "Tarea inactiva"
                           : (
@@ -383,7 +397,7 @@ export default function TareaDetalle({
             </table>
           </section>
 
-          <section className={styles.overviewCard} aria-labelledby="detalle-descripcion">
+          {/*<section className={styles.overviewCard} aria-labelledby="detalle-descripcion">
             <h2 className={styles.cardTitle} id="detalle-descripcion">Descripción</h2>
             <div
               className={`${styles.descriptionBox} ${!descripcionExpandida ? styles.descriptionBoxCollapsed : ""
@@ -410,7 +424,7 @@ export default function TareaDetalle({
             {subtareasInactivas > 0 && (
               <p className={styles.inactiveNote}>{subtareasInactivas} subtarea(s) inactivada(s).</p>
             )}
-          </section>
+          </section>*/}
         </div>
         {hayTareas && (
           <section className={styles.workspace} aria-labelledby="detalle-trabajo">
@@ -450,6 +464,18 @@ export default function TareaDetalle({
                 </button>
               ))}
             </div>
+
+            {tabActual === "descripcion" && (
+              <div
+                id="detalle-panel-descripcion"
+                role="tabpanel"
+                aria-labelledby="detalle-tab-descripcion"
+                className={styles.tabPanel}
+              >
+                <DescripcionPanel descripcion={tarea.descripcion} />
+              </div>
+            )}
+
 
             {tabActual === "tablero" && (
               <div id="detalle-panel-tablero" role="tabpanel" aria-labelledby="detalle-tab-tablero" className={styles.tabPanel}>

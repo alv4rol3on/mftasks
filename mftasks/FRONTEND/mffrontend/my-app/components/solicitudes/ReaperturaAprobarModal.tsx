@@ -6,7 +6,7 @@ import {
   contarDiasLaborables,
   fechaAInput,
   fechaHoraEnHorario,
-  horasValidasParaFecha,
+  horarioDeFecha,
   obtenerHorariosLaborales,
   sumarDiasLaborables,
   type HorarioLaboral,
@@ -103,7 +103,7 @@ export default function ReaperturaAprobarModal({
 
         setFechaEntregaDia(inicial);
         setHoraEntrega(
-          horasValidasParaFecha(data, inicial, true)[0] ?? ""
+          horarioDeFecha(data, inicial)?.hora_inicio ?? ""
         );
       })
       .catch((e: Error) => {
@@ -164,14 +164,6 @@ export default function ReaperturaAprobarModal({
     [horarios, hoyInput]
   );
 
-  const horasDisponibles = useMemo(
-    () =>
-      fechaEntregaDia
-        ? horasValidasParaFecha(horarios, fechaEntregaDia, true)
-        : [],
-    [horarios, fechaEntregaDia]
-  );
-
   const plazoCalculado = useMemo(
     () =>
       fechaEntregaDia
@@ -183,11 +175,15 @@ export default function ReaperturaAprobarModal({
   const seleccionarFechaEntrega = (fecha: string) => {
     setFechaEntregaDia(fecha);
 
-    const opciones = horasValidasParaFecha(horarios, fecha, true);
+    const horario = horarioDeFecha(horarios, fecha);
 
-    setHoraEntrega(
-      opciones.includes(horaEntrega) ? horaEntrega : opciones[0] ?? ""
-    );
+    if (
+      !horario?.activo ||
+      !fechaHoraEnHorario(horarios, fecha, horaEntrega, true)
+    ) {
+      setHoraEntrega(horario?.activo ? horario.hora_inicio : "");
+    }
+
     setError(null);
   };
 
@@ -347,28 +343,18 @@ export default function ReaperturaAprobarModal({
               style={{ ...inputStyle, maxWidth: 180 }}
             />
 
-            <select
+            <input
+              type="time"
+              step={60}
               value={horaEntrega}
               onChange={(e) => {
                 setHoraEntrega(e.target.value);
                 setError(null);
               }}
-              disabled={
-                enviando ||
-                cargandoHorarios ||
-                !fechaEntregaDia ||
-                horasDisponibles.length === 0
-              }
+              disabled={enviando || cargandoHorarios || !fechaEntregaDia}
               aria-label="Hora de entrega"
-              style={{ ...inputStyle, maxWidth: 120 }}
-            >
-              <option value="">Hora</option>
-              {horasDisponibles.map((hora) => (
-                <option key={hora} value={hora}>
-                  {hora}
-                </option>
-              ))}
-            </select>
+              style={{ ...inputStyle, maxWidth: 140 }}
+            />
           </div>
 
           <span
@@ -384,7 +370,7 @@ export default function ReaperturaAprobarModal({
 
           {fechaEntregaDia &&
             !cargandoHorarios &&
-            horasDisponibles.length === 0 && (
+            horarioDeFecha(horarios, fechaEntregaDia)?.activo && (
               <span style={{ fontSize: 11, color: "var(--color-danger)" }}>
                 El día seleccionado no es laborable.
               </span>
