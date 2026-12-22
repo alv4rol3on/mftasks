@@ -3,11 +3,14 @@
 import { useState } from "react";
 import { useToast } from "@/components/ui/Toast";
 import {
+  agregarAsignadoSubtarea as apiAgregarAsignado,
   cambiarEstadoSubtarea as apiCambiar,
+  cambiarPrioridadTarea as apiCambiarPrioridad,
   completarSubtarea as apiCompletar,
   empezarSubtarea as apiEmpezar,
   inactivarSubtarea as apiInactivar,
   iniciarTarea,
+  quitarAsignadoSubtarea as apiQuitarAsignado,
   reactivarSubtarea as apiReactivar,
   reabrirSubtarea as apiReabrir,
   reanudarSubtarea as apiReanudar,
@@ -19,7 +22,8 @@ import type { Task } from "@/lib/types";
 export type IniciarTareaPayload = {
   fecha_inicio: string;
   fecha_entrega_aproximada: string;
-  subtareas: { descripcion: string; asignado: number; peso: number }[];
+  prioridad: string;
+  subtareas: { descripcion: string; asignados: number[]; peso: number }[];
   dependencias: { bloqueada: number; bloqueadora: number }[];
 };
 
@@ -135,10 +139,43 @@ export function useTareaAcciones({ cargar, onSolicitudResuelta }: Options) {
     }
   };
 
-  const reasignarSubtarea = async (tareaId: number, subtareaId: number, nuevoAsignado: number) => {
+  const reasignarSubtarea = async (tareaId: number, subtareaId: number, asignados: number[]) => {
     try {
-      await apiReasignar(tareaId, subtareaId, nuevoAsignado);
+      await apiReasignar(tareaId, subtareaId, asignados);
       showToast("Subtarea reasignada", "success");
+      await cargar();
+    } catch (e) {
+      showToast((e as Error).message, "error");
+      throw e;
+    }
+  };
+
+  const agregarAsignadoSubtarea = async (tareaId: number, subtareaId: number, usuarioId: number) => {
+    try {
+      await apiAgregarAsignado(tareaId, subtareaId, usuarioId);
+      showToast("Usuario agregado a la subtarea", "success");
+      await cargar();
+    } catch (e) {
+      showToast((e as Error).message, "error");
+      throw e;
+    }
+  };
+
+  const quitarAsignadoSubtarea = async (tareaId: number, subtareaId: number, usuarioId: number) => {
+    try {
+      await apiQuitarAsignado(tareaId, subtareaId, usuarioId);
+      showToast("Usuario quitado de la subtarea", "success");
+      await cargar();
+    } catch (e) {
+      showToast((e as Error).message, "error");
+      throw e;
+    }
+  };
+
+  const cambiarPrioridad = async (tareaId: number, prioridad: string) => {
+    try {
+      await apiCambiarPrioridad(tareaId, prioridad);
+      showToast("Prioridad actualizada", "success");
       await cargar();
     } catch (e) {
       showToast((e as Error).message, "error");
@@ -198,6 +235,9 @@ export function useTareaAcciones({ cargar, onSolicitudResuelta }: Options) {
     cambiarEstadoSubtarea,
     reanudarSubtarea,
     reasignarSubtarea,
+    agregarAsignadoSubtarea,
+    quitarAsignadoSubtarea,
+    cambiarPrioridad,
     inactivarSubtarea,
     reactivarSubtarea,
     reabrirSubtarea,

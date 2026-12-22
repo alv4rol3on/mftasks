@@ -1,10 +1,9 @@
 from rest_framework.exceptions import ValidationError
 
-from ..models import ArchivoCierre, ArchivoTarea
+from ..models import ArchivoCierre, ArchivoTarea, ConfiguracionAprobacion
 
 
-MAX_TOTAL_BYTES = 10 * 1024 * 1024
-MAX_FILE_BYTES = 10 * 1024 * 1024
+DEFAULT_MAX_ADJUNTO_MB = 10
 MAX_ARCHIVOS = 20
 
 EXTENSIONES_PERMITIDAS = {
@@ -82,12 +81,24 @@ def nombre_seguro(nombre: str, defecto: str = "archivo") -> str:
     return base[:255]
 
 
+def obtener_max_adjunto_mb() -> int:
+    try:
+        config = ConfiguracionAprobacion.obtener()
+        max_mb = int(config.max_adjunto_mb or DEFAULT_MAX_ADJUNTO_MB)
+    except Exception:
+        max_mb = DEFAULT_MAX_ADJUNTO_MB
+    return max(1, min(50, max_mb))
+
+
 def validar_archivos(archivos) -> None:
     """Valida cantidad, tamaño, extensión y firma real de los archivos."""
     archivos = list(archivos or [])
 
     if not archivos:
         return
+
+    max_mb = obtener_max_adjunto_mb()
+    max_bytes = max_mb * 1024 * 1024
 
     if len(archivos) > MAX_ARCHIVOS:
         raise ValidationError({
@@ -97,10 +108,10 @@ def validar_archivos(archivos) -> None:
         })
 
     for archivo in archivos:
-        if archivo.size > MAX_FILE_BYTES:
+        if archivo.size > max_bytes:
             raise ValidationError({
                 "archivo": (
-                    f"El archivo '{archivo.name}' supera el límite de 10 MB."
+                    f"El archivo '{archivo.name}' supera el límite de {max_mb} MB."
                 )
             })
 
@@ -121,9 +132,11 @@ def validar_archivos(archivos) -> None:
                 )
             })
 
-    if sum(archivo.size for archivo in archivos) > MAX_TOTAL_BYTES:
+    if sum(archivo.size for archivo in archivos) > max_bytes:
         raise ValidationError({
-            "archivo": "Los archivos adjuntos no pueden superar los 10 MB en total."
+            "archivo": (
+                f"Los archivos adjuntos no pueden superar los {max_mb} MB en total."
+            )
         })
 
 

@@ -16,6 +16,8 @@ type Props = {
   onChange: (value: string[]) => void;
   textPrefix?: string;
   emptyLabel?: string;
+  allLabel?: string;
+  itemPluralLabel?: string;
   className?: string;
   buttonStyle?: CSSProperties;
 };
@@ -23,16 +25,18 @@ type Props = {
 function resumenSeleccion(
   value: string[],
   options: MultiSelectOption[],
-  emptyLabel: string
+  emptyLabel: string,
+  allLabel: string,
+  itemPluralLabel: string
 ): string {
   if (value.length === 0) return emptyLabel;
   if (options.length > 0 && value.length === options.length) {
-    return "Todos los estados";
+    return allLabel;
   }
   if (value.length === 1) {
     return options.find((option) => option.value === value[0])?.label ?? value[0];
   }
-  return `${value.length} estados`;
+  return `${value.length} ${itemPluralLabel}`;
 }
 
 export default function MultiSelectCheckbox({
@@ -41,6 +45,8 @@ export default function MultiSelectCheckbox({
   onChange,
   textPrefix = "",
   emptyLabel = "Selecciona estados",
+  allLabel = "Todos los estados",
+  itemPluralLabel = "estados",
   className,
   buttonStyle,
 }: Props) {
@@ -126,7 +132,13 @@ export default function MultiSelectCheckbox({
     }
   };
 
-  const resumen = resumenSeleccion(value, options, emptyLabel);
+  const resumen = resumenSeleccion(
+    value,
+    options,
+    emptyLabel,
+    allLabel,
+    itemPluralLabel
+  );
   const texto = textPrefix ? `${textPrefix}: ${resumen}` : resumen;
 
   return (

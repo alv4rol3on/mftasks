@@ -42,9 +42,10 @@ type Props = {
         payload: {
             fecha_inicio: string;
             fecha_entrega_aproximada: string;
+            prioridad: string;
             subtareas: {
                 descripcion: string;
-                asignado: number;
+                asignados: number[];
                 peso: number;
             }[];
             dependencias: { bloqueada: number; bloqueadora: number }[];
@@ -160,7 +161,7 @@ export default function TaskModal({
         const cambios: { subtareaId: number; nuevo: number }[] = [];
         for (const s of tarea.subtareas) {
             const v = draftAsignado[s.id];
-            if (typeof v === "number" && v !== s.asignado) {
+            if (typeof v === "number" && !(s.asignados ?? []).includes(v)) {
                 cambios.push({ subtareaId: s.id, nuevo: v });
             }
         }
@@ -178,7 +179,7 @@ export default function TaskModal({
                 if (onReasignarSubtarea) {
                     await onReasignarSubtarea(tarea.id, c.subtareaId, c.nuevo);
                 } else {
-                    await apiFetch(`/api/tasks/tasks/${tarea.id}/subtareas/${c.subtareaId}/reasignar/`, { method: "POST", body: JSON.stringify({ nuevo_asignado: c.nuevo }) });
+                    await apiFetch(`/api/tasks/tasks/${tarea.id}/subtareas/${c.subtareaId}/asignados/agregar/`, { method: "POST", body: JSON.stringify({ usuario: c.nuevo }) });
                 }
                 guardadas.add(c.subtareaId);
             } catch (e) {
@@ -331,7 +332,7 @@ export default function TaskModal({
 
     const hayCambiosAsignacion = tarea.subtareas.some(s => {
         const v = draftAsignado[s.id];
-        return typeof v === "number" && v !== s.asignado;
+        return typeof v === "number" && !(s.asignados ?? []).includes(v);
     });
 
     const fueraDeTiempo = tarea.estado === "EN_DESARROLLO" && !!contadorTarea?.con_retraso;
@@ -490,7 +491,7 @@ export default function TaskModal({
                                                             <td data-label="Subtarea">{s.descripcion}</td>
                                                             <td data-label="Estado"><TaskStatusBadge estado={s.estado} compact /></td>
                                                             <td data-label="Peso">{s.peso}</td>
-                                                            <td data-label="Asignado">{s.asignado_nombre}</td>
+                                                            <td data-label="Asignados">{(s.asignados_nombres ?? []).join(", ")}</td>
                                                         </tr>
                                                     ))}
                                                 </tbody>
@@ -548,7 +549,7 @@ export default function TaskModal({
                                                                     <div style={{ fontSize: 10, color: "var(--color-text-secondary)" }}>Peso {subtarea.peso} · Estado {subtarea.estado}</div>
                                                                 </td>
                                                                 <td data-label="Asignado actual">
-                                                                    <div style={{ fontSize: 12 }}>{subtarea.asignado_nombre}</div>
+                                                                    <div style={{ fontSize: 12 }}>{(subtarea.asignados_nombres ?? []).join(", ")}</div>
                                                                 </td>
                                                                 <td data-label="Nuevo asignado">
                                                                     {inactiva || esSolucionada ? (

@@ -7,8 +7,10 @@ import {
   ACCEPT_ARCHIVOS,
   extensionDe,
   formatearBytes,
+  mbABytes,
   validarArchivos,
 } from "@/lib/archivos";
+import { useCatalogos } from "@/components/CatalogosProvider";
 import Modal from "@/components/ui/Modal";
 
 type Props = {
@@ -22,6 +24,7 @@ export default function AgregarInformacionModal({
   onClose,
   onSaved,
 }: Props) {
+  const { maxAdjuntoMb } = useCatalogos();
   const [detalle, setDetalle] = useState("");
   const [archivos, setArchivos] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +33,11 @@ export default function AgregarInformacionModal({
 
   const agregarArchivos = (files: FileList | null) => {
     if (!files || files.length === 0) return;
-    const { validos, errores } = validarArchivos(Array.from(files), archivos);
+    const { validos, errores } = validarArchivos(
+      Array.from(files),
+      archivos,
+      mbABytes(maxAdjuntoMb)
+    );
     setArchivos((prev) => [...prev, ...validos]);
     setError(errores.length ? `No se agregaron: ${errores.join(", ")}.` : null);
   };
@@ -165,7 +172,7 @@ export default function AgregarInformacionModal({
           }}
         />
         <span style={{ marginLeft: 8, fontSize: 11, color: "var(--color-text-secondary)" }}>
-          Máx. 10 MB en total
+          Máx. {maxAdjuntoMb} MB en total
         </span>
 
         {archivos.length > 0 && (

@@ -736,10 +736,10 @@ class EquipoCambiarLiderTestCase(APITestCase):
         pendiente = Subtarea.objects.create(
             tarea=tarea,
             descripcion="pendiente",
-            asignado=self.lider,
             estado=Subtarea.Estado.EN_ESPERA,
             peso=1,
         )
+        pendiente.asignados.set([self.lider])
 
         otro_equipo = Equipo.objects.create(
             nombre="Equipo ajeno",
@@ -755,10 +755,10 @@ class EquipoCambiarLiderTestCase(APITestCase):
         ajena = Subtarea.objects.create(
             tarea=otra_tarea,
             descripcion="ajena",
-            asignado=self.lider,
             estado=Subtarea.Estado.EN_ESPERA,
             peso=1,
         )
+        ajena.asignados.set([self.lider])
 
         self.client.force_authenticate(user=self.admin)
         res = self.client.post(
@@ -770,9 +770,9 @@ class EquipoCambiarLiderTestCase(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
         pendiente.refresh_from_db()
         ajena.refresh_from_db()
-        self.assertEqual(pendiente.asignado_id, self.candidato.id)
+        self.assertTrue(pendiente.asignados.filter(pk=self.candidato.id).exists())
         # Las subtareas de otros equipos no se traspasan.
-        self.assertEqual(ajena.asignado_id, self.lider.id)
+        self.assertTrue(ajena.asignados.filter(pk=self.lider.id).exists())
 
     def test_alcance_flexible_acepta_nivel_distinto(self):
         subgerente = _crear_usuario("subgerente-lider@empresa.com")
@@ -926,13 +926,13 @@ class EquipoBajaMiembroTestCase(APITestCase):
     def test_baja_con_subtareas_pendientes_no_elimina(self):
         from tasks.models import Subtarea
 
-        Subtarea.objects.create(
+        subtarea = Subtarea.objects.create(
             tarea=self.tarea,
             descripcion="pendiente",
-            asignado=self.miembro,
             peso=1,
             estado=Subtarea.Estado.EN_ESPERA,
         )
+        subtarea.asignados.set([self.miembro])
 
         self.client.force_authenticate(user=self.lider)
         res = self.client.post(self._url_estado(), {"estado": "INACTIVO"}, format="json")
@@ -1424,14 +1424,15 @@ class DisponibilidadUsuarioTestCase(APITestCase):
             estado=Tarea.Estado.EN_DESARROLLO,
         )
         extra = {"motivo_standby": "Pausa"} if estado == "STAND_BY" else {}
-        return Subtarea.objects.create(
+        subtarea = Subtarea.objects.create(
             tarea=tarea,
             descripcion=f"Pendiente {estado}",
-            asignado=self.usuario,
             peso=1,
             estado=estado,
             **extra,
         )
+        subtarea.asignados.set([self.usuario])
+        return subtarea
 
     def test_bloquea_indisponible_si_tiene_subtareas_pendientes(self):
         from tasks.models import Subtarea

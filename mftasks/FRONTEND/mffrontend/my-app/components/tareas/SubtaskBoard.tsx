@@ -192,7 +192,7 @@ export default function SubtaskBoard({
                         <div className={styles.dragOverlayCard}>
                             <span className={styles.subtaskCode}>{activa.codigo ?? `#${activa.id}`}</span>
                             <strong>{activa.descripcion}</strong>
-                            <span>{activa.asignado_nombre}</span>
+                            <span>{(activa.asignados_nombres ?? []).join(", ")}</span>
                         </div>
                     )}
                 </DragOverlay>

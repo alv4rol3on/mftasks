@@ -1,28 +1,12 @@
 
-- /tareas seccion en desarrollo no requiere de filtro por fechas
-
-corregir
-
-comentar en ajustes sobre el cierre automatico
-
-
-
-CAMBIO LEVE
-- cuando se genera la tarea, usuario único o multiusuario
-- prioridad y complejidad
-
-
-
 CAMBIO MEDIO
 - cierre de tickets, reaperturas replantear
-- ponerle limite al peso
 - pre cierre para el tiempo neto y bruto
 - corregir días para la reapertura y ticket
 
 
 CAMBIO ALTO
 - calendarios
-- configuración de correo: desde administrador configurar la cuenta que envia los correos
 - motivo de reasignación
 - solicitar otorgar subtarea a usuarios del mismo nivel y grupo
 - solicitar pausar tarea por otra de mayor prioridad(debe aparecer tareas asignadas)

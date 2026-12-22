@@ -6,6 +6,7 @@ import {
     reabrirSubtarea as apiReabrirSubtarea,
 } from "@/lib/services/tareasService";
 import { EquipoInfo, EquipoMiembroDetallado, Subtarea, Task } from "@/lib/types";
+import { useCatalogos } from "@/components/CatalogosProvider";
 import IconButton from "@/components/ui/IconButton";
 import RefreshButton from "@/components/ui/RefreshButton";
 import ReabrirSubtareaDialog from "./ReabrirSubtareaDialog";
@@ -14,7 +15,9 @@ import styles from "./TaskModalDesarrollo.module.css";
 type Props = {
     tarea: Task;
     puedeOperar: boolean;
-    onReasignarSubtarea?: (tareaId: number, subtareaId: number, nuevoAsignado: number) => Promise<void>;
+    onAgregarAsignado?: (tareaId: number, subtareaId: number, usuarioId: number) => Promise<void>;
+    onQuitarAsignado?: (tareaId: number, subtareaId: number, usuarioId: number) => Promise<void>;
+    onCambiarPrioridad?: (tareaId: number, prioridad: string) => Promise<void>;
     onInactivarSubtarea?: (tareaId: number, subtareaId: number) => Promise<void>;
     onReactivarSubtarea?: (tareaId: number, subtareaId: number) => Promise<void>;
     onReabrirSubtarea?: (tareaId: number, subtareaId: number, motivo: string) => Promise<void>;
@@ -24,18 +27,23 @@ type Props = {
 export default function AssignmentPanel({
     tarea,
     puedeOperar,
-    onReasignarSubtarea,
+    onAgregarAsignado,
+    onQuitarAsignado,
+    onCambiarPrioridad,
     onInactivarSubtarea,
     onReactivarSubtarea,
     onReabrirSubtarea,
     onTareaMutated,
 }: Props) {
+    const { prioridades } = useCatalogos();
     const [miembros, setMiembros] = useState<EquipoMiembroDetallado[]>([]);
     const [liderInfo, setLiderInfo] = useState<{ id: number; nombres: string; apellidos: string } | null>(null);
     const [miembrosLoading, setMiembrosLoading] = useState(false);
     const [miembrosError, setMiembrosError] = useState<string | null>(null);
-    const [draftAsignado, setDraftAsignado] = useState<Record<number, number | "">>({});
-    const [guardandoAsignaciones, setGuardandoAsignaciones] = useState(false);
+    const [draftAgregar, setDraftAgregar] = useState<Record<number, number | "">>({});
+    const [procesandoAsignacion, setProcesandoAsignacion] = useState<number | null>(null);
+    const [prioridadDraft, setPrioridadDraft] = useState<string>(tarea.prioridad ?? "");
+    const [guardandoPrioridad, setGuardandoPrioridad] = useState(false);
     const [inactivandoId, setInactivandoId] = useState<number | null>(null);
     const [asigMsg, setAsigMsg] = useState<string | null>(null);
     const [asigErr, setAsigErr] = useState<string | null>(null);
@@ -75,10 +83,11 @@ export default function AssignmentPanel({
 
     useEffect(() => {
         // eslint-disable-next-line react-hooks/set-state-in-effect
-        setDraftAsignado({});
+        setDraftAgregar({});
+        setPrioridadDraft(tarea.prioridad ?? "");
         setAsigMsg(null);
         setAsigErr(null);
-    }, [tarea.id]);
+    }, [tarea.id, tarea.prioridad]);
 
     {/*const opcionesAsignables = useMemo(() => {
         const map = new Map<number, string>();
@@ -130,57 +139,76 @@ export default function AssignmentPanel({
         }));
     }, [miembros, liderInfo]);
 
-    const hayCambiosAsignacion = tarea.subtareas.some((s) => {
-        const v = draftAsignado[s.id];
-        return typeof v === "number" && v !== s.asignado;
-    });
+    const hayCambioPrioridad =
+        !!prioridadDraft && prioridadDraft !== (tarea.prioridad ?? "");
 
-    const guardarAsignaciones = async () => {
-        const cambios: { subtareaId: number; nuevo: number }[] = [];
-        for (const s of tarea.subtareas) {
-            const v = draftAsignado[s.id];
-            if (typeof v === "number" && v !== s.asignado) {
-                cambios.push({ subtareaId: s.id, nuevo: v });
-            }
-        }
-        if (cambios.length === 0) {
-            setAsigErr(null);
-            setAsigMsg("No hay cambios por guardar");
-            return;
-        }
+    const guardarPrioridad = async () => {
+        if (!hayCambioPrioridad) return;
         setAsigErr(null);
         setAsigMsg(null);
-        setGuardandoAsignaciones(true);
-        const guardadas = new Set<number>();
-        const fallos: string[] = [];
-        for (const c of cambios) {
-            try {
-                if (onReasignarSubtarea) {
-                    await onReasignarSubtarea(tarea.id, c.subtareaId, c.nuevo);
-                } else {
-                    await apiFetch(`/api/tasks/tasks/${tarea.id}/subtareas/${c.subtareaId}/reasignar/`, {
-                        method: "POST",
-                        body: JSON.stringify({ nuevo_asignado: c.nuevo }),
-                    });
-                }
-                guardadas.add(c.subtareaId);
-            } catch (e) {
-                fallos.push(`#${c.subtareaId}: ${(e as Error).message}`);
-            }
-        }
-        if (guardadas.size > 0) {
-            setDraftAsignado((prev) => {
-                const n = { ...prev };
-                guardadas.forEach((id) => { n[id] = ""; });
-                return n;
-            });
-            setAsigMsg(`${guardadas.size} subtarea(s) reasignada(s)`);
-        }
-        if (fallos.length > 0) setAsigErr(fallos.join(" | "));
+        setGuardandoPrioridad(true);
         try {
+            if (onCambiarPrioridad) {
+                await onCambiarPrioridad(tarea.id, prioridadDraft);
+            } else {
+                await apiFetch(`/api/tasks/tasks/${tarea.id}/prioridad/`, {
+                    method: "POST",
+                    body: JSON.stringify({ prioridad: prioridadDraft }),
+                });
+            }
+            setAsigMsg("Prioridad actualizada.");
             await onTareaMutated?.();
+        } catch (e) {
+            setAsigErr((e as Error).message);
         } finally {
-            setGuardandoAsignaciones(false);
+            setGuardandoPrioridad(false);
+        }
+    };
+
+    const handleAgregarAsignado = async (subtareaId: number) => {
+        const usuarioId = draftAgregar[subtareaId];
+        if (typeof usuarioId !== "number") return;
+        setAsigErr(null);
+        setAsigMsg(null);
+        setProcesandoAsignacion(subtareaId);
+        try {
+            if (onAgregarAsignado) {
+                await onAgregarAsignado(tarea.id, subtareaId, usuarioId);
+            } else {
+                await apiFetch(`/api/tasks/tasks/${tarea.id}/subtareas/${subtareaId}/asignados/agregar/`, {
+                    method: "POST",
+                    body: JSON.stringify({ usuario: usuarioId }),
+                });
+            }
+            setDraftAgregar((prev) => ({ ...prev, [subtareaId]: "" }));
+            setAsigMsg("Usuario agregado a la subtarea.");
+            await onTareaMutated?.();
+        } catch (e) {
+            setAsigErr((e as Error).message);
+        } finally {
+            setProcesandoAsignacion(null);
+        }
+    };
+
+    const handleQuitarAsignado = async (subtareaId: number, usuarioId: number) => {
+        setAsigErr(null);
+        setAsigMsg(null);
+        setProcesandoAsignacion(subtareaId);
+        try {
+            if (onQuitarAsignado) {
+                await onQuitarAsignado(tarea.id, subtareaId, usuarioId);
+            } else {
+                await apiFetch(`/api/tasks/tasks/${tarea.id}/subtareas/${subtareaId}/asignados/quitar/`, {
+                    method: "POST",
+                    body: JSON.stringify({ usuario: usuarioId }),
+                });
+            }
+            setAsigMsg("Usuario quitado de la subtarea.");
+            await onTareaMutated?.();
+        } catch (e) {
+            setAsigErr((e as Error).message);
+        } finally {
+            setProcesandoAsignacion(null);
         }
     };
 
@@ -289,20 +317,48 @@ export default function AssignmentPanel({
             <div className={styles.assignmentHeader}>
                 <div>
                     <h3 className={styles.sectionTitle}>Asignaciones</h3>
-                    <p className={styles.sectionHint}>Cambia el asignado, renombra o reabre subtareas.</p>
+                    <p className={styles.sectionHint}>Agrega o quita asignados, cambia la prioridad, renombra o reabre subtareas.</p>
                 </div>
                 <div className={styles.assignmentActions}>
                     <RefreshButton onClick={cargarMiembros} loading={miembrosLoading} variant="outline" title="Recargar equipo" />
-                    <button
-                        type="button"
-                        onClick={guardarAsignaciones}
-                        disabled={!hayCambiosAsignacion || guardandoAsignaciones || !puedeOperar}
-                        title={hayCambiosAsignacion ? "Guardar todas las reasignaciones seleccionadas" : "No hay cambios por guardar"}
-                        className={styles.saveButton}
-                    >
-                        {guardandoAsignaciones ? "Guardando…" : "Guardar cambios"}
-                    </button>
                 </div>
+            </div>
+
+            <div
+                style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    flexWrap: "wrap",
+                    marginBottom: 12,
+                }}
+            >
+                <span style={{ fontSize: 12, fontWeight: 700 }}>Prioridad de la solicitud:</span>
+                <select
+                    value={prioridadDraft}
+                    onChange={(e) => setPrioridadDraft(e.target.value)}
+                    className={styles.estadoSelect}
+                    disabled={!puedeOperar || guardandoPrioridad}
+                    aria-label="Prioridad de la solicitud"
+                    style={{ minWidth: 160 }}
+                >
+                    <option value="">— Seleccionar —</option>
+                    {prioridades
+                        .filter((opcion) => opcion.activo)
+                        .map((opcion) => (
+                            <option key={opcion.codigo} value={opcion.codigo}>
+                                {opcion.nombre}
+                            </option>
+                        ))}
+                </select>
+                <button
+                    type="button"
+                    onClick={() => void guardarPrioridad()}
+                    disabled={!hayCambioPrioridad || guardandoPrioridad || !puedeOperar}
+                    className={styles.saveButton}
+                >
+                    {guardandoPrioridad ? "Guardando…" : "Cambiar prioridad"}
+                </button>
             </div>
 
             {miembrosError && <p className={styles.errorNotice}>{miembrosError}</p>}
@@ -317,8 +373,8 @@ export default function AssignmentPanel({
                         <thead>
                             <tr>
                                 <th>Subtarea</th>
-                                <th>Asignado actual</th>
-                                <th>Nuevo asignado</th>
+                                <th>Asignados actuales</th>
+                                <th>Agregar asignado</th>
                                 <th>Acciones</th>
                             </tr>
                         </thead>
@@ -326,6 +382,14 @@ export default function AssignmentPanel({
                             {tarea.subtareas.map((subtarea) => {
                                 const inactiva = subtarea.activo === false;
                                 const esSolucionada = subtarea.estado === "SOLUCIONADO";
+                                const editableAsignados =
+                                    puedeOperar &&
+                                    !inactiva &&
+                                    !esSolucionada &&
+                                    (tarea.estado === "EN_DESARROLLO" || tarea.estado === "STAND_BY");
+                                const disponiblesAgregar = opcionesAsignables.filter(
+                                    (o) => !(subtarea.asignados ?? []).includes(o.id)
+                                );
                                 return (
                                     <tr key={subtarea.id} style={inactiva ? { opacity: 0.7, background: "var(--color-surface)" } : undefined}>
                                         <td data-label="Subtarea">
@@ -337,26 +401,89 @@ export default function AssignmentPanel({
                                             </div>
                                             <div className={styles.subtaskMeta}>Peso {subtarea.peso} · Estado {subtarea.estado}</div>
                                         </td>
-                                        <td data-label="Asignado actual">{subtarea.asignado_nombre}</td>
-                                        <td data-label="Nuevo asignado">
-                                            {inactiva || esSolucionada ? (
-                                                <span className={styles.mutedText}>{inactiva ? "Reactivar para reasignar" : "No reasignable"}</span>
-                                            ) : opcionesAsignables.length === 0 ? (
-                                                <span className={styles.mutedText}>{miembrosLoading ? "Cargando…" : "Sin miembros activos"}</span>
+                                        <td data-label="Asignados actuales">
+                                            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                                                {(subtarea.asignados ?? []).map((usuarioId, idx) => (
+                                                    <span
+                                                        key={usuarioId}
+                                                        style={{
+                                                            display: "inline-flex",
+                                                            alignItems: "center",
+                                                            gap: 6,
+                                                            padding: "3px 8px",
+                                                            borderRadius: 999,
+                                                            border: "1px solid var(--color-border)",
+                                                            fontSize: 12,
+                                                        }}
+                                                    >
+                                                        {subtarea.asignados_nombres?.[idx] ?? `Usuario #${usuarioId}`}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => void handleQuitarAsignado(subtarea.id, usuarioId)}
+                                                            disabled={
+                                                                !editableAsignados ||
+                                                                (subtarea.asignados ?? []).length <= 1 ||
+                                                                procesandoAsignacion === subtarea.id
+                                                            }
+                                                            title={
+                                                                (subtarea.asignados ?? []).length <= 1
+                                                                    ? "La subtarea debe conservar al menos un asignado"
+                                                                    : "Quitar asignado"
+                                                            }
+                                                            aria-label={`Quitar a ${subtarea.asignados_nombres?.[idx] ?? usuarioId}`}
+                                                            style={{
+                                                                border: "none",
+                                                                background: "transparent",
+                                                                color: "var(--color-danger)",
+                                                                cursor: "pointer",
+                                                                fontWeight: 700,
+                                                                padding: 0,
+                                                                lineHeight: 1,
+                                                            }}
+                                                        >
+                                                            ×
+                                                        </button>
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        </td>
+                                        <td data-label="Agregar asignado">
+                                            {!editableAsignados ? (
+                                                <span className={styles.mutedText}>
+                                                    {inactiva ? "Reactivar para asignar" : esSolucionada ? "No reasignable" : "No editable"}
+                                                </span>
+                                            ) : disponiblesAgregar.length === 0 ? (
+                                                <span className={styles.mutedText}>Todos asignados</span>
                                             ) : (
-                                                <>
+                                                <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                                                     <select
-                                                        value={draftAsignado[subtarea.id] ?? ""}
-                                                        onChange={(e) => setDraftAsignado((prev) => ({ ...prev, [subtarea.id]: e.target.value ? Number(e.target.value) : "" }))}
+                                                        value={draftAgregar[subtarea.id] ?? ""}
+                                                        onChange={(e) =>
+                                                            setDraftAgregar((prev) => ({
+                                                                ...prev,
+                                                                [subtarea.id]: e.target.value ? Number(e.target.value) : "",
+                                                            }))
+                                                        }
                                                         className={styles.estadoSelect}
-                                                        aria-label={`Nuevo asignado para ${subtarea.descripcion}`}
+                                                        aria-label={`Agregar asignado a ${subtarea.descripcion}`}
                                                     >
                                                         <option value="">— seleccionar —</option>
-                                                        {opcionesAsignables.map((o) => (
+                                                        {disponiblesAgregar.map((o) => (
                                                             <option key={o.id} value={o.id}>{o.nombre}</option>
                                                         ))}
                                                     </select>
-                                                </>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => void handleAgregarAsignado(subtarea.id)}
+                                                        disabled={
+                                                            typeof draftAgregar[subtarea.id] !== "number" ||
+                                                            procesandoAsignacion === subtarea.id
+                                                        }
+                                                        className={styles.saveButton}
+                                                    >
+                                                        Agregar
+                                                    </button>
+                                                </div>
                                             )}
                                         </td>
                                         <td data-label="Acciones">

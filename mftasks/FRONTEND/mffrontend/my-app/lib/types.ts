@@ -29,8 +29,8 @@ export interface Subtarea {
     codigo?: string | null;
     tarea: number;
     descripcion: string;
-    asignado: number;
-    asignado_nombre: string;
+    asignados: number[];
+    asignados_nombres: string[];
     estado:
       | "EN_ESPERA_SUPERIORES"
       | "EN_ESPERA_EQUIPO"

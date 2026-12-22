@@ -5,7 +5,7 @@ from usuarios.permissions import (
     puede_crear_solicitudes,
 )
 from .models import ArchivoTarea, Subtarea, Tarea, ConfiguracionAprobacion, Prioridad, TipoSolicitud
-from .models import ArchivoCierre, CierreTarea
+from .models import ArchivoCierre, CierreTarea, ConfiguracionCorreo
 from .services.cierres import (
     cierre_disponible as _cierre_disponible,
     puede_cerrar as _puede_cerrar,
@@ -56,7 +56,8 @@ class PrioridadSerializer(serializers.ModelSerializer):
 
 class SubtareaSerializer(serializers.ModelSerializer):
 
-    asignado_nombre = serializers.SerializerMethodField()
+    asignados = serializers.SerializerMethodField()
+    asignados_nombres = serializers.SerializerMethodField()
     bloqueada_por = serializers.SerializerMethodField()
     tiempo_tomado_segundos = serializers.SerializerMethodField()
     tiempo_tomado_horas = serializers.SerializerMethodField()
@@ -69,8 +70,8 @@ class SubtareaSerializer(serializers.ModelSerializer):
             "codigo",
             "tarea",
             "descripcion",
-            "asignado",
-            "asignado_nombre",
+            "asignados",
+            "asignados_nombres",
             "estado",
             "peso",
             "fecha_creacion",
@@ -104,8 +105,16 @@ class SubtareaSerializer(serializers.ModelSerializer):
             for d in deps
         ]
 
-    def get_asignado_nombre(self, obj):
-        return f"{obj.asignado.nombres} {obj.asignado.apellidos}"
+    def get_asignados(self, obj):
+        usuarios = sorted(obj.asignados.all(), key=lambda u: u.id)
+        return [usuario.id for usuario in usuarios]
+
+    def get_asignados_nombres(self, obj):
+        usuarios = sorted(obj.asignados.all(), key=lambda u: u.id)
+        return [
+            f"{usuario.nombres} {usuario.apellidos}".strip()
+            for usuario in usuarios
+        ]
 
     def _tiempo_tomado(self, obj):
         try:
@@ -552,6 +561,9 @@ class TaskSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         request = self.context.get("request")
         if request and request.method == "POST":
+            # El solicitante no declara la prioridad: la define el receptor
+            # durante la etapa de asignaciones (iniciar tarea).
+            attrs.pop("prioridad", None)
             # CLIENTE no puede setear estado/progreso/aprobador manualmente
             if (
                 "estado" in self.initial_data
@@ -721,8 +733,16 @@ class ConfiguracionAprobacionSerializer(serializers.ModelSerializer):
             "horas_confirmacion",
             "reaperturas_permitidas",
             "hora_alerta_diaria",
+            "max_adjunto_mb",
         ]
         read_only_fields = ["id"]
+
+    def validate_max_adjunto_mb(self, value):
+        if not isinstance(value, int) or value < 1 or value > 50:
+            raise serializers.ValidationError(
+                "El peso máximo de adjuntos debe ser un entero entre 1 y 50 MB."
+            )
+        return value
 
     def validate_horas_limite(self, value):
         if not 1 <= value <= 72:
@@ -776,3 +796,61 @@ class ConfiguracionAprobacionSerializer(serializers.ModelSerializer):
             attrs["reaperturas_permitidas"] = 2
 
         return attrs
+
+
+class ConfiguracionCorreoSerializer(serializers.ModelSerializer):
+    resend_api_key = serializers.CharField(
+        write_only=True,
+        required=False,
+        allow_blank=True,
+        max_length=255,
+    )
+    limpiar_api_key = serializers.BooleanField(
+        write_only=True,
+        required=False,
+        default=False,
+    )
+    resend_api_key_configurada = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ConfiguracionCorreo
+        fields = [
+            "from_email",
+            "resend_api_key",
+            "limpiar_api_key",
+            "resend_api_key_configurada",
+        ]
+
+    def get_resend_api_key_configurada(self, obj):
+        return bool((obj.resend_api_key or "").strip())
+
+    def validate_from_email(self, value):
+        from email.utils import parseaddr
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from django.core.validators import validate_email
+
+        limpio = (value or "").strip()
+        if not limpio:
+            return ""
+        _, direccion = parseaddr(limpio)
+        try:
+            validate_email(direccion)
+        except DjangoValidationError:
+            raise serializers.ValidationError(
+                "Ingresa un correo válido, por ejemplo: correo@dominio.com o "
+                "Nombre <correo@dominio.com>."
+            )
+        return limpio
+
+    def update(self, instance, validated_data):
+        resend_api_key = validated_data.pop("resend_api_key", None)
+        limpiar_api_key = validated_data.pop("limpiar_api_key", False)
+        from_email = validated_data.get("from_email")
+        if from_email is not None:
+            instance.from_email = from_email.strip()
+        if limpiar_api_key:
+            instance.resend_api_key = ""
+        elif resend_api_key is not None and resend_api_key.strip():
+            instance.resend_api_key = resend_api_key.strip()
+        instance.save()
+        return instance

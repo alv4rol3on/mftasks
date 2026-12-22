@@ -21,3 +21,11 @@ export async function fetchPrioridades(): Promise<PrioridadCatalogo[]> {
   );
   return extraer(data);
 }
+
+export async function fetchMaxAdjuntoMb(): Promise<number> {
+  const data = await apiFetch<{ max_adjunto_mb?: number }>(
+    "/api/tasks/configuracion-aprobacion/publica/"
+  );
+  const valor = Number(data?.max_adjunto_mb);
+  return Number.isFinite(valor) && valor >= 1 ? valor : 10;
+}

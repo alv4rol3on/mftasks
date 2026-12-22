@@ -12,8 +12,10 @@ import {
   ACCEPT_ARCHIVOS,
   extensionDe,
   formatearBytes,
+  mbABytes,
   validarArchivos,
 } from "@/lib/archivos";
+import { useCatalogos } from "@/components/CatalogosProvider";
 import RichTextEditor from "@/components/shared/RichTextEditor";
 import RichTextView from "@/components/shared/RichTextView";
 import RefreshButton from "@/components/ui/RefreshButton";
@@ -46,6 +48,7 @@ export default function CierrePanel({
   onCreado,
   soloLectura = false,
 }: Props) {
+  const { maxAdjuntoMb } = useCatalogos();
   const [cierres, setCierres] = useState<CierreTarea[] | null>(null);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -87,7 +90,11 @@ export default function CierrePanel({
 
   const agregarArchivos = (files: FileList | null) => {
     if (!files || files.length === 0) return;
-    const { validos, errores } = validarArchivos(Array.from(files), archivos);
+    const { validos, errores } = validarArchivos(
+      Array.from(files),
+      archivos,
+      mbABytes(maxAdjuntoMb)
+    );
     setArchivos((prev) => [...prev, ...validos]);
     setError(errores.length ? `No se agregaron: ${errores.join(", ")}.` : null);
   };
@@ -148,7 +155,7 @@ export default function CierrePanel({
           <h3 className={styles.sectionTitle}>Cierre de la solicitud</h3>
           <p className={styles.sectionHint}>
             Registra el informe final del equipo y adjunta la evidencia del
-            trabajo realizado (máximo 10 MB en total).
+            trabajo realizado (máximo {maxAdjuntoMb} MB en total).
           </p>
         </div>
 
@@ -321,7 +328,7 @@ export default function CierrePanel({
                 color: "var(--color-text-secondary)",
               }}
             >
-              Máx. 10 MB en total
+              Máx. {maxAdjuntoMb} MB en total
             </span>
 
             {archivos.length > 0 && (

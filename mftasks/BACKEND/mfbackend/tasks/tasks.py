@@ -62,6 +62,62 @@ EVENTOS_EMAIL = {
 }
 
 
+def obtener_configuracion_correo():
+    """Credenciales de Resend: primero DB (admin), luego entorno."""
+    from .models import ConfiguracionCorreo
+
+    try:
+        config = ConfiguracionCorreo.objects.filter(pk=1).first()
+    except Exception:
+        config = None
+
+    api_key = (
+        getattr(config, "resend_api_key", "")
+        or os.environ.get("RESEND_API_KEY")
+        or (settings.ANYMAIL or {}).get("RESEND_API_KEY")
+        or ""
+    ).strip()
+    from_email = (
+        getattr(config, "from_email", "")
+        or os.environ.get("DEFAULT_FROM_EMAIL")
+        or getattr(settings, "DEFAULT_FROM_EMAIL", "")
+        or ""
+    ).strip()
+    return {"api_key": api_key, "from_email": from_email}
+
+
+def enviar_correo_prueba(destinatario):
+    config = obtener_configuracion_correo()
+    if not config["api_key"]:
+        raise ValueError("La API Key de Resend no está configurada.")
+    if not config["from_email"]:
+        raise ValueError("El correo remitente no está configurado.")
+    destinatario = (destinatario or "").strip()
+    if not destinatario:
+        raise ValueError("Debe indicar un destinatario de prueba.")
+
+    resend.api_key = config["api_key"]
+    try:
+        resend.Emails.send({
+            "from": config["from_email"],
+            "to": [destinatario],
+            "subject": "Prueba de configuración de correo - MF Tasks",
+            "html": (
+                "<p>Este es un correo de prueba enviado desde la configuración "
+                "de correo de MF Tasks.</p>"
+            ),
+            "text": (
+                "Este es un correo de prueba enviado desde la configuración "
+                "de correo de MF Tasks."
+            ),
+        })
+    except Exception as exc:
+        logger.exception("Error al enviar correo de prueba")
+        raise RuntimeError(f"Resend rechazó el envío: {exc}") from exc
+
+    return {"enviado": True, "destinatario": destinatario}
+
+
 def enviar_notificacion_email(evento, destinatarios, contexto):
     """
     Envía una notificación por correo de forma síncrona.
@@ -113,11 +169,9 @@ def enviar_notificacion_email(evento, destinatarios, contexto):
         contexto,
     )
 
-    api_key = (
-        os.environ.get("RESEND_API_KEY")
-        or (settings.ANYMAIL or {}).get("RESEND_API_KEY")
-        or ""
-    ).strip()
+    config_correo = obtener_configuracion_correo()
+    api_key = config_correo["api_key"]
+    from_email = config_correo["from_email"]
 
     if not api_key:
         logger.warning(
@@ -135,7 +189,7 @@ def enviar_notificacion_email(evento, destinatarios, contexto):
 
     try:
         resend.Emails.send({
-            "from": settings.DEFAULT_FROM_EMAIL,
+            "from": from_email,
             "to": destinatarios_validos,
             "subject": asunto,
             "html": contenido_html,

@@ -231,10 +231,10 @@ class ClienteAccionesTestCase(APITestCase):
         anterior = Subtarea.objects.create(
             tarea=tarea,
             descripcion="Trabajo anterior",
-            asignado=self.lider,
             peso=1,
             estado=Subtarea.Estado.SOLUCIONADO,
         )
+        anterior.asignados.set([self.lider])
         self._auth()
         self.client.post(
             f"/api/tasks/tasks/{tarea.id}/reabrir/",
@@ -250,7 +250,7 @@ class ClienteAccionesTestCase(APITestCase):
                 "subtareas": [
                     {
                         "descripcion": "Corregir detalle",
-                        "asignado": self.lider.id,
+                        "asignados": [self.lider.id],
                         "peso": 2,
                     }
                 ],
@@ -316,7 +316,7 @@ class ClienteAccionesTestCase(APITestCase):
                 "subtareas": [
                     {
                         "descripcion": "Corregir detalle",
-                        "asignado": self.lider.id,
+                        "asignados": [self.lider.id],
                         "peso": 1,
                     }
                 ],
@@ -357,7 +357,7 @@ class ClienteAccionesTestCase(APITestCase):
                 "subtareas": [
                     {
                         "descripcion": "Corregir detalle",
-                        "asignado": self.lider.id,
+                        "asignados": [self.lider.id],
                         "peso": 1,
                     }
                 ],
@@ -507,10 +507,10 @@ class ClienteAccionesTestCase(APITestCase):
         subtarea = Subtarea.objects.create(
             tarea=self.tarea,
             descripcion="Trabajo solucionado",
-            asignado=self.lider,
             peso=1,
             estado=Subtarea.Estado.SOLUCIONADO,
         )
+        subtarea.asignados.set([self.lider])
         self.tarea.estado = Tarea.Estado.SOLUCIONADO
         self.tarea.fecha_solucion = timezone.now()
         self.tarea.save(update_fields=["estado", "fecha_solucion"])
@@ -547,10 +547,10 @@ class ClienteAccionesTestCase(APITestCase):
         subtarea = Subtarea.objects.create(
             tarea=self.tarea,
             descripcion="Trabajo solucionado",
-            asignado=self.lider,
             peso=1,
             estado=Subtarea.Estado.SOLUCIONADO,
         )
+        subtarea.asignados.set([self.lider])
         self._auth(self.lider)
         res = self.client.post(
             f"/api/tasks/tasks/{self.tarea.id}/subtareas/{subtarea.id}/reabrir/",
@@ -834,11 +834,11 @@ class RevisionFinalTestCase(APITestCase):
         self.subtarea = Subtarea.objects.create(
             tarea=self.tarea,
             descripcion="Trabajo",
-            asignado=self.lider,
             peso=1,
             estado=Subtarea.Estado.EN_DESARROLLO,
             fecha_inicio=ahora,
         )
+        self.subtarea.asignados.set([self.lider])
         self.url_completar = (
             f"/api/tasks/tasks/{self.tarea.id}/"
             f"subtareas/{self.subtarea.id}/completar/"

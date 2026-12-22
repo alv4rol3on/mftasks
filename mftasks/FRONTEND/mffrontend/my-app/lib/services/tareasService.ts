@@ -4,7 +4,8 @@ import { CierreTarea, Task } from "@/lib/types";
 interface IniciarPayload {
   fecha_inicio: string;
   fecha_entrega_aproximada: string;
-  subtareas: { descripcion: string; asignado: number; peso: number }[];
+  prioridad: string;
+  subtareas: { descripcion: string; asignados: number[]; peso: number }[];
   dependencias?: { bloqueada: number; bloqueadora: number }[];
 }
 
@@ -118,7 +119,7 @@ export async function iniciarTarea(tareaId: number, payload: IniciarPayload): Pr
 export interface AprobarReaperturaPayload {
   plazo_dias: number;
   fecha_entrega_aproximada?: string;
-  subtareas: { descripcion: string; asignado: number; peso: number }[];
+  subtareas: { descripcion: string; asignados: number[]; peso: number }[];
   subtareas_reactivar: number[];
 }
 
@@ -298,10 +299,39 @@ export async function eliminarDependencia(tareaId: number, bloqueadaId: number, 
   });
 }
 
-export async function reasignarSubtarea(tareaId: number, subtareaId: number, nuevoAsignado: number): Promise<void> {
+export async function reasignarSubtarea(tareaId: number, subtareaId: number, asignados: number[]): Promise<void> {
   await apiFetch(`/api/tasks/tasks/${tareaId}/subtareas/${subtareaId}/reasignar/`, {
     method: "POST",
-    body: JSON.stringify({ nuevo_asignado: nuevoAsignado }),
+    body: JSON.stringify({ asignados }),
+  });
+}
+
+export async function agregarAsignadoSubtarea(
+  tareaId: number,
+  subtareaId: number,
+  usuarioId: number
+): Promise<void> {
+  await apiFetch(`/api/tasks/tasks/${tareaId}/subtareas/${subtareaId}/asignados/agregar/`, {
+    method: "POST",
+    body: JSON.stringify({ usuario: usuarioId }),
+  });
+}
+
+export async function quitarAsignadoSubtarea(
+  tareaId: number,
+  subtareaId: number,
+  usuarioId: number
+): Promise<void> {
+  await apiFetch(`/api/tasks/tasks/${tareaId}/subtareas/${subtareaId}/asignados/quitar/`, {
+    method: "POST",
+    body: JSON.stringify({ usuario: usuarioId }),
+  });
+}
+
+export async function cambiarPrioridadTarea(tareaId: number, prioridad: string): Promise<Task> {
+  return apiFetch<Task>(`/api/tasks/tasks/${tareaId}/prioridad/`, {
+    method: "POST",
+    body: JSON.stringify({ prioridad }),
   });
 }
 

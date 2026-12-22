@@ -130,9 +130,9 @@ class GuardsEstadoTestCase(_BaseTareas):
         subtarea = Subtarea.objects.create(
             tarea=self.tarea,
             descripcion="Subtarea",
-            asignado=self.miembro,
             peso=1,
         )
+        subtarea.asignados.set([self.miembro])
 
         self.client.force_authenticate(user=self.miembro)
         res = self.client.post(
@@ -153,11 +153,11 @@ class GuardsEstadoTestCase(_BaseTareas):
         subtarea = Subtarea.objects.create(
             tarea=self.tarea,
             descripcion="Subtarea",
-            asignado=self.miembro,
             peso=1,
             estado=Subtarea.Estado.EN_DESARROLLO,
             fecha_inicio=timezone.now(),
         )
+        subtarea.asignados.set([self.miembro])
 
         cancelar_tarea(self.tarea, self.admin, "cancelada")
 
@@ -180,10 +180,10 @@ class GuardsEstadoTestCase(_BaseTareas):
         subtarea = Subtarea.objects.create(
             tarea=self.tarea,
             descripcion="Subtarea",
-            asignado=self.miembro,
             peso=1,
             estado=Subtarea.Estado.EN_DESARROLLO,
         )
+        subtarea.asignados.set([self.miembro])
         subtarea.activo = False
         subtarea.save(update_fields=["activo"])
 

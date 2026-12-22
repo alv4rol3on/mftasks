@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import {
+  fetchMaxAdjuntoMb,
   fetchPrioridades,
   fetchTiposSolicitud,
 } from "@/lib/services/catalogosService";
@@ -31,6 +32,7 @@ const PRIORIDADES_FALLBACK: PrioridadCatalogo[] = [
 type CatalogosContexto = {
   tiposSolicitud: TipoSolicitudCatalogo[];
   prioridades: PrioridadCatalogo[];
+  maxAdjuntoMb: number;
   cargando: boolean;
   recargar: () => Promise<void>;
   tipoSolicitudPorCodigo: (codigo: string) => TipoSolicitudCatalogo | undefined;
@@ -50,12 +52,14 @@ function ordenarPorOrden<T extends { orden: number }>(items: T[]): T[] {
 async function cargarCatalogos(): Promise<{
   tipos: TipoSolicitudCatalogo[];
   prioridades: PrioridadCatalogo[];
+  maxAdjuntoMb: number;
 }> {
-  const [tipos, prioridades] = await Promise.all([
+  const [tipos, prioridades, maxAdjuntoMb] = await Promise.all([
     fetchTiposSolicitud(),
     fetchPrioridades(),
+    fetchMaxAdjuntoMb().catch(() => 10),
   ]);
-  return { tipos, prioridades };
+  return { tipos, prioridades, maxAdjuntoMb };
 }
 
 export default function CatalogosProvider({
@@ -67,13 +71,14 @@ export default function CatalogosProvider({
     useState<TipoSolicitudCatalogo[]>(TIPOS_FALLBACK);
   const [prioridades, setPrioridades] =
     useState<PrioridadCatalogo[]>(PRIORIDADES_FALLBACK);
+  const [maxAdjuntoMb, setMaxAdjuntoMb] = useState<number>(10);
   const [cargando, setCargando] = useState(true);
 
   useEffect(() => {
     let cancelado = false;
 
     cargarCatalogos()
-      .then(({ tipos, prioridades: prioridadesData }) => {
+      .then(({ tipos, prioridades: prioridadesData, maxAdjuntoMb: maxMb }) => {
         if (cancelado) return;
         if (tipos.length > 0) {
           setTiposSolicitud(ordenarPorOrden(tipos));
@@ -81,6 +86,7 @@ export default function CatalogosProvider({
         if (prioridadesData.length > 0) {
           setPrioridades(ordenarPorOrden(prioridadesData));
         }
+        if (maxMb >= 1) setMaxAdjuntoMb(maxMb);
       })
       .catch(() => {
         // Se mantienen los catálogos de respaldo.
@@ -97,13 +103,15 @@ export default function CatalogosProvider({
   const recargar = useCallback(async () => {
     setCargando(true);
     try {
-      const { tipos, prioridades: prioridadesData } = await cargarCatalogos();
+      const { tipos, prioridades: prioridadesData, maxAdjuntoMb: maxMb } =
+        await cargarCatalogos();
       if (tipos.length > 0) {
         setTiposSolicitud(ordenarPorOrden(tipos));
       }
       if (prioridadesData.length > 0) {
         setPrioridades(ordenarPorOrden(prioridadesData));
       }
+      if (maxMb >= 1) setMaxAdjuntoMb(maxMb);
     } catch {
       // Se mantienen los catálogos de respaldo.
     } finally {
@@ -138,6 +146,7 @@ export default function CatalogosProvider({
     return {
       tiposSolicitud,
       prioridades,
+      maxAdjuntoMb,
       cargando,
       recargar,
       tipoSolicitudPorCodigo: (codigo: string) =>
@@ -156,6 +165,7 @@ export default function CatalogosProvider({
   }, [
     tiposSolicitud,
     prioridades,
+    maxAdjuntoMb,
     cargando,
     recargar,
     tiposPorCodigo,

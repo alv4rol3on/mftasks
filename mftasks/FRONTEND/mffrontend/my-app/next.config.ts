@@ -25,9 +25,9 @@ const nextConfig: NextConfig = {
     ];
   },
   experimental: {
-    // El upload pasa por el proxy de Next; el default (10MB) truncaría archivos
-    // cercanos al límite de 10MB más el overhead multipart.
-    proxyClientMaxBodySize: "25mb",
+    // El upload pasa por el proxy de Next; permite hasta 50 MB configurados
+    // en admin más el overhead multipart.
+    proxyClientMaxBodySize: "60mb",
   },
   async rewrites() {
     return [

@@ -22,6 +22,7 @@ from rest_framework.exceptions import ValidationError
 
 
 
+from tasks.tasks import enviar_correo_prueba
 from tasks.services.notificaciones_email import (
     programar_correo_equipo,
     programar_correo_tarea,
@@ -50,6 +51,7 @@ from .models import (
     TareaLog,
     HorarioLaboral,
     ConfiguracionAprobacion,
+    ConfiguracionCorreo,
     Prioridad,
     TipoSolicitud,
 )
@@ -73,6 +75,7 @@ from .serializers import (
     CierreTareaSerializer,
     HorarioLaboralSerializer,
     ConfiguracionAprobacionSerializer,
+    ConfiguracionCorreoSerializer,
     TipoSolicitudSerializer,
     PrioridadSerializer,
 )
@@ -280,6 +283,51 @@ def _detecta_ciclo_subtarea(bloqueada_id, bloqueadora_id):
     return False
 
 
+def _miembros_asignables_ids(equipo):
+    miembros_qs = excluir_no_disponibles(
+        equipo.miembros.filter(
+            estado=EquipoMiembro.EstadoMiembro.ACTIVO,
+            usuario__is_active=True,
+        ),
+        prefix="usuario",
+    )
+    miembros_ids = set(miembros_qs.values_list("usuario_id", flat=True))
+    if esta_disponible(equipo.lider):
+        miembros_ids.add(equipo.lider_id)
+    return miembros_ids
+
+
+def _nombres_asignados(subtarea):
+    return [
+        f"{u.nombres} {u.apellidos}".strip()
+        for u in subtarea.asignados.all().order_by("id")
+    ]
+
+
+def _error_cambio_asignados(tarea, subtarea):
+    if not tarea.activo:
+        return Response(
+            {"detail": "No se puede reasignar una subtarea de una solicitud inactiva."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if not subtarea.activo:
+        return Response(
+            {"detail": "No se puede reasignar una subtarea inactivada. Reactívala primero."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if subtarea.estado == Subtarea.Estado.SOLUCIONADO:
+        return Response(
+            {"detail": "No se puede reasignar una subtarea solucionada."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if tarea.estado not in [Tarea.Estado.EN_DESARROLLO, Tarea.Estado.STAND_BY]:
+        return Response(
+            {"detail": "Solo se pueden reasignar subtareas de tareas en desarrollo o en pausa."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    return None
+
+
 class TaskViewSet(viewsets.ModelViewSet):
 
     parser_classes = [
@@ -306,6 +354,7 @@ class TaskViewSet(viewsets.ModelViewSet):
             )
             .prefetch_related(
                 "subtareas",
+                "subtareas__asignados",
                 "equipo",
                 "solicitante",
                 "aprobaciones",
@@ -1250,6 +1299,21 @@ class TaskViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        prioridad_codigo = (request.data.get("prioridad") or "").strip().upper()
+        if not prioridad_codigo:
+            return Response(
+                {"detail": "La prioridad es obligatoria."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        prioridad_obj = Prioridad.objects.filter(
+            codigo=prioridad_codigo, activo=True
+        ).first()
+        if prioridad_obj is None:
+            return Response(
+                {"detail": "La prioridad indicada no es válida."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         subtareas_data = request.data.get("subtareas") or []
 
         if not subtareas_data:
@@ -1277,39 +1341,56 @@ class TaskViewSet(viewsets.ModelViewSet):
 
         subtareas_crear = []
         creadas_por_indice = {}
+        asignados_por_indice = {}
 
         for indice, item in enumerate(subtareas_data):
             descripcion = (item.get("descripcion") or "").strip()
-            asignado_id = item.get("asignado")
+            asignados_raw = item.get("asignados")
+            if asignados_raw is None:
+                asignado_unico = item.get("asignado")
+                asignados_raw = [asignado_unico] if asignado_unico else []
             peso = item.get("peso") or 0
 
-            if not descripcion or not asignado_id:
+            if not isinstance(asignados_raw, (list, tuple)):
+                asignados_raw = [asignados_raw]
+
+            asignados_ids = []
+            for valor in asignados_raw:
+                if valor in (None, ""):
+                    continue
+                try:
+                    uid = int(valor)
+                except (TypeError, ValueError):
+                    return Response(
+                        {"detail": f"El usuario {valor} no es válido."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                if uid not in asignados_ids:
+                    asignados_ids.append(uid)
+
+            if not descripcion or not asignados_ids:
                 continue
 
-            try:
-                asignado_id = int(asignado_id)
-            except (TypeError, ValueError):
-                continue
-
-            if asignado_id not in miembros_ids:
-                return Response(
-                    {
-                        "detail": (
-                            f"El usuario {asignado_id} no es miembro "
-                            "del equipo."
-                        )
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
+            for asignado_id in asignados_ids:
+                if asignado_id not in miembros_ids:
+                    return Response(
+                        {
+                            "detail": (
+                                f"El usuario {asignado_id} no es miembro "
+                                "del equipo."
+                            )
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
 
             nueva = Subtarea(
                 tarea=tarea,
                 descripcion=descripcion,
-                asignado_id=asignado_id,
                 peso=peso,
             )
             subtareas_crear.append(nueva)
             creadas_por_indice[indice] = nueva
+            asignados_por_indice[indice] = asignados_ids
 
         if not subtareas_crear:
             return Response(
@@ -1390,14 +1471,30 @@ class TaskViewSet(viewsets.ModelViewSet):
 
         Subtarea.objects.bulk_create(subtareas_crear)
 
+        codigos = [s.codigo for s in subtareas_crear]
+        creadas_db = {
+            s.codigo: s
+            for s in Subtarea.objects.filter(tarea=tarea, codigo__in=codigos)
+        }
+
+        AsignacionSubtarea = Subtarea.asignados.through
+        asignaciones_crear = []
+        for indice, nueva in creadas_por_indice.items():
+            creada = creadas_db.get(nueva.codigo)
+            if not creada:
+                continue
+            for usuario_id in asignados_por_indice.get(indice, []):
+                asignaciones_crear.append(
+                    AsignacionSubtarea(
+                        subtarea_id=creada.id,
+                        user_id=usuario_id,
+                    )
+                )
+        if asignaciones_crear:
+            AsignacionSubtarea.objects.bulk_create(asignaciones_crear)
+
         if dependencias:
             from .models import DependenciaSubtarea
-            # Reobtener con PKs por código (bulk_create puede no poblar ids en algunos backends)
-            codigos = [s.codigo for s in subtareas_crear]
-            creadas_db = {
-                s.codigo: s
-                for s in Subtarea.objects.filter(tarea=tarea, codigo__in=codigos)
-            }
             for bi, bj in dependencias:
                 bloqueada = creadas_db.get(creadas_por_indice[bi].codigo)
                 bloqueadora = creadas_db.get(creadas_por_indice[bj].codigo)
@@ -1407,6 +1504,19 @@ class TaskViewSet(viewsets.ModelViewSet):
                     bloqueada=bloqueada,
                     bloqueadora=bloqueadora,
                 )
+
+        prioridad_anterior = tarea.prioridad
+        tarea.prioridad = prioridad_obj
+        registrar_log(
+            tarea=tarea,
+            usuario=request.user,
+            tipo_evento=TareaLog.TipoEvento.CAMBIO_PRIORIDAD,
+            detalle=(
+                f"Prioridad definida en iniciar tarea: "
+                f"{getattr(prioridad_anterior, 'nombre', '-')} → "
+                f"{prioridad_obj.nombre}."
+            ),
+        )
 
         estado_anterior = tarea.estado
 
@@ -1423,7 +1533,7 @@ class TaskViewSet(viewsets.ModelViewSet):
             tarea.fecha_inicio = fecha_inicio
             tarea.fecha_entrega_aproximada = fecha_entrega
             # permanece APROBADO, worker la pasará a EN_DESARROLLO cuando llegue la hora y esté en jornada
-            tarea.save(update_fields=["fecha_inicio", "fecha_entrega_aproximada"])
+            tarea.save(update_fields=["fecha_inicio", "fecha_entrega_aproximada", "prioridad"])
             registrar_log(
                 tarea=tarea,
                 usuario=request.user,
@@ -1460,6 +1570,55 @@ class TaskViewSet(viewsets.ModelViewSet):
 
         return Response(TaskSerializer(tarea, context={"request": request}).data)
 
+    @action(
+        detail=True,
+        methods=["post"],
+        permission_classes=[IsAuthenticatedActivo, EsAsignadorDeEquipoDeTarea],
+        url_path="prioridad",
+    )
+    def cambiar_prioridad(self, request, pk=None):
+        tarea = self.get_object()
+        if not tarea.activo:
+            return Response(
+                {"detail": "No se puede cambiar la prioridad de una solicitud inactiva."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        codigo = (request.data.get("prioridad") or "").strip().upper()
+        if not codigo:
+            return Response(
+                {"detail": "La prioridad es obligatoria."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        prioridad_obj = Prioridad.objects.filter(
+            codigo=codigo, activo=True
+        ).first()
+        if prioridad_obj is None:
+            return Response(
+                {"detail": "La prioridad indicada no es válida."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        anterior = tarea.prioridad
+        if anterior and anterior.pk == prioridad_obj.pk:
+            return Response(
+                {"detail": "La prioridad no presenta cambios."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        tarea.prioridad = prioridad_obj
+        tarea.save(update_fields=["prioridad"])
+        registrar_log(
+            tarea=tarea,
+            usuario=request.user,
+            tipo_evento=TareaLog.TipoEvento.CAMBIO_PRIORIDAD,
+            detalle=(
+                f"Prioridad actualizada: "
+                f"{getattr(anterior, 'nombre', '-')} → {prioridad_obj.nombre}."
+            ),
+        )
+        notificar_tarea(tarea)
+        return Response(
+            TaskSerializer(tarea, context={"request": request}).data,
+            status=status.HTTP_200_OK,
+        )
 
     @action(
         detail=True,
@@ -1515,7 +1674,12 @@ class TaskViewSet(viewsets.ModelViewSet):
             )
 
         descripcion = (request.data.get("descripcion") or "").strip()
-        asignado_id = request.data.get("asignado")
+        asignados_raw = request.data.get("asignados")
+        if asignados_raw is None:
+            asignado_unico = request.data.get("asignado")
+            asignados_raw = [asignado_unico] if asignado_unico else []
+        if not isinstance(asignados_raw, (list, tuple)):
+            asignados_raw = [asignados_raw]
         peso = request.data.get("peso") or 0
 
         if not descripcion:
@@ -1524,9 +1688,23 @@ class TaskViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if not asignado_id:
+        asignados_ids = []
+        for valor in asignados_raw:
+            if valor in (None, ""):
+                continue
+            try:
+                uid = int(valor)
+            except (TypeError, ValueError):
+                return Response(
+                    {"detail": "El usuario asignado no es válido."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if uid not in asignados_ids:
+                asignados_ids.append(uid)
+
+        if not asignados_ids:
             return Response(
-                {"detail": "Debe indicar el usuario asignado."},
+                {"detail": "Debe indicar al menos un usuario asignado."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -1545,26 +1723,19 @@ class TaskViewSet(viewsets.ModelViewSet):
         if esta_disponible(equipo.lider):
             miembros_ids.add(equipo.lider_id)
 
-        try:
-            asignado_id = int(asignado_id)
-        except (TypeError, ValueError):
-            return Response(
-                {"detail": "El usuario asignado no es válido."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        if asignado_id not in miembros_ids:
-            return Response(
-                {"detail": "El usuario no es miembro del equipo."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        for asignado_id in asignados_ids:
+            if asignado_id not in miembros_ids:
+                return Response(
+                    {"detail": f"El usuario {asignado_id} no es miembro activo del equipo."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
         subtarea = Subtarea.objects.create(
             tarea=tarea,
             descripcion=descripcion,
-            asignado_id=asignado_id,
             peso=peso,
         )
+        subtarea.asignados.set(asignados_ids)
         _recalcular_progreso_tarea(tarea)
         tarea.save(update_fields=["progreso"])
 
@@ -2259,11 +2430,11 @@ class TaskViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        # Solo el usuario asignado puede empezar
-        if subtarea.asignado_id != request.user.id:
+        # Cualquier usuario asignado puede empezar
+        if not subtarea.asignados.filter(pk=request.user.pk).exists():
             return Response(
                 {
-                    "detail": "Solo el usuario asignado puede empezar esta subtarea."
+                    "detail": "Solo un usuario asignado puede empezar esta subtarea."
                 },
                 status=status.HTTP_403_FORBIDDEN,
             )
@@ -2392,9 +2563,9 @@ class TaskViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        if subtarea.asignado_id != request.user.id:
+        if not subtarea.asignados.filter(pk=request.user.pk).exists():
             return Response(
-                {"detail": "Solo el usuario asignado puede completar esta subtarea."},
+                {"detail": "Solo un usuario asignado puede completar esta subtarea."},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
@@ -2478,58 +2649,58 @@ class TaskViewSet(viewsets.ModelViewSet):
     )
     def reasignar_subtarea(self, request, pk=None, subtarea_id=None):
         tarea = self.get_object()
-        if not tarea.activo:
+        subtarea = get_object_or_404(Subtarea, id=subtarea_id, tarea=tarea)
+        error = _error_cambio_asignados(tarea, subtarea)
+        if error:
+            return error
+
+        equipo = tarea.equipo
+        miembros_activos = _miembros_asignables_ids(equipo)
+
+        if "asignados" in request.data:
+            asignados_raw = request.data.get("asignados") or []
+            if not isinstance(asignados_raw, (list, tuple)):
+                asignados_raw = [asignados_raw]
+            nuevos_ids = []
+            for valor in asignados_raw:
+                try:
+                    uid = int(valor)
+                except (TypeError, ValueError):
+                    return Response({"detail": "asignados inválido."}, status=status.HTTP_400_BAD_REQUEST)
+                if uid not in nuevos_ids:
+                    nuevos_ids.append(uid)
+            if not nuevos_ids:
+                return Response({"detail": "Debe indicar al menos un asignado."}, status=status.HTTP_400_BAD_REQUEST)
+        else:
+            nuevo_id = (
+                request.data.get("nuevo_asignado")
+                or request.data.get("nuevo_asignado_id")
+                or request.data.get("asignado")
+                or request.data.get("destino")
+            )
+            if not nuevo_id:
+                return Response({"detail": "Debe indicar nuevo_asignado."}, status=status.HTTP_400_BAD_REQUEST)
+            try:
+                nuevo_id = int(nuevo_id)
+            except (TypeError, ValueError):
+                return Response({"detail": "nuevo_asignado inválido."}, status=status.HTTP_400_BAD_REQUEST)
+            nuevos_ids = [nuevo_id]
+
+        for uid in nuevos_ids:
+            if uid not in miembros_activos:
+                return Response(
+                    {"detail": f"El usuario {uid} no es miembro activo del equipo."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        anteriores = list(subtarea.asignados.all().order_by("id"))
+        if {u.id for u in anteriores} == set(nuevos_ids):
             return Response(
-                {"detail": "No se puede reasignar una subtarea de una solicitud inactiva."},
+                {"detail": "Los asignados son los mismos que los actuales."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        subtarea = get_object_or_404(Subtarea, id=subtarea_id, tarea=tarea)
-        if not subtarea.activo:
-            return Response({"detail": "No se puede reasignar una subtarea inactivada. Reactívala primero."}, status=status.HTTP_400_BAD_REQUEST)
-        if subtarea.estado == Subtarea.Estado.SOLUCIONADO:
-            return Response({"detail": "No se puede reasignar una subtarea solucionada."}, status=status.HTTP_400_BAD_REQUEST)
-        if tarea.estado not in [Tarea.Estado.EN_DESARROLLO, Tarea.Estado.STAND_BY]:
-            return Response({"detail": "Solo se pueden reasignar subtareas de tareas en desarrollo o en pausa."}, status=status.HTTP_400_BAD_REQUEST)
-        nuevo_id = request.data.get("nuevo_asignado") or request.data.get("nuevo_asignado_id") or request.data.get("asignado") or request.data.get("destino")
-        if not nuevo_id:
-            return Response({"detail": "Debe indicar nuevo_asignado."}, status=status.HTTP_400_BAD_REQUEST)
-        try:
-            nuevo_id = int(nuevo_id)
-        except (TypeError, ValueError):
-            return Response({"detail": "nuevo_asignado inválido."}, status=status.HTTP_400_BAD_REQUEST)
-        if nuevo_id == subtarea.asignado_id:
-            return Response({"detail": "El nuevo asignado es el mismo que el actual."}, status=status.HTTP_400_BAD_REQUEST)
-        # Validar que nuevo asignado sea miembro activo del equipo (o líder)
-        equipo = tarea.equipo
-        miembros_activos = set(
-            excluir_no_disponibles(
-                equipo.miembros.filter(
-                    estado=EquipoMiembro.EstadoMiembro.ACTIVO,
-                    usuario__is_active=True,
-                ),
-                prefix="usuario",
-            ).values_list("usuario_id", flat=True)
-        )
-        if esta_disponible(equipo.lider):
-            miembros_activos.add(equipo.lider_id)
-        if nuevo_id not in miembros_activos:
-            return Response({"detail": f"El usuario {nuevo_id} no es miembro activo del equipo."}, status=status.HTTP_400_BAD_REQUEST)
-        try:
-            dest = EquipoMiembro.objects.get(equipo=equipo, usuario_id=nuevo_id)
-            if dest.estado != EquipoMiembro.EstadoMiembro.ACTIVO:
-                return Response({"detail": f"El usuario destino está {dest.estado}."}, status=status.HTTP_400_BAD_REQUEST)
-            destino_user = dest.usuario
-        except EquipoMiembro.DoesNotExist:
-            if nuevo_id != equipo.lider_id:
-                return Response({"detail": f"El usuario {nuevo_id} no es miembro del equipo."}, status=status.HTTP_400_BAD_REQUEST)
-            destino_user = equipo.lider
-        asignado_anterior_user = subtarea.asignado
 
-        def _nombre_usuario(u):
-            return f"{u.nombres} {u.apellidos}" if u else "—"
-
-        subtarea.asignado_id = nuevo_id
-        subtarea.save(update_fields=["asignado"])
+        subtarea.asignados.set(nuevos_ids)
 
         registrar_log(
             tarea=tarea,
@@ -2538,11 +2709,121 @@ class TaskViewSet(viewsets.ModelViewSet):
             tipo_evento=TareaLog.TipoEvento.CAMBIO_ASIGNADO,
             detalle=(
                 f"Subtarea reasignada: "
-                f"{_nombre_usuario(asignado_anterior_user)} → "
-                f"{_nombre_usuario(destino_user)}."
+                f"{', '.join(u.nombres + ' ' + u.apellidos for u in anteriores) or '—'} → "
+                f"{', '.join(_nombres_asignados(subtarea)) or '—'}."
             ),
         )
 
+        return Response(SubtareaSerializer(subtarea).data, status=status.HTTP_200_OK)
+
+    @action(
+        detail=True,
+        methods=["post"],
+        permission_classes=[IsAuthenticatedActivo, EsAsignadorDeEquipoDeTarea],
+        url_path=r"subtareas/(?P<subtarea_id>[^/.]+)/asignados/agregar",
+    )
+    def agregar_asignado_subtarea(self, request, pk=None, subtarea_id=None):
+        tarea = self.get_object()
+        subtarea = get_object_or_404(Subtarea, id=subtarea_id, tarea=tarea)
+        error = _error_cambio_asignados(tarea, subtarea)
+        if error:
+            return error
+
+        usuario_id = (
+            request.data.get("usuario")
+            or request.data.get("usuario_id")
+            or request.data.get("asignado")
+        )
+        if not usuario_id:
+            return Response(
+                {"detail": "Debe indicar el usuario a agregar."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            usuario_id = int(usuario_id)
+        except (TypeError, ValueError):
+            return Response(
+                {"detail": "El usuario no es válido."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        miembros_activos = _miembros_asignables_ids(tarea.equipo)
+        if usuario_id not in miembros_activos:
+            return Response(
+                {"detail": f"El usuario {usuario_id} no es miembro activo disponible del equipo."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if subtarea.asignados.filter(pk=usuario_id).exists():
+            return Response(
+                {"detail": "El usuario ya está asignado a esta subtarea."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        subtarea.asignados.add(usuario_id)
+        registrar_log(
+            tarea=tarea,
+            subtarea=subtarea,
+            usuario=request.user,
+            tipo_evento=TareaLog.TipoEvento.CAMBIO_ASIGNADO,
+            detalle=(
+                f"Usuario agregado a la subtarea. Asignados: "
+                f"{', '.join(_nombres_asignados(subtarea)) or '—'}."
+            ),
+        )
+        return Response(SubtareaSerializer(subtarea).data, status=status.HTTP_200_OK)
+
+    @action(
+        detail=True,
+        methods=["post"],
+        permission_classes=[IsAuthenticatedActivo, EsAsignadorDeEquipoDeTarea],
+        url_path=r"subtareas/(?P<subtarea_id>[^/.]+)/asignados/quitar",
+    )
+    def quitar_asignado_subtarea(self, request, pk=None, subtarea_id=None):
+        tarea = self.get_object()
+        subtarea = get_object_or_404(Subtarea, id=subtarea_id, tarea=tarea)
+        error = _error_cambio_asignados(tarea, subtarea)
+        if error:
+            return error
+
+        usuario_id = (
+            request.data.get("usuario")
+            or request.data.get("usuario_id")
+            or request.data.get("asignado")
+        )
+        if not usuario_id:
+            return Response(
+                {"detail": "Debe indicar el usuario a quitar."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            usuario_id = int(usuario_id)
+        except (TypeError, ValueError):
+            return Response(
+                {"detail": "El usuario no es válido."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not subtarea.asignados.filter(pk=usuario_id).exists():
+            return Response(
+                {"detail": "El usuario no está asignado a esta subtarea."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if subtarea.asignados.count() <= 1:
+            return Response(
+                {"detail": "La subtarea debe conservar al menos un usuario asignado."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        subtarea.asignados.remove(usuario_id)
+        registrar_log(
+            tarea=tarea,
+            subtarea=subtarea,
+            usuario=request.user,
+            tipo_evento=TareaLog.TipoEvento.CAMBIO_ASIGNADO,
+            detalle=(
+                f"Usuario quitado de la subtarea. Asignados: "
+                f"{', '.join(_nombres_asignados(subtarea)) or '—'}."
+            ),
+        )
         return Response(SubtareaSerializer(subtarea).data, status=status.HTTP_200_OK)
 
 
@@ -2820,7 +3101,7 @@ class TaskViewSet(viewsets.ModelViewSet):
         )
         if not is_member:
             return Response({"detail": "No perteneces al equipo."}, status=status.HTTP_403_FORBIDDEN)
-        if subtarea.asignado_id != request.user.id and tarea.equipo.lider_id != request.user.id:
+        if not subtarea.asignados.filter(pk=request.user.pk).exists() and tarea.equipo.lider_id != request.user.id:
             # lider puede pausar cualquier subtarea, miembro solo la suya
             is_lider = EquipoMiembro.objects.filter(equipo=tarea.equipo, usuario=request.user, rol_en_equipo=EquipoMiembro.RolEnEquipo.LIDER, estado=EquipoMiembro.EstadoMiembro.ACTIVO).exists() or tarea.equipo.lider_id == request.user.id
             if not is_lider:
@@ -2956,9 +3237,9 @@ class TaskViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Solo asignado o líder
+        # Cualquier asignado o el líder
         if (
-            subtarea.asignado_id != request.user.id
+            not subtarea.asignados.filter(pk=request.user.pk).exists()
             and tarea.equipo.lider_id != request.user.id
         ):
 
@@ -3297,6 +3578,16 @@ class ConfiguracionAprobacionViewSet(
         self.check_object_permissions(self.request, obj)
         return obj
 
+    @action(
+        detail=False,
+        methods=["get"],
+        permission_classes=[IsAuthenticatedActivo],
+        url_path="publica",
+    )
+    def publica(self, request):
+        config = ConfiguracionAprobacion.obtener()
+        return Response({"max_adjunto_mb": config.max_adjunto_mb})
+
     def perform_update(self, serializer):
         from datetime import timedelta
         from .services.tiempo_laboral import sumar_tiempo_laboral
@@ -3339,6 +3630,53 @@ class ConfiguracionAprobacionViewSet(
             # Las solicitudes ya creadas conservan sus plazos congelados; la
             # nueva configuración solo aplica a solicitudes nuevas.
             serializer.save()
+
+
+class ConfiguracionCorreoViewSet(
+    mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
+    viewsets.GenericViewSet,
+):
+
+    queryset = ConfiguracionCorreo.objects.all()
+    serializer_class = ConfiguracionCorreoSerializer
+    permission_classes = [IsAuthenticatedActivo, EsAdministrador]
+
+    def get_object(self):
+        obj = ConfiguracionCorreo.obtener()
+        self.check_object_permissions(self.request, obj)
+        return obj
+
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="probar",
+    )
+    def probar(self, request, pk=None):
+        destinatario = (
+            request.data.get("destinatario")
+            or request.data.get("email")
+            or getattr(request.user, "email", "")
+        )
+        try:
+            resultado = enviar_correo_prueba(destinatario)
+        except ValueError as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except RuntimeError as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        return Response(
+            {
+                "detail": "Correo de prueba enviado correctamente.",
+                **resultado,
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 class TipoSolicitudViewSet(

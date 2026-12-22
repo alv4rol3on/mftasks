@@ -9,21 +9,13 @@ import styles from "../tareas/TaskModalDesarrollo.module.css";
 import { CampanaInfo, EquipoInfo, SubCampanaInfo, Task } from "@/lib/types";
 import { useCatalogos } from "@/components/CatalogosProvider";
 import { getUsuarioActual } from "@/lib/auth";
-
-const MAX_TOTAL_BYTES = 10 * 1024 * 1024;
-const EXTENSIONES_PERMITIDAS = ["pdf", "doc", "docx", "xls", "xlsx", "txt", "png", "jpg", "jpeg", "zip"];
-const ACCEPT_ARCHIVOS = ".pdf,.doc,.docx,.xls,.xlsx,.txt,.png,.jpg,.jpeg,.zip";
-
-const extensionDe = (nombre: string) => {
-  const i = nombre.lastIndexOf(".");
-  return i >= 0 ? nombre.slice(i + 1).toLowerCase() : "";
-};
-
-const formatearBytes = (bytes: number) => {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-};
+import {
+  ACCEPT_ARCHIVOS,
+  EXTENSIONES_PERMITIDAS,
+  extensionDe,
+  formatearBytes,
+  mbABytes,
+} from "@/lib/archivos";
 
 interface Props {
   open: boolean;
@@ -32,13 +24,14 @@ interface Props {
 }
 
 export default function CrearSolicitudModal({ open, onClose, onCreated }: Props) {
-  const { tiposSolicitud, prioridades } = useCatalogos();
+  const { tiposSolicitud, maxAdjuntoMb } = useCatalogos();
+  const maxTotalBytes = mbABytes(maxAdjuntoMb);
   const esAdmin = getUsuarioActual()?.tipo_usuario === "ADMINISTRADOR";
   const [asunto, setAsunto] = useState("");
   const [descripcion, setDescripcion] = useState("");
   const [tipoSolicitud, setTipoSolicitud] = useState("");
   const [detalleTipoSolicitud, setDetalleTipoSolicitud] = useState("");
-  const [prioridad, setPrioridad] = useState(""); const [entidadId, setEntidadId] = useState<number | "">("");
+  const [entidadId, setEntidadId] = useState<number | "">("");
   const [campanaId, setCampanaId] = useState<number | "">("");
   const [subcampanaId, setSubcampanaId] = useState<number | "">("");
   const [equipoId, setEquipoId] = useState<number | "">("");
@@ -240,8 +233,8 @@ export default function CrearSolicitudModal({ open, onClose, onCreated }: Props)
         (x) => x.name === f.name && x.size === f.size && x.lastModified === f.lastModified
       );
       if (duplicado) continue;
-      if (total + f.size > MAX_TOTAL_BYTES) {
-        rechazados.push(`${f.name} (supera el límite de 10 MB en total)`);
+      if (total + f.size > maxTotalBytes) {
+        rechazados.push(`${f.name} (supera el límite de ${maxAdjuntoMb} MB en total)`);
         continue;
       }
       resultado.push(f);
@@ -293,7 +286,6 @@ export default function CrearSolicitudModal({ open, onClose, onCreated }: Props)
       formData.append("asunto", asunto.trim());
       formData.append("descripcion", normalizeMediaUrls(descripcion));
       formData.append("tipo_solicitud", tipoSolicitud);
-      formData.append("prioridad", prioridad);
       formData.append(
         "detalle_tipo_solicitud",
         requiereDetalle ? detalleTipoSolicitud.trim() : ""
@@ -314,7 +306,6 @@ export default function CrearSolicitudModal({ open, onClose, onCreated }: Props)
       setDescripcion("");
       setTipoSolicitud("");
       setDetalleTipoSolicitud("");
-      setPrioridad("");
       setEntidadId("");
       setCampanaId("");
       setSubcampanaId("");
@@ -499,26 +490,6 @@ export default function CrearSolicitudModal({ open, onClose, onCreated }: Props)
             </div>
           )}
           <div style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
-            {mensajeCampo(!prioridad, "select")}
-            <select
-              aria-label="Prioridad propuesta"
-              value={prioridad}
-              onChange={(e) => setPrioridad(e.target.value)}
-              className={styles.inputField}
-              title="Prioridad propuesta por el solicitante; el líder puede ajustarla"
-            >
-              <option value="">--Elige el nivel de prioridad--</option>
-              {prioridades
-                .filter((opcion) => opcion.activo)
-                .map((opcion) => (
-                  <option key={opcion.codigo} value={opcion.codigo}>
-                    Prioridad: {opcion.nombre}
-                  </option>
-                ))}
-            </select>
-          </div>
-
-          <div style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
             {mensajeCampo(!asunto.trim())}
             <input value={asunto} onChange={(e) => setAsunto(e.target.value)} className={styles.inputField} placeholder="Escribir asunto" />
           </div>
@@ -551,7 +522,7 @@ export default function CrearSolicitudModal({ open, onClose, onCreated }: Props)
               width: "100%",
             }}
           >
-            <label>Archivos adjuntos (opcional) — máx. 10 MB en total</label>
+            <label>Archivos adjuntos (opcional) — máx. {maxAdjuntoMb} MB en total</label>
 
             <div
               className={`${styles.dropZone} ${arrastrando ? styles.dropZoneActive : ""
@@ -615,7 +586,7 @@ export default function CrearSolicitudModal({ open, onClose, onCreated }: Props)
                   </strong>
 
                   <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>
-                    {formatearBytes(totalBytes)} / 10 MB
+                    {formatearBytes(totalBytes)} / {maxAdjuntoMb} MB
                   </span>
                 </div>
 

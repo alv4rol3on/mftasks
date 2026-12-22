@@ -483,10 +483,10 @@ class Subtarea(models.Model):
 
     descripcion = models.TextField()
 
-    asignado = models.ForeignKey(
+    asignados = models.ManyToManyField(
         User,
-        on_delete=models.PROTECT,
-        related_name="subtareas"
+        related_name="subtareas_asignadas",
+        blank=False,
     )
 
     estado = models.CharField(
@@ -539,7 +539,6 @@ class Subtarea(models.Model):
     class Meta:
         indexes = [
             models.Index(fields=["tarea", "estado"]),
-            models.Index(fields=["asignado", "estado"]),
             models.Index(fields=["tarea", "activo"]),
         ]
         constraints = [
@@ -838,6 +837,16 @@ class ConfiguracionAprobacion(models.Model):
         verbose_name="Hora de la alerta diaria",
     )
 
+    max_adjunto_mb = models.PositiveSmallIntegerField(
+        default=10,
+        validators=[
+            MinValueValidator(1),
+            MaxValueValidator(50),
+        ],
+        verbose_name="Peso máximo de archivos adjuntos (MB)",
+        help_text="Límite total por envío de archivos adjuntos, en megabytes.",
+    )
+
     class Meta:
         verbose_name = "Configuración de aprobación"
         verbose_name_plural = "Configuración de aprobación"
@@ -856,4 +865,35 @@ class ConfiguracionAprobacion(models.Model):
                 "reaperturas_permitidas": 2,
             },
         )
+        return config
+
+
+class ConfiguracionCorreo(models.Model):
+    """Credenciales de correo (Resend) configurables desde el admin."""
+
+    resend_api_key = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        verbose_name="API Key de Resend",
+    )
+    from_email = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        verbose_name="Correo remitente",
+        help_text="Puede ser correo@dominio o Nombre <correo@dominio>.",
+    )
+
+    class Meta:
+        verbose_name = "Configuración de correo"
+        verbose_name_plural = "Configuración de correo"
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def obtener(cls):
+        config, _ = cls.objects.get_or_create(pk=1)
         return config

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { apiFetch } from "@/lib/api";
 import { invalidarHorarioLaboral } from "@/lib/horarioLaboral";
+import { useCatalogos } from "@/components/CatalogosProvider";
 import Switch from "@/components/ui/Switch";
 
 import styles from "./AdminSections.module.css";
@@ -40,6 +41,7 @@ const HORARIOS_DEFAULT: HorarioLaboral[] = DIAS.map((_, dia) => ({
 }));
 
 export default function AjustesSection({ setMsg }: Props) {
+  const { recargar: recargarCatalogos } = useCatalogos();
   const [horarios, setHorarios] = useState<HorarioLaboral[]>([]);
   const [originales, setOriginales] = useState<HorarioLaboral[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -54,9 +56,13 @@ export default function AjustesSection({ setMsg }: Props) {
   const [reaperturasPermitidas, setReaperturasPermitidas] = useState(2);
   const [reaperturasOriginales, setReaperturasOriginales] = useState(2);
 
+  const [maxAdjuntoMb, setMaxAdjuntoMb] = useState(10);
+  const [maxAdjuntoOriginales, setMaxAdjuntoOriginales] = useState(10);
+
   const [cargandoConfig, setCargandoConfig] = useState(true);
   const [guardandoConfig, setGuardandoConfig] = useState(false);
   const [guardandoConfirmacion, setGuardandoConfirmacion] = useState(false);
+  const [guardandoAdjunto, setGuardandoAdjunto] = useState(false);
 
   const cargarConfiguracion = async () => {
     setCargandoConfig(true);
@@ -67,6 +73,7 @@ export default function AjustesSection({ setMsg }: Props) {
         horas_limite: number;
         horas_confirmacion: number;
         reaperturas_permitidas: number;
+        max_adjunto_mb?: number;
       }>("/api/tasks/configuracion-aprobacion/1/");
 
       setHorasLimite(data.horas_limite);
@@ -77,6 +84,10 @@ export default function AjustesSection({ setMsg }: Props) {
 
       setReaperturasPermitidas(data.reaperturas_permitidas ?? 2);
       setReaperturasOriginales(data.reaperturas_permitidas ?? 2);
+
+      const maxMb = data.max_adjunto_mb ?? 10;
+      setMaxAdjuntoMb(maxMb);
+      setMaxAdjuntoOriginales(maxMb);
 
     } catch (e) {
       setMsg(
@@ -194,6 +205,45 @@ export default function AjustesSection({ setMsg }: Props) {
       );
     } finally {
       setGuardandoConfirmacion(false);
+    }
+  };
+
+  const guardarAdjunto = async () => {
+    if (
+      !Number.isInteger(maxAdjuntoMb) ||
+      maxAdjuntoMb < 1 ||
+      maxAdjuntoMb > 50
+    ) {
+      setMsg("El peso máximo debe ser un número entero entre 1 y 50 MB.");
+      return;
+    }
+
+    if (maxAdjuntoMb === maxAdjuntoOriginales) {
+      setMsg("No hay cambios pendientes.");
+      return;
+    }
+
+    setGuardandoAdjunto(true);
+
+    try {
+      const data = await apiFetch<{ max_adjunto_mb: number }>(
+        "/api/tasks/configuracion-aprobacion/1/",
+        {
+          method: "PATCH",
+          body: JSON.stringify({ max_adjunto_mb: maxAdjuntoMb }),
+        }
+      );
+
+      setMaxAdjuntoMb(data.max_adjunto_mb);
+      setMaxAdjuntoOriginales(data.max_adjunto_mb);
+      await recargarCatalogos();
+      setMsg("Peso máximo de archivos adjuntos actualizado");
+    } catch (e) {
+      setMsg(
+        `Error al guardar configuración: ${(e as Error).message}`
+      );
+    } finally {
+      setGuardandoAdjunto(false);
     }
   };
 
@@ -581,18 +631,37 @@ export default function AjustesSection({ setMsg }: Props) {
         ) : (
           <div className={styles.settingsForm}>
             <label className={styles.field}>
-              <span>Peso límite (en Mb)</span>
+              <span>Peso límite (en MB)</span>
 
               <input
                 type="number"
                 min={1}
+                max={50}
+                step={1}
+                value={maxAdjuntoMb}
+                disabled={guardandoAdjunto}
+                onChange={(e) => {
+                  const valor = e.target.value;
+                  setMaxAdjuntoMb(valor === "" ? 0 : Number(valor));
+                }}
                 className={styles.input}
               />
             </label>
+            <div className={styles.settingsNote}>
+              <strong>Importante:</strong>{" "}
+              Aplica al total de archivos adjuntos por envío en solicitudes,
+              información adicional y cierre.
+            </div>
             <div className={styles.settingsActions}>
               <button
                 type="button"
                 className={styles.btnSecondary}
+                disabled={
+                  maxAdjuntoMb === maxAdjuntoOriginales ||
+                  guardandoAdjunto ||
+                  cargandoConfig
+                }
+                onClick={() => setMaxAdjuntoMb(maxAdjuntoOriginales)}
               >
                 Descartar
               </button>
@@ -600,9 +669,14 @@ export default function AjustesSection({ setMsg }: Props) {
               <button
                 type="button"
                 className={styles.btnPrimary}
-                onClick={guardarConfiguracion}
+                onClick={guardarAdjunto}
+                disabled={
+                  maxAdjuntoMb === maxAdjuntoOriginales ||
+                  guardandoAdjunto ||
+                  cargandoConfig
+                }
               >
-                Guardar cambios
+                {guardandoAdjunto ? "Guardando..." : "Guardar cambios"}
               </button>
             </div>
           </div>

@@ -1,4 +1,6 @@
-export const MAX_TOTAL_BYTES = 10 * 1024 * 1024;
+export const MAX_TOTAL_BYTES_DEFAULT = 10 * 1024 * 1024;
+
+export const mbABytes = (mb: number) => Math.max(1, mb) * 1024 * 1024;
 
 export const EXTENSIONES_PERMITIDAS = [
   "pdf",
@@ -28,10 +30,12 @@ export const formatearBytes = (bytes: number) => {
 
 export function validarArchivos(
   archivos: File[],
-  existentes: File[] = []
+  existentes: File[] = [],
+  maxTotalBytes: number = MAX_TOTAL_BYTES_DEFAULT
 ): { validos: File[]; errores: string[] } {
   const validos: File[] = [];
   const errores: string[] = [];
+  const maxMb = Math.max(1, Math.round(maxTotalBytes / (1024 * 1024)));
   let total = existentes.reduce((acc, file) => acc + file.size, 0);
 
   for (const archivo of archivos) {
@@ -46,8 +50,8 @@ export function validarArchivos(
         item.lastModified === archivo.lastModified
     );
     if (duplicado) continue;
-    if (total + archivo.size > MAX_TOTAL_BYTES) {
-      errores.push(`${archivo.name} (supera el límite de 10 MB en total)`);
+    if (total + archivo.size > maxTotalBytes) {
+      errores.push(`${archivo.name} (supera el límite de ${maxMb} MB en total)`);
       continue;
     }
     validos.push(archivo);

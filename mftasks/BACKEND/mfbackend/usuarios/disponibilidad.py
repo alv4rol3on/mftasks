@@ -43,12 +43,13 @@ def subtareas_pendientes_usuario(usuario):
 
     return (
         Subtarea.objects.filter(
-            asignado=usuario,
+            asignados=usuario,
             activo=True,
             tarea__estado=Tarea.Estado.EN_DESARROLLO,
         )
         .exclude(estado=Subtarea.Estado.SOLUCIONADO)
         .select_related("tarea")
+        .distinct()
         .order_by("tarea_id", "id")
     )
 

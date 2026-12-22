@@ -259,31 +259,46 @@ def aprobar_reapertura(
 
         for item in subtareas_nuevas:
             descripcion = (item.get("descripcion") or "").strip()
-            asignado_id = item.get("asignado")
+            asignados_raw = item.get("asignados")
+            if asignados_raw is None:
+                asignado_unico = item.get("asignado")
+                asignados_raw = [asignado_unico] if asignado_unico else []
+            if not isinstance(asignados_raw, (list, tuple)):
+                asignados_raw = [asignados_raw]
             peso = item.get("peso") or 1
 
-            if not descripcion or not asignado_id:
+            asignados_ids = []
+            for valor in asignados_raw:
+                if valor in (None, ""):
+                    continue
+                try:
+                    uid = int(valor)
+                except (TypeError, ValueError):
+                    raise ConfirmacionInvalida("Datos de subtarea inválidos.")
+                if uid not in asignados_ids:
+                    asignados_ids.append(uid)
+
+            if not descripcion or not asignados_ids:
                 continue
 
             try:
-                asignado_id = int(asignado_id)
                 peso = max(1, int(peso))
             except (TypeError, ValueError):
                 raise ConfirmacionInvalida("Datos de subtarea inválidos.")
 
-            if asignado_id not in miembros_ids:
-                raise ConfirmacionInvalida(
-                    "El usuario asignado no pertenece al equipo."
-                )
+            for asignado_id in asignados_ids:
+                if asignado_id not in miembros_ids:
+                    raise ConfirmacionInvalida(
+                        "El usuario asignado no pertenece al equipo."
+                    )
 
-            creadas.append(
-                Subtarea.objects.create(
-                    tarea=actual,
-                    descripcion=descripcion,
-                    asignado_id=asignado_id,
-                    peso=peso,
-                )
+            subtarea = Subtarea.objects.create(
+                tarea=actual,
+                descripcion=descripcion,
+                peso=peso,
             )
+            subtarea.asignados.set(asignados_ids)
+            creadas.append(subtarea)
 
         reactivadas = []
         if ids_reactivar:

@@ -187,8 +187,10 @@ export default function SubtaskCard({ subtarea, tarea, puedeMover, procesando, o
             </div>
 
             <div className={styles.subtaskAssignee}>
-                <span className={styles.subtaskLabel}>Asignado a: </span>
-                <strong>{subtarea.asignado_nombre || "Sin asignar"}</strong>
+                <span className={styles.subtaskLabel}>Asignados: </span>
+                <strong>
+                    {(subtarea.asignados_nombres ?? []).join(", ") || "Sin asignar"}
+                </strong>
             </div>
 
             {bloqueada && (

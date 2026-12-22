@@ -13,11 +13,12 @@ import {
 } from "@/lib/horariosLaborales";
 import type { EquipoInfo, Task } from "@/lib/types";
 import Modal from "@/components/ui/Modal";
+import MultiSelectCheckbox from "@/components/ui/MultiSelectCheckbox";
 
 export type AprobarReaperturaPayload = {
   plazo_dias: number;
   fecha_entrega_aproximada: string;
-  subtareas: { descripcion: string; asignado: number; peso: number }[];
+  subtareas: { descripcion: string; asignados: number[]; peso: number }[];
   subtareas_reactivar: number[];
 };
 
@@ -30,7 +31,7 @@ type Props = {
 type NuevaSubtarea = {
   key: string;
   descripcion: string;
-  asignado: number | "";
+  asignados: number[];
   peso: number;
 };
 
@@ -39,7 +40,7 @@ let contador = 1;
 const nuevaFila = (): NuevaSubtarea => ({
   key: `r${contador++}`,
   descripcion: "",
-  asignado: "",
+  asignados: [],
   peso: 1,
 });
 
@@ -137,7 +138,7 @@ export default function ReaperturaAprobarModal({
   const actualizarNueva = (
     index: number,
     campo: keyof NuevaSubtarea,
-    valor: string | number
+    valor: string | number | number[]
   ) => {
     setNuevas((prev) =>
       prev.map((fila, i) => (i === index ? { ...fila, [campo]: valor } : fila))
@@ -242,7 +243,7 @@ export default function ReaperturaAprobarModal({
     }
 
     const validas = nuevas.filter(
-      (fila) => fila.descripcion.trim() && fila.asignado !== ""
+      (fila) => fila.descripcion.trim() && fila.asignados.length > 0
     );
 
     if (reactivar.length === 0 && validas.length === 0) {
@@ -258,7 +259,7 @@ export default function ReaperturaAprobarModal({
         fecha_entrega_aproximada: fechaEntrega,
         subtareas: validas.map((fila) => ({
           descripcion: fila.descripcion.trim(),
-          asignado: Number(fila.asignado),
+          asignados: fila.asignados,
           peso: Math.max(1, Number(fila.peso) || 1),
         })),
         subtareas_reactivar: reactivar,
@@ -428,7 +429,7 @@ export default function ReaperturaAprobarModal({
                         color: "var(--color-text-secondary)",
                       }}
                     >
-                      {subtarea.asignado_nombre} · {subtarea.estado}
+                      {(subtarea.asignados_nombres ?? []).join(", ") || "Sin asignar"} · {subtarea.estado}
                     </span>
                   </span>
                 </label>
@@ -492,25 +493,20 @@ export default function ReaperturaAprobarModal({
                     disabled={enviando}
                     style={inputStyle}
                   />
-                  <select
-                    value={fila.asignado}
-                    onChange={(e) =>
-                      actualizarNueva(
-                        index,
-                        "asignado",
-                        e.target.value ? Number(e.target.value) : ""
-                      )
+                  <MultiSelectCheckbox
+                    options={miembros.map((m) => ({
+                      value: String(m.id),
+                      label: m.nombre,
+                    }))}
+                    value={fila.asignados.map(String)}
+                    onChange={(ids) =>
+                      actualizarNueva(index, "asignados", ids.map(Number))
                     }
-                    disabled={enviando}
-                    style={inputStyle}
-                  >
-                    <option value="">Asignar a…</option>
-                    {miembros.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.nombre}
-                      </option>
-                    ))}
-                  </select>
+                    emptyLabel="Asignar a…"
+                    allLabel="Todos asignados"
+                    itemPluralLabel="asignados"
+                    buttonStyle={{ ...inputStyle, minWidth: 0, width: "100%" }}
+                  />
                   <input
                     type="number"
                     min={1}

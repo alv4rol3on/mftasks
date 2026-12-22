@@ -13,7 +13,7 @@ def tiene_pendientes(user):
     from tasks.models import Subtarea
 
     return Subtarea.objects.filter(
-        asignado=user,
+        asignados=user,
         activo=True,
     ).exclude(
         estado=Subtarea.Estado.SOLUCIONADO,

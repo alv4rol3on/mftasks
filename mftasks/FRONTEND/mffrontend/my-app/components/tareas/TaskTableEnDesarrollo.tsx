@@ -218,7 +218,10 @@ export default function TaskTableEnDesarrollo({
   const usuario = getUsuarioActual();
   const tienePendienteEnTarea = (tarea: Task) =>
     tarea.subtareas.some(
-      (s) => s.activo !== false && s.asignado === usuario?.id && (s.estado === "EN_ESPERA" || s.estado === "EN_DESARROLLO")
+      (s) =>
+        s.activo !== false &&
+        (s.asignados ?? []).includes(usuario?.id ?? -1) &&
+        (s.estado === "EN_ESPERA" || s.estado === "EN_DESARROLLO")
     );
 
   const tareasVisibles = tareas.filter(

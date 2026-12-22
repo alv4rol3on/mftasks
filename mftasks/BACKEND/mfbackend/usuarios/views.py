@@ -372,7 +372,7 @@ class UserViewSet(ModelViewSet):
 
         if self.action in ("list", "retrieve"):
             pendientes = Subtarea.objects.filter(
-                asignado=OuterRef("pk"),
+                asignados=OuterRef("pk"),
                 activo=True,
             ).exclude(estado=Subtarea.Estado.SOLUCIONADO)
             proceso = Tarea.objects.filter(
@@ -771,17 +771,18 @@ class EquipoViewSet(ModelViewSet):
             pendientes = (
                 Subtarea.objects
                 .filter(
-                    asignado=anterior_lider,
+                    asignados=anterior_lider,
                     activo=True,
                     tarea__equipo=equipo,
                     tarea__estado=Tarea.Estado.EN_DESARROLLO,
                 )
                 .exclude(estado=Subtarea.Estado.SOLUCIONADO)
                 .select_related("tarea")
+                .distinct()
             )
             for subtarea in pendientes:
-                subtarea.asignado = candidato
-                subtarea.save(update_fields=["asignado"])
+                subtarea.asignados.remove(anterior_lider)
+                subtarea.asignados.add(candidato)
                 TareaLog.objects.create(
                     tarea=subtarea.tarea,
                     subtarea=subtarea,
@@ -896,11 +897,11 @@ class EquipoViewSet(ModelViewSet):
                 )
             from tasks.models import Subtarea as _SubTarea, Tarea as _Tarea
             pendientes_qs = _SubTarea.objects.filter(
-                asignado_id=miembro.usuario_id,
+                asignados=miembro.usuario_id,
                 estado__in=[_SubTarea.Estado.EN_ESPERA, _SubTarea.Estado.EN_DESARROLLO],
                 tarea__equipo=equipo,
                 tarea__estado=_Tarea.Estado.EN_DESARROLLO,
-            ).select_related("tarea")
+            ).select_related("tarea").distinct()
             pendientes = list(pendientes_qs)
             if pendientes:
                 reassignments = request.data.get("reassignments") or request.data.get("reasignaciones") or None
@@ -948,13 +949,17 @@ class EquipoViewSet(ModelViewSet):
                         reassign_map[sid] = nid
                     with transaction.atomic():
                         for sid, nid in reassign_map.items():
-                            _SubTarea.objects.filter(id=sid).update(asignado_id=nid)
+                            subtarea = _SubTarea.objects.filter(id=sid).first()
+                            if not subtarea:
+                                continue
+                            subtarea.asignados.remove(miembro.usuario_id)
+                            subtarea.asignados.add(nid)
                     restantes = _SubTarea.objects.filter(
-                        asignado_id=miembro.usuario_id,
+                        asignados=miembro.usuario_id,
                         estado__in=[_SubTarea.Estado.EN_ESPERA, _SubTarea.Estado.EN_DESARROLLO],
                         tarea__equipo=equipo,
                         tarea__estado=_Tarea.Estado.EN_DESARROLLO,
-                    ).select_related("tarea")
+                    ).select_related("tarea").distinct()
                     if restantes.exists():
                         detalle = [{"subtarea_id": p.id, "descripcion": p.descripcion, "tarea_id": p.tarea_id, "tarea_asunto": p.tarea.asunto, "estado": p.estado} for p in restantes]
                         return Response({"detail": "el siguiente usuario tiene subtareas pendientes, estas deben completarse o re-asignarse", "usuario": {"id": miembro.usuario_id, "nombre": f"{miembro.usuario.nombres} {miembro.usuario.apellidos}"}, "pendientes": detalle, "restantes": len(detalle)}, status=status.HTTP_409_CONFLICT)
@@ -1180,14 +1185,14 @@ class EquipoViewSet(ModelViewSet):
 
         # 3. Obtener las subtareas pendientes del integrante
         pendientes = Subtarea.objects.filter(
-            asignado_id=miembro.usuario_id,
+            asignados=miembro.usuario_id,
             estado__in=[
                 Subtarea.Estado.EN_ESPERA,
                 Subtarea.Estado.EN_DESARROLLO,
             ],
             tarea__equipo=equipo,
             tarea__estado=Tarea.Estado.EN_DESARROLLO,
-        ).select_related("tarea")
+        ).select_related("tarea").distinct()
 
         # 4. Preparar la respuesta
         data = [
@@ -1230,7 +1235,7 @@ class EquipoViewSet(ModelViewSet):
             return Response({"detail": "El usuario no es miembro del equipo."}, status=status.HTTP_404_NOT_FOUND)
         pendientes_ids = set(
             Subtarea.objects.filter(
-                asignado_id=miembro.usuario_id,
+                asignados=miembro.usuario_id,
                 estado__in=[Subtarea.Estado.EN_ESPERA, Subtarea.Estado.EN_DESARROLLO],
                 tarea__equipo=equipo,
                 tarea__estado=Tarea.Estado.EN_DESARROLLO,
@@ -1274,7 +1279,11 @@ class EquipoViewSet(ModelViewSet):
             reassign_map[sid] = nid
         with transaction.atomic():
             for sid, nid in reassign_map.items():
-                Subtarea.objects.filter(id=sid).update(asignado_id=nid)
+                subtarea = Subtarea.objects.filter(id=sid).first()
+                if not subtarea:
+                    continue
+                subtarea.asignados.remove(miembro.usuario_id)
+                subtarea.asignados.add(nid)
         return Response({"detail": f"Se reasignaron {len(reassign_map)} subtareas.", "reasignadas": len(reassign_map)}, status=status.HTTP_200_OK)
 
 class MisPreferenciasNotificacionView(RetrieveUpdateAPIView):

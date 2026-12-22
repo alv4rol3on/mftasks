@@ -125,7 +125,7 @@ export default function TareaDetalle({
     if (tarea.estado === "APROBADO" && subtarea.estado !== "EN_ESPERA") return false;
     if (subtarea.activo === false) return false;
     if (bloqueadorasPendientes(subtarea).length > 0) return false;
-    return subtarea.asignado === usuario?.id;
+    return (subtarea.asignados ?? []).includes(usuario?.id ?? -1);
   };
 
   const solicitarMovimiento = (subtarea: Subtarea, destino: string) => {
@@ -468,7 +468,9 @@ export default function TareaDetalle({
                 <AssignmentPanel
                   tarea={tarea}
                   puedeOperar={!soloLectura && !!tarea.puedo_operar}
-                  onReasignarSubtarea={acciones.reasignarSubtarea}
+                  onAgregarAsignado={acciones.agregarAsignadoSubtarea}
+                  onQuitarAsignado={acciones.quitarAsignadoSubtarea}
+                  onCambiarPrioridad={acciones.cambiarPrioridad}
                   onInactivarSubtarea={acciones.inactivarSubtarea}
                   onReactivarSubtarea={acciones.reactivarSubtarea}
                   onReabrirSubtarea={acciones.reabrirSubtarea}

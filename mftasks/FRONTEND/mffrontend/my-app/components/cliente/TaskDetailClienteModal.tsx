@@ -497,7 +497,7 @@ export default function TaskDetailClienteModal({
                             <td data-label="Subtarea">{s.descripcion}</td>
                             <td data-label="Estado"><TaskStatusBadge estado={s.estado} compact /></td>
                             <td data-label="Peso">{s.peso}</td>
-                            <td data-label="Asignado">{s.asignado_nombre}</td>
+                            <td data-label="Asignados">{(s.asignados_nombres ?? []).join(", ")}</td>
                           </tr>
                         ))}
                       </tbody>

@@ -9,12 +9,14 @@ import {
     type HorarioLaboral,
 } from "@/lib/horariosLaborales";
 import { EquipoInfo, EquipoMiembro, EquipoMiembroDetallado, Task } from "@/lib/types";
+import { useCatalogos } from "@/components/CatalogosProvider";
+import MultiSelectCheckbox from "@/components/ui/MultiSelectCheckbox";
 import styles from "./TaskIniciarForm.module.css";
 
 interface SubtareaForm {
     key: string;
     descripcion: string;
-    asignado: number | "";
+    asignados: number[];
     peso: number;
     dependeDe: string;
 }
@@ -27,7 +29,8 @@ export interface DependenciaPayload {
 export type IniciarTareaPayload = {
     fecha_inicio: string;
     fecha_entrega_aproximada: string;
-    subtareas: { descripcion: string; asignado: number; peso: number }[];
+    prioridad: string;
+    subtareas: { descripcion: string; asignados: number[]; peso: number }[];
     dependencias: DependenciaPayload[];
 };
 
@@ -50,7 +53,7 @@ let contadorFila = 1;
 const crearFila = (): SubtareaForm => ({
     key: `s${contadorFila++}`,
     descripcion: "",
-    asignado: "",
+    asignados: [],
     peso: 1,
     dependeDe: "",
 });
@@ -61,7 +64,9 @@ export default function TaskIniciarForm({
     onCancel,
     onSubmit,
 }: Props) {
+    const { prioridades } = useCatalogos();
     const [miembros, setMiembros] = useState<EquipoMiembro[]>([]);
+    const [prioridad, setPrioridad] = useState("");
     const [horarios, setHorarios] = useState<HorarioLaboral[]>([]);
     const [cargandoHorarios, setCargandoHorarios] = useState(true);
     const [fechaInicioDia, setFechaInicioDia] = useState("");
@@ -217,6 +222,23 @@ export default function TaskIniciarForm({
         );
     };
 
+    const actualizarAsignados = (index: number, ids: string[]) => {
+        setSubtareas((prev) =>
+            prev.map((s, i) =>
+                i === index ? { ...s, asignados: ids.map(Number) } : s
+            )
+        );
+    };
+
+    const opcionesMiembros = useMemo(
+        () =>
+            miembros.map((m) => ({
+                value: String(m.id),
+                label: `${m.nombres} ${m.apellidos}`.trim(),
+            })),
+        [miembros]
+    );
+
     const agregar = () => {
         setSubtareas((prev) => [...prev, crearFila()]);
     };
@@ -233,6 +255,11 @@ export default function TaskIniciarForm({
     const confirmar = async () => {
         if (!fechaInicio || !fechaEntrega) {
             setError("Debe indicar la fecha de inicio y de entrega aproximada.");
+            return;
+        }
+
+        if (!prioridad) {
+            setError("Debe seleccionar la prioridad de la solicitud.");
             return;
         }
 
@@ -274,7 +301,7 @@ export default function TaskIniciarForm({
         }
 
         const validas = subtareas.filter(
-            (s) => s.descripcion.trim() && s.asignado !== ""
+            (s) => s.descripcion.trim() && s.asignados.length > 0
         );
 
         if (validas.length === 0) {
@@ -324,9 +351,10 @@ export default function TaskIniciarForm({
             await onSubmit(tarea, {
                 fecha_inicio: fechaInicio,
                 fecha_entrega_aproximada: fechaEntrega,
+                prioridad,
                 subtareas: validas.map((s) => ({
                     descripcion: s.descripcion.trim(),
-                    asignado: Number(s.asignado),
+                    asignados: s.asignados,
                     peso: Number(s.peso) || 1,
                 })),
                 dependencias,
@@ -352,6 +380,27 @@ export default function TaskIniciarForm({
                 <div className={styles.sectionHeader}>
                     <h2 className={styles.sectionTitle}>Fechas de la solicitud</h2>
                 </div>
+
+                <label className={styles.field} style={{ maxWidth: 320, marginBottom: 12 }}>
+                    <span>Prioridad</span>
+                    <select
+                        value={prioridad}
+                        onChange={(e) => setPrioridad(e.target.value)}
+                        className={styles.input}
+                        disabled={ocupado}
+                        aria-label="Prioridad de la solicitud"
+                    >
+                        <option value="">— Seleccionar prioridad —</option>
+                        {prioridades
+                            .filter((opcion) => opcion.activo)
+                            .map((opcion) => (
+                                <option key={opcion.codigo} value={opcion.codigo}>
+                                    {opcion.nombre}
+                                </option>
+                            ))}
+                    </select>
+                    <small>La define el receptor de la solicitud al iniciar la tarea.</small>
+                </label>
 
                 <div className={styles.datesRow}>
                     <label className={styles.field}>
@@ -437,7 +486,7 @@ export default function TaskIniciarForm({
 
                 <div className={styles.subtaskHeader} aria-hidden="true">
                     <span>Descripción</span>
-                    <span>Asignado a</span>
+                    <span>Asignados</span>
                     <span>Peso</span>
                     <span>Depende de</span>
                     <span></span>
@@ -456,26 +505,16 @@ export default function TaskIniciarForm({
                                 aria-label={`Descripción de la subtarea ${index + 1}`}
                             />
 
-                            <select
-                                value={subtarea.asignado}
-                                onChange={(e) =>
-                                    actualizar(
-                                        index,
-                                        "asignado",
-                                        e.target.value ? Number(e.target.value) : ""
-                                    )
-                                }
-                                className={styles.input}
-                                disabled={ocupado}
-                                aria-label={`Asignado a la subtarea ${index + 1}`}
-                            >
-                                <option value="">Asignar a…</option>
-                                {miembros.map((m) => (
-                                    <option key={m.id} value={m.id}>
-                                        {m.nombres} {m.apellidos}
-                                    </option>
-                                ))}
-                            </select>
+                            <MultiSelectCheckbox
+                                options={opcionesMiembros}
+                                value={subtarea.asignados.map(String)}
+                                onChange={(ids) => actualizarAsignados(index, ids)}
+                                textPrefix=""
+                                emptyLabel="Asignar a…"
+                                allLabel="Todos asignados"
+                                itemPluralLabel="asignados"
+                                buttonStyle={{ width: "100%", minWidth: 0, height: 37 }}
+                            />
 
                             <input
                                 type="number"
@@ -507,7 +546,7 @@ export default function TaskIniciarForm({
                                 {index > 0 &&
                                     subtareas
                                         .filter((s) => s.key !== subtarea.key)
-                                        .map((s, i) => (
+                                        .map((s) => (
                                             <option key={s.key} value={s.key}>
                                                 {s.descripcion.trim() ||
                                                     `Subtarea ${subtareas.findIndex((x) => x.key === s.key) + 1}`}

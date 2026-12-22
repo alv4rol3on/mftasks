@@ -22,7 +22,15 @@ from usuarios.models import (
     UserNivel,
 )
 
-from .models import AprobacionTarea, Subtarea, Tarea, TareaLog
+from .models import (
+    AprobacionTarea,
+    ConfiguracionAprobacion,
+    ConfiguracionCorreo,
+    Prioridad,
+    Subtarea,
+    Tarea,
+    TareaLog,
+)
 from .services.tiempo_laboral import (
     calcular_tiempo_laboral,
     calcular_tiempo_tomado_tarea,
@@ -197,10 +205,11 @@ class TareaFlujoTestCase(APITestCase):
         payload = {
             "fecha_inicio": fecha_inicio.isoformat(),
             "fecha_entrega_aproximada": fecha_entrega.isoformat(),
+            "prioridad": "ALTA",
             "subtareas": [
                 {
                     "descripcion": "Revisar",
-                    "asignado": self.miembro1.id,
+                    "asignados": [self.miembro1.id],
                     "peso": 5,
                 }
             ],
@@ -236,9 +245,9 @@ class TareaFlujoTestCase(APITestCase):
         subtarea = Subtarea.objects.create(
             tarea=self.tarea1,
             descripcion="Inicio anticipado",
-            asignado=self.miembro1,
             peso=1,
         )
+        subtarea.asignados.set([self.miembro1])
 
         self.client.force_authenticate(user=self.miembro1)
 
@@ -271,10 +280,11 @@ class TareaFlujoTestCase(APITestCase):
         payload = {
             "fecha_inicio": fecha_inicio.isoformat(),
             "fecha_entrega_aproximada": fecha_entrega.isoformat(),
+            "prioridad": "ALTA",
             "subtareas": [
                 {
                     "descripcion": "Revisar",
-                    "asignado": self.lider2.id,
+                    "asignados": [self.lider2.id],
                     "peso": 5,
                 }
             ],
@@ -301,10 +311,11 @@ class TareaFlujoTestCase(APITestCase):
         payload = {
             "fecha_inicio": fecha_inicio.isoformat(),
             "fecha_entrega_aproximada": fecha_entrega.isoformat(),
+            "prioridad": "ALTA",
             "subtareas": [
                 {
                     "descripcion": "Revisar",
-                    "asignado": self.miembro1.id,
+                    "asignados": [self.miembro1.id],
                     "peso": 5,
                 }
             ],
@@ -342,7 +353,7 @@ class TareaFlujoTestCase(APITestCase):
             reverse("task-agregar-subtarea", args=[self.tarea1.id]),
             {
                 "descripcion": "Nueva",
-                "asignado": self.miembro1.id,
+                "asignados": [self.miembro1.id],
                 "peso": 3,
             },
             format="json",
@@ -358,17 +369,17 @@ class TareaFlujoTestCase(APITestCase):
         bloqueada = Subtarea.objects.create(
             tarea=self.tarea1,
             descripcion="Bloqueada",
-            asignado=self.miembro1,
             peso=1,
             estado=Subtarea.Estado.EN_ESPERA,
         )
+        bloqueada.asignados.set([self.miembro1])
         bloqueadora = Subtarea.objects.create(
             tarea=self.tarea1,
             descripcion="Bloqueadora",
-            asignado=self.miembro1,
             peso=1,
             estado=Subtarea.Estado.SOLUCIONADO,
         )
+        bloqueadora.asignados.set([self.miembro1])
         DependenciaSubtarea.objects.create(
             bloqueada=bloqueada,
             bloqueadora=bloqueadora,
@@ -466,6 +477,167 @@ class TareaFlujoTestCase(APITestCase):
 
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
 
+    def _payload_iniciar(self, asignados, prioridad="ALTA"):
+        fecha_inicio = self._fecha_laboral_valida(10)
+        fecha_entrega = fecha_inicio.replace(hour=11)
+        payload = {
+            "fecha_inicio": fecha_inicio.isoformat(),
+            "fecha_entrega_aproximada": fecha_entrega.isoformat(),
+            "subtareas": [
+                {
+                    "descripcion": "Revisar",
+                    "asignados": asignados,
+                    "peso": 5,
+                }
+            ],
+        }
+        if prioridad is not None:
+            payload["prioridad"] = prioridad
+        return payload
+
+    def test_iniciar_exige_prioridad(self):
+        Prioridad.objects.get_or_create(
+            codigo="ALTA", defaults={"nombre": "Alta", "orden": 3}
+        )
+        self.tarea1.estado = Tarea.Estado.APROBADO
+        self.tarea1.save()
+        self.client.force_authenticate(user=self.admin)
+
+        res = self.client.post(
+            reverse("task-iniciar", args=[self.tarea1.id]),
+            self._payload_iniciar([self.miembro1.id], prioridad=None),
+            format="json",
+        )
+
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("prioridad", res.data["detail"].lower())
+
+    def test_iniciar_guarda_prioridad_y_multiples_asignados(self):
+        prioridad, _ = Prioridad.objects.get_or_create(
+            codigo="ALTA", defaults={"nombre": "Alta", "orden": 3}
+        )
+        miembro2 = _crear_usuario("miembro2@empresa.com")
+        EquipoMiembro.objects.create(equipo=self.equipo1, usuario=miembro2)
+        self.tarea1.estado = Tarea.Estado.APROBADO
+        self.tarea1.save()
+        self.client.force_authenticate(user=self.admin)
+
+        res = self.client.post(
+            reverse("task-iniciar", args=[self.tarea1.id]),
+            self._payload_iniciar([self.miembro1.id, miembro2.id], "ALTA"),
+            format="json",
+        )
+
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.tarea1.refresh_from_db()
+        self.assertEqual(self.tarea1.prioridad_id, prioridad.id)
+        subtarea = Subtarea.objects.get(tarea=self.tarea1)
+        self.assertEqual(
+            set(subtarea.asignados.values_list("id", flat=True)),
+            {self.miembro1.id, miembro2.id},
+        )
+        self.assertTrue(
+            TareaLog.objects.filter(
+                tarea=self.tarea1,
+                tipo_evento=TareaLog.TipoEvento.CAMBIO_PRIORIDAD,
+            ).exists()
+        )
+
+    def test_cualquiera_asignado_empezar_y_completar(self):
+        miembro2 = _crear_usuario("miembro2@empresa.com")
+        EquipoMiembro.objects.create(equipo=self.equipo1, usuario=miembro2)
+        self.tarea1.estado = Tarea.Estado.EN_DESARROLLO
+        self.tarea1.save(update_fields=["estado"])
+        subtarea = Subtarea.objects.create(
+            tarea=self.tarea1,
+            descripcion="Compartida",
+            peso=1,
+            estado=Subtarea.Estado.EN_ESPERA,
+        )
+        subtarea.asignados.set([self.miembro1, miembro2])
+
+        self.client.force_authenticate(user=miembro2)
+        res = self.client.post(
+            reverse(
+                "task-empezar-subtarea",
+                args=[self.tarea1.id, subtarea.id],
+            )
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+
+        self.client.force_authenticate(user=self.miembro1)
+        res = self.client.post(
+            reverse(
+                "task-completar-subtarea",
+                args=[self.tarea1.id, subtarea.id],
+            )
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+
+    def test_agregar_y_quitar_asignado_subtarea(self):
+        miembro2 = _crear_usuario("miembro2@empresa.com")
+        EquipoMiembro.objects.create(equipo=self.equipo1, usuario=miembro2)
+        self.tarea1.estado = Tarea.Estado.EN_DESARROLLO
+        self.tarea1.save(update_fields=["estado"])
+        subtarea = Subtarea.objects.create(
+            tarea=self.tarea1,
+            descripcion="Compartida",
+            peso=1,
+        )
+        subtarea.asignados.set([self.miembro1])
+        self.client.force_authenticate(user=self.lider1)
+
+        url_agregar = (
+            f"/api/tasks/tasks/{self.tarea1.id}/subtareas/{subtarea.id}/asignados/agregar/"
+        )
+        url_quitar = (
+            f"/api/tasks/tasks/{self.tarea1.id}/subtareas/{subtarea.id}/asignados/quitar/"
+        )
+
+        res = self.client.post(url_agregar, {"usuario": miembro2.id}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.assertEqual(
+            set(subtarea.asignados.values_list("id", flat=True)),
+            {self.miembro1.id, miembro2.id},
+        )
+
+        res = self.client.post(url_agregar, {"usuario": miembro2.id}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        res = self.client.post(url_quitar, {"usuario": miembro2.id}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+
+        res = self.client.post(url_quitar, {"usuario": self.miembro1.id}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            list(subtarea.asignados.values_list("id", flat=True)),
+            [self.miembro1.id],
+        )
+
+    def test_cambiar_prioridad_desde_asignaciones(self):
+        prioridad, _ = Prioridad.objects.get_or_create(
+            codigo="ALTA", defaults={"nombre": "Alta", "orden": 3}
+        )
+        self.tarea1.estado = Tarea.Estado.EN_DESARROLLO
+        self.tarea1.save(update_fields=["estado"])
+        self.client.force_authenticate(user=self.lider1)
+
+        res = self.client.post(
+            f"/api/tasks/tasks/{self.tarea1.id}/prioridad/",
+            {"prioridad": "ALTA"},
+            format="json",
+        )
+
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.tarea1.refresh_from_db()
+        self.assertEqual(self.tarea1.prioridad_id, prioridad.id)
+        self.assertTrue(
+            TareaLog.objects.filter(
+                tarea=self.tarea1,
+                tipo_evento=TareaLog.TipoEvento.CAMBIO_PRIORIDAD,
+            ).exists()
+        )
+
 
 class TiempoLaboralTestCase(TestCase):
     """El horario laboral debe evaluarse en America/Lima (no UTC)."""
@@ -555,15 +727,16 @@ class TiempoTomadoReaperturaTestCase(TestCase):
         return Tarea.objects.create(**datos)
 
     def _subtarea(self, tarea, descripcion, inicio=None, fin=None):
-        return Subtarea.objects.create(
+        subtarea = Subtarea.objects.create(
             tarea=tarea,
             descripcion=descripcion,
-            asignado=self.lider,
             peso=1,
             estado=Subtarea.Estado.SOLUCIONADO,
             fecha_inicio=inicio,
             fecha_fin=fin,
         )
+        subtarea.asignados.set([self.lider])
+        return subtarea
 
     def _log(self, tarea, subtarea, tipo, fecha):
         log = TareaLog.objects.create(
@@ -664,12 +837,12 @@ class ReanudarSubtareaTestCase(APITestCase):
         self.subtarea = Subtarea.objects.create(
             tarea=self.tarea,
             descripcion="Sub R",
-            asignado=self.miembro,
             peso=1,
             estado=Subtarea.Estado.STAND_BY,
             motivo_standby="pausa",
             fecha_standby=timezone.now() - timedelta(days=7),
         )
+        self.subtarea.asignados.set([self.miembro])
 
     def _url(self):
         return reverse(
@@ -794,8 +967,9 @@ class LogsClienteTestCase(APITestCase):
             estado_nuevo="EN_ESPERA",
         )
         subtarea = Subtarea.objects.create(
-            tarea=self.tarea, descripcion="Sub", asignado=self.lider, peso=1
+            tarea=self.tarea, descripcion="Sub", peso=1
         )
+        subtarea.asignados.set([self.lider])
         TareaLog.objects.create(
             tarea=self.tarea,
             subtarea=subtarea,
@@ -855,11 +1029,11 @@ class FueraDeTiempoContadorTestCase(APITestCase):
         self.subtarea = Subtarea.objects.create(
             tarea=self.tarea,
             descripcion="Sub FT",
-            asignado=self.miembro,
             peso=1,
             estado=Subtarea.Estado.EN_DESARROLLO,
             fecha_inicio=self.inicio,
         )
+        self.subtarea.asignados.set([self.miembro])
         log = TareaLog.objects.create(
             tarea=self.tarea,
             subtarea=self.subtarea,
@@ -1870,11 +2044,13 @@ class TicketSecuencialTestCase(TestCase):
         tarea = self._crear_tarea()
 
         primera = Subtarea.objects.create(
-            tarea=tarea, descripcion="Primera", asignado=self.lider, peso=1
+            tarea=tarea, descripcion="Primera", peso=1
         )
+        primera.asignados.set([self.lider])
         segunda = Subtarea.objects.create(
-            tarea=tarea, descripcion="Segunda", asignado=self.lider, peso=1
+            tarea=tarea, descripcion="Segunda", peso=1
         )
+        segunda.asignados.set([self.lider])
 
         self.assertEqual(primera.codigo, f"{tarea.ticket}-001")
         self.assertEqual(segunda.codigo, f"{tarea.ticket}-002")
@@ -1884,7 +2060,6 @@ class TicketSecuencialTestCase(TestCase):
         subtarea = Subtarea(
             tarea=tarea,
             descripcion="Pausa",
-            asignado=self.lider,
             peso=1,
             estado=Subtarea.Estado.STAND_BY,
             motivo_standby="",
@@ -2058,15 +2233,15 @@ class ContadorEstadosTerminalesTestCase(TestCase):
     def test_cancelada_con_subtarea_standby_esta_finalizada(self):
         from .services.tiempo_laboral import obtener_contador_tarea
 
-        Subtarea.objects.create(
+        subtarea = Subtarea.objects.create(
             tarea=self.tarea,
             descripcion="Sub en pausa",
-            asignado=self.miembro,
             peso=1,
             estado=Subtarea.Estado.STAND_BY,
             motivo_standby="pausa",
             fecha_standby=timezone.now() - timedelta(hours=1),
         )
+        subtarea.asignados.set([self.miembro])
         self.tarea.estado = Tarea.Estado.CANCELADO
         self.tarea.save(update_fields=["estado"])
 
@@ -2095,11 +2270,11 @@ class ContadorEstadosTerminalesTestCase(TestCase):
         subtarea = Subtarea.objects.create(
             tarea=self.tarea,
             descripcion="Sub en desarrollo",
-            asignado=self.miembro,
             peso=1,
             estado=Subtarea.Estado.EN_DESARROLLO,
             fecha_inicio=timezone.now() - timedelta(hours=1),
         )
+        subtarea.asignados.set([self.miembro])
         self.tarea.estado = Tarea.Estado.CANCELADO
         self.tarea.save(update_fields=["estado"])
 
@@ -2108,6 +2283,197 @@ class ContadorEstadosTerminalesTestCase(TestCase):
         self.assertFalse(contador["activo"])
         self.assertTrue(contador["finalizado"])
         self.assertEqual(contador["segundos_restantes"], 0)
+
+
+class ConfiguracionAdjuntosYCorreoTestCase(APITestCase):
+
+    def setUp(self):
+        self.admin = _crear_usuario("admin-config@empresa.com")
+        _asignar_rol(self.admin, "Administrador")
+        self.usuario = _crear_usuario("user-config@empresa.com")
+        _asignar_rol(self.usuario, "MIEMBRO")
+        ConfiguracionAprobacion.objects.update_or_create(
+            pk=1, defaults={"max_adjunto_mb": 10}
+        )
+        ConfiguracionCorreo.objects.update_or_create(
+            pk=1, defaults={"resend_api_key": "", "from_email": ""}
+        )
+
+    def test_endpoint_publico_max_adjunto(self):
+        ConfiguracionAprobacion.objects.filter(pk=1).update(max_adjunto_mb=25)
+        self.client.force_authenticate(user=self.usuario)
+
+        res = self.client.get("/api/tasks/configuracion-aprobacion/publica/")
+
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["max_adjunto_mb"], 25)
+
+    def test_admin_actualiza_max_adjunto_y_valida_rango(self):
+        self.client.force_authenticate(user=self.admin)
+        url = "/api/tasks/configuracion-aprobacion/1/"
+
+        res = self.client.patch(url, {"max_adjunto_mb": 30}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.assertEqual(
+            ConfiguracionAprobacion.obtener().max_adjunto_mb, 30
+        )
+
+        res = self.client.patch(url, {"max_adjunto_mb": 51}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        res = self.client.patch(url, {"max_adjunto_mb": 0}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_usuario_no_admin_no_lee_ni_edita_configuracion(self):
+        self.client.force_authenticate(user=self.usuario)
+        res = self.client.get("/api/tasks/configuracion-aprobacion/1/")
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+        res = self.client.patch(
+            "/api/tasks/configuracion-aprobacion/1/",
+            {"max_adjunto_mb": 20},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_validar_archivos_usa_limite_configurado(self):
+        from rest_framework.exceptions import ValidationError as DRFValidationError
+        from .services.archivos import validar_archivos
+
+        ConfiguracionAprobacion.objects.filter(pk=1).update(max_adjunto_mb=1)
+        archivo = SimpleUploadedFile(
+            "grande.txt", b"a" * (2 * 1024 * 1024), content_type="text/plain"
+        )
+        with self.assertRaisesMessage(DRFValidationError, "1 MB"):
+            validar_archivos([archivo])
+
+        ConfiguracionAprobacion.objects.filter(pk=1).update(max_adjunto_mb=3)
+        validar_archivos([archivo])
+
+        ConfiguracionAprobacion.objects.filter(pk=1).update(max_adjunto_mb=1)
+        parte = b"a" * (600 * 1024)
+        a1 = SimpleUploadedFile("a.txt", parte, content_type="text/plain")
+        a2 = SimpleUploadedFile("b.txt", parte, content_type="text/plain")
+        with self.assertRaisesMessage(DRFValidationError, "1 MB en total"):
+            validar_archivos([a1, a2])
+
+    def test_credenciales_no_exponen_api_key_y_conservan_si_vacia(self):
+        self.client.force_authenticate(user=self.admin)
+        url = "/api/tasks/configuracion-correo/1/"
+
+        res = self.client.patch(
+            url,
+            {
+                "from_email": "MF Tasks <no-reply@mf.com>",
+                "resend_api_key": "re_secreta",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.assertNotIn("resend_api_key", res.data)
+        self.assertTrue(res.data["resend_api_key_configurada"])
+        self.assertEqual(res.data["from_email"], "MF Tasks <no-reply@mf.com>")
+        self.assertEqual(
+            ConfiguracionCorreo.obtener().resend_api_key, "re_secreta"
+        )
+
+        res = self.client.patch(
+            url, {"from_email": "otro@mf.com"}, format="json"
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.assertEqual(
+            ConfiguracionCorreo.obtener().resend_api_key, "re_secreta"
+        )
+
+        res = self.client.patch(url, {"limpiar_api_key": True}, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.assertFalse(res.data["resend_api_key_configurada"])
+        self.assertEqual(ConfiguracionCorreo.obtener().resend_api_key, "")
+
+    def test_credenciales_valida_remitente_y_permite_no_admin(self):
+        self.client.force_authenticate(user=self.admin)
+        res = self.client.patch(
+            "/api/tasks/configuracion-correo/1/",
+            {"from_email": "no-es-correo"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        self.client.force_authenticate(user=self.usuario)
+        res = self.client.get("/api/tasks/configuracion-correo/1/")
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+        res = self.client.patch(
+            "/api/tasks/configuracion-correo/1/",
+            {"from_email": "x@y.com"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_obtener_configuracion_correo_db_sobre_entorno(self):
+        from .tasks import obtener_configuracion_correo
+
+        ConfiguracionCorreo.objects.filter(pk=1).update(
+            resend_api_key="", from_email=""
+        )
+        with patch.dict(
+            "os.environ",
+            {
+                "RESEND_API_KEY": "env-key",
+                "DEFAULT_FROM_EMAIL": "env@mf.com",
+            },
+            clear=False,
+        ), override_settings(
+            ANYMAIL={"RESEND_API_KEY": "settings-key"},
+            DEFAULT_FROM_EMAIL="settings@mf.com",
+        ):
+            config = obtener_configuracion_correo()
+            self.assertEqual(config["api_key"], "env-key")
+            self.assertEqual(config["from_email"], "env@mf.com")
+
+            ConfiguracionCorreo.objects.filter(pk=1).update(
+                resend_api_key="db-key", from_email="db@mf.com"
+            )
+            config = obtener_configuracion_correo()
+            self.assertEqual(config["api_key"], "db-key")
+            self.assertEqual(config["from_email"], "db@mf.com")
+
+    def test_probar_envio_usa_configuracion_y_es_solo_admin(self):
+        ConfiguracionCorreo.objects.filter(pk=1).update(
+            resend_api_key="re_test", from_email="MF <no-reply@mf.com>"
+        )
+        self.client.force_authenticate(user=self.admin)
+
+        with patch("tasks.tasks.resend.Emails.send") as mock_send:
+            res = self.client.post(
+                "/api/tasks/configuracion-correo/1/probar/",
+                {"destinatario": "destino@mf.com"},
+                format="json",
+            )
+
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        mock_send.assert_called_once()
+        payload = mock_send.call_args[0][0]
+        self.assertEqual(payload["from"], "MF <no-reply@mf.com>")
+        self.assertEqual(payload["to"], ["destino@mf.com"])
+
+        ConfiguracionCorreo.objects.filter(pk=1).update(resend_api_key="")
+        with patch.dict(
+            "os.environ",
+            {"RESEND_API_KEY": "", "DEFAULT_FROM_EMAIL": ""},
+            clear=False,
+        ), override_settings(ANYMAIL={}, DEFAULT_FROM_EMAIL=""):
+            res = self.client.post(
+                "/api/tasks/configuracion-correo/1/probar/",
+                {"destinatario": "destino@mf.com"},
+                format="json",
+            )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        self.client.force_authenticate(user=self.usuario)
+        res = self.client.post(
+            "/api/tasks/configuracion-correo/1/probar/",
+            {"destinatario": "destino@mf.com"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
 
 
 class CatalogosTareaTestCase(APITestCase):
