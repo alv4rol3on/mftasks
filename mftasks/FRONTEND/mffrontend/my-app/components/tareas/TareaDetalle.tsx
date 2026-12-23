@@ -269,8 +269,13 @@ export default function TareaDetalle({
   const subtareasInactivas = tarea.subtareas.length - subtareasActivas.length;
   const progreso = Math.max(0, Math.min(100, Math.round(Number(tarea.progreso) || 0)));
   const fueraDeTiempo = tarea.estado === "EN_DESARROLLO" && !!tarea.fuera_de_tiempo;
-  const puedeVerAsignaciones = !soloLectura && !!tarea.puedo_operar && tarea.estado !== "APROBADO" && tarea.estado !== "RECHAZADO" && tarea.estado !== "CANCELADO" && tarea.estado !== "EN_REVISION_FINAL" && tarea.estado !== "SOLUCIONADO";
-  const puedeIniciar = tarea.estado === "APROBADO" && !soloLectura && tarea.puedo_operar && tarea.subtareas.length === 0;
+  const puedeVerAsignaciones =
+    !soloLectura &&
+    tarea.estado !== "APROBADO" &&
+    tarea.estado !== "RECHAZADO" &&
+    tarea.estado !== "CANCELADO" &&
+    tarea.estado !== "EN_REVISION_FINAL" &&
+    tarea.estado !== "SOLUCIONADO"; const puedeIniciar = tarea.estado === "APROBADO" && !soloLectura && tarea.puedo_operar && tarea.subtareas.length === 0;
   const puedeOperarDependencias =
     !soloLectura &&
     !!tarea.puedo_operar &&

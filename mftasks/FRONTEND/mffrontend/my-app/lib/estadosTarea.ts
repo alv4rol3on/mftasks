@@ -51,19 +51,15 @@ export function estadosEnProceso(opciones: OpcionEstado[]): EstadoFiltro[] {
   return ESTADOS_EN_PROCESO.filter((estado) => disponibles.has(estado));
 }
 
-/**
- * Filtra valores desconocidos y, si no queda ninguno, devuelve el grupo en
- * proceso disponible para esa vista.
- */
 export function normalizarEstados(
   seleccionados: EstadoFiltro[],
   opciones: OpcionEstado[]
 ): EstadoFiltro[] {
   const disponibles = new Set(opciones.map((opcion) => opcion.value));
-  const validos = [...new Set(seleccionados)].filter((estado) =>
+
+  return [...new Set(seleccionados)].filter((estado) =>
     disponibles.has(estado)
   );
-  return validos.length > 0 ? validos : estadosEnProceso(opciones);
 }
 
 /** Compara dos selecciones sin importar el orden. */
@@ -108,7 +104,6 @@ export const OPCIONES_ESTADO_SOLICITUD_CERRADAS: OpcionEstado[] =
  * catálogo base no lo expone como opción, pero para el cliente sigue activo.
  */
 export const OPCIONES_ESTADO_SOLICITUD_ABIERTAS: OpcionEstado[] = [
-  { value: "APROBADO", label: "Aprobado" },
   ...OPCIONES_ESTADO_SOLICITUD.filter(
     (opcion) => !CERRADAS_SET.has(opcion.value)
   ),

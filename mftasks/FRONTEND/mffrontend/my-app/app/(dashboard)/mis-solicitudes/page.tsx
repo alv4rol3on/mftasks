@@ -95,10 +95,13 @@ export default function MisSolicitudesPage() {
       fechas?: { desde: string; hasta: string }
     ) => {
       const params = new URLSearchParams();
+
       params.set("mis_solicitudes", "1");
+      params.set("filtrar_estados", "1");
+
       const normalizados = normalizarEstados(estados, opciones);
-      const efectivos = normalizados.length > 0 ? normalizados : defecto;
-      efectivos.forEach((estado) => params.append("estado", estado));
+
+      normalizados.forEach((estado) => params.append("estado", estado));
       if (fechas?.desde) params.set("desde", fechas.desde);
       if (fechas?.hasta) params.set("hasta", fechas.hasta);
       if (fechas && (fechas.desde || fechas.hasta)) {
@@ -261,12 +264,11 @@ export default function MisSolicitudesPage() {
 
   const handleEstadoChange = (seleccion: EstadoFiltro[]) => {
     const normalizados = normalizarEstados(seleccion, opcionesActivas);
-    const efectivos = normalizados.length > 0 ? normalizados : defaultActivo;
 
     if (esAbiertas) {
-      setFiltroAbiertas(efectivos);
+      setFiltroAbiertas(normalizados);
     } else {
-      setFiltroCerradas(efectivos);
+      setFiltroCerradas(normalizados);
     }
   };
 
@@ -429,7 +431,7 @@ export default function MisSolicitudesPage() {
           />
         </div>
       </div>
-      
+
       <CrearSolicitudModal
         open={openCrear}
         onClose={() => setOpenCrear(false)}

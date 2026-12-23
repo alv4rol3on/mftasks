@@ -1,9 +1,5 @@
 
-CAMBIO MEDIO
-- cierre de tickets, reaperturas replantear
 
 CAMBIO ALTO
 - calendarios
-- motivo de reasignación -----
-- solicitar otorgar subtarea a usuarios del mismo nivel y grupo -----
 - solicitar pausar tarea por otra de mayor prioridad(debe aparecer tareas asignadas)

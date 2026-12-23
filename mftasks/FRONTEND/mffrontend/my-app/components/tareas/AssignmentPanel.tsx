@@ -536,7 +536,7 @@ export default function AssignmentPanel({
                                         <button
                                             type="button"
                                             className={styles.saveButton}
-                                            disabled={procesandoOtorgamiento === solicitud.id}
+                                            disabled={!puedeOperar || procesandoOtorgamiento === solicitud.id}
                                             onClick={() => setAceptarOtorgamientoTarget(solicitud)}
                                         >
                                             Aceptar
@@ -544,7 +544,7 @@ export default function AssignmentPanel({
                                         <button
                                             type="button"
                                             className={styles.btnSecondary}
-                                            disabled={procesandoOtorgamiento === solicitud.id}
+                                            disabled={!puedeOperar || procesandoOtorgamiento === solicitud.id}
                                             onClick={() => setRechazarOtorgamientoTarget(solicitud)}
                                             style={{ padding: "6px 10px", fontSize: 12 }}
                                         >
@@ -567,7 +567,7 @@ export default function AssignmentPanel({
                             <tr>
                                 <th>Subtarea</th>
                                 <th>Asignados actuales</th>
-                                <th>Agregar asignado</th>
+                                {puedeOperar && <th>Agregar asignado</th>}
                                 <th>Acciones</th>
                             </tr>
                         </thead>
@@ -645,7 +645,7 @@ export default function AssignmentPanel({
                                                 ))}
                                             </div>
                                         </td>
-                                        <td data-label="Agregar asignado">
+                                        {puedeOperar && <td data-label="Agregar asignado">
                                             {!editableAsignados ? (
                                                 <span className={styles.mutedText}>
                                                     {inactiva ? "Reactivar para asignar" : esSolucionada ? "No reasignable" : "No editable"}
@@ -683,7 +683,7 @@ export default function AssignmentPanel({
                                                     </button>
                                                 </div>
                                             )}
-                                        </td>
+                                        </td>}
                                         <td data-label="Acciones">
                                             <div className={styles.assignmentRowActions}>
                                                 {subtarea.puede_solicitar_otorgamiento && !inactiva && !esSolucionada && (

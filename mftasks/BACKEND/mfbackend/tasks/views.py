@@ -574,6 +574,21 @@ class TaskViewSet(viewsets.ModelViewSet):
             valor for valor in estados if valor in Tarea.Estado.values
         ]
 
+        # Si el frontend solicita aplicar el filtro de estados,
+        # una selección vacía debe devolver cero resultados.
+        filtrar_estados = params.get("filtrar_estados") in (
+            "1",
+            "true",
+            "yes",
+        )
+
+        if (
+            filtrar_estados
+            and not estados_validos
+            and not incluir_fuera_de_tiempo
+        ):
+            return queryset.none()
+
         prioridad = (params.get("prioridad") or "").upper()
         if prioridad and Prioridad.objects.filter(codigo=prioridad).exists():
             queryset = queryset.filter(prioridad__codigo=prioridad)
