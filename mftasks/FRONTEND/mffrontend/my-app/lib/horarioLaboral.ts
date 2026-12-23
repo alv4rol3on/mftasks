@@ -18,18 +18,8 @@ type HorarioLaboralApi = {
     hora_fin: string;
 };
 
-/** Horario de respaldo si la configuración aún no cargó o falla la petición. */
-export const HORARIO_POR_DEFECTO: HorarioSemanal = {
-    0: { activo: true, hora_inicio: "09:00", hora_fin: "18:00" },
-    1: { activo: true, hora_inicio: "09:00", hora_fin: "18:00" },
-    2: { activo: true, hora_inicio: "09:00", hora_fin: "18:00" },
-    3: { activo: true, hora_inicio: "09:00", hora_fin: "18:00" },
-    4: { activo: true, hora_inicio: "09:00", hora_fin: "18:00" },
-    5: { activo: true, hora_inicio: "09:00", hora_fin: "13:00" },
-    6: { activo: false, hora_inicio: "09:00", hora_fin: "13:00" },
-};
-
 const CACHE_TTL_MS = 30000;
+const REFRESH_MS = 60000;
 let cacheHorario: HorarioSemanal | null = null;
 let cacheAt = 0;
 let peticionEnCurso: Promise<HorarioSemanal> | null = null;
@@ -43,7 +33,7 @@ function normalizarHorario(
     data: HorarioLaboralApi[] | { results: HorarioLaboralApi[] }
 ): HorarioSemanal {
     const registros = Array.isArray(data) ? data : data.results ?? [];
-    const resultado: HorarioSemanal = { ...HORARIO_POR_DEFECTO };
+    const resultado: HorarioSemanal = {};
     for (const registro of registros) {
         if (
             typeof registro.dia !== "number" ||
@@ -54,8 +44,8 @@ function normalizarHorario(
         }
         resultado[registro.dia] = {
             activo: Boolean(registro.activo),
-            hora_inicio: registro.hora_inicio?.slice(0, 5) || "09:00",
-            hora_fin: registro.hora_fin?.slice(0, 5) || "18:00",
+            hora_inicio: registro.hora_inicio?.slice(0, 5) || "",
+            hora_fin: registro.hora_fin?.slice(0, 5) || "",
         };
     }
     return resultado;
@@ -76,7 +66,7 @@ export async function obtenerHorarioLaboral(): Promise<HorarioSemanal> {
             cacheAt = Date.now();
             return horario;
         })
-        .catch(() => cacheHorario ?? HORARIO_POR_DEFECTO)
+        .catch(() => cacheHorario ?? {})
         .finally(() => {
             peticionEnCurso = null;
         });
@@ -86,16 +76,29 @@ export async function obtenerHorarioLaboral(): Promise<HorarioSemanal> {
 
 export function useHorarioLaboral(): HorarioSemanal {
     const [horario, setHorario] = useState<HorarioSemanal>(
-        () => cacheHorario ?? HORARIO_POR_DEFECTO
+        () => cacheHorario ?? {}
     );
 
     useEffect(() => {
         let cancelado = false;
-        obtenerHorarioLaboral().then((data) => {
-            if (!cancelado) setHorario(data);
-        });
+
+        const cargar = () => {
+            obtenerHorarioLaboral().then((data) => {
+                if (!cancelado) setHorario(data);
+            });
+        };
+
+        cargar();
+        const intervalo = setInterval(cargar, REFRESH_MS);
+        const onVisibility = () => {
+            if (document.visibilityState === "visible") cargar();
+        };
+        document.addEventListener("visibilitychange", onVisibility);
+
         return () => {
             cancelado = true;
+            clearInterval(intervalo);
+            document.removeEventListener("visibilitychange", onVisibility);
         };
     }, []);
 

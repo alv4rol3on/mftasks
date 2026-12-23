@@ -6,7 +6,9 @@ from django.utils import timezone
 from ..models import ConfiguracionAprobacion, Subtarea, Tarea, TareaLog
 from .logs import registrar_log
 from .notificaciones import notificar_tarea
+from .otorgamientos import cancelar_otorgamientos_pendientes
 from .tiempo_laboral import (
+    calcular_tiempo_laboral,
     sumar_dias_habiles,
     sumar_tiempo_laboral,
 )
@@ -83,6 +85,10 @@ def programar_confirmacion(tarea: Tarea) -> Tarea:
             "fecha_limite_confirmacion",
             "fecha_confirmacion_cliente",
         ]
+    )
+    cancelar_otorgamientos_pendientes(
+        tarea=tarea,
+        motivo="La solicitud pasó a revisión final.",
     )
 
     transaction.on_commit(lambda: notificar_tarea(tarea))
@@ -352,6 +358,25 @@ def aprobar_reapertura(
         estado_anterior = actual.estado
         ahora = _ahora()
 
+        entrega_anterior = actual.fecha_entrega_aproximada
+        nueva_entrega = (
+            fecha_entrega_aproximada
+            if fecha_entrega_aproximada is not None
+            else sumar_dias_habiles(ahora, plazo_dias)
+        )
+
+        if actual.fecha_entrega_base is None:
+            actual.fecha_entrega_base = entrega_anterior or nueva_entrega
+
+        extension = timedelta(0)
+        if entrega_anterior is not None and nueva_entrega is not None:
+            referencia = max(entrega_anterior, ahora)
+            if nueva_entrega > referencia:
+                extension = calcular_tiempo_laboral(referencia, nueva_entrega)
+        actual.extension_reapertura_segundos = int(
+            getattr(actual, "extension_reapertura_segundos", 0) or 0
+        ) + int(extension.total_seconds())
+
         actual.estado = Tarea.Estado.EN_DESARROLLO
         actual.fecha_solucion = None
         actual.activo = True
@@ -362,11 +387,7 @@ def aprobar_reapertura(
         actual.fecha_ultima_reapertura = ahora
         actual.plazo_reapertura_dias = plazo_dias
         actual.motivo_rechazo_reapertura = ""
-        actual.fecha_entrega_aproximada = (
-            fecha_entrega_aproximada
-            if fecha_entrega_aproximada is not None
-            else sumar_dias_habiles(ahora, plazo_dias)
-        )
+        actual.fecha_entrega_aproximada = nueva_entrega
         actual.save(
             update_fields=[
                 "estado",
@@ -380,6 +401,8 @@ def aprobar_reapertura(
                 "plazo_reapertura_dias",
                 "motivo_rechazo_reapertura",
                 "fecha_entrega_aproximada",
+                "fecha_entrega_base",
+                "extension_reapertura_segundos",
             ]
         )
 

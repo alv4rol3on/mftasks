@@ -3,13 +3,27 @@
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import {
+    aceptarOtorgamiento as apiAceptarOtorgamiento,
+    crearOtorgamiento as apiCrearOtorgamiento,
+    rechazarOtorgamiento as apiRechazarOtorgamiento,
     reabrirSubtarea as apiReabrirSubtarea,
 } from "@/lib/services/tareasService";
-import { EquipoInfo, EquipoMiembroDetallado, Subtarea, Task } from "@/lib/types";
+import {
+    EquipoInfo,
+    EquipoMiembroDetallado,
+    SolicitudOtorgamiento,
+    Subtarea,
+    Task,
+} from "@/lib/types";
 import { useCatalogos } from "@/components/CatalogosProvider";
 import IconButton from "@/components/ui/IconButton";
 import RefreshButton from "@/components/ui/RefreshButton";
 import ReabrirSubtareaDialog from "./ReabrirSubtareaDialog";
+import {
+    AceptarOtorgamientoDialog,
+    RechazarOtorgamientoDialog,
+    SolicitarOtorgamientoDialog,
+} from "./OtorgamientosDialogs";
 import styles from "./TaskModalDesarrollo.module.css";
 
 type Props = {
@@ -21,6 +35,22 @@ type Props = {
     onInactivarSubtarea?: (tareaId: number, subtareaId: number) => Promise<void>;
     onReactivarSubtarea?: (tareaId: number, subtareaId: number) => Promise<void>;
     onReabrirSubtarea?: (tareaId: number, subtareaId: number, motivo: string) => Promise<void>;
+    onCrearOtorgamiento?: (
+        tareaId: number,
+        subtareaId: number,
+        payload: { motivo: string; destinatario: number | null }
+    ) => Promise<void>;
+    onAceptarOtorgamiento?: (
+        tareaId: number,
+        otorgamientoId: number,
+        motivo: string,
+        usuarioId?: number
+    ) => Promise<void>;
+    onRechazarOtorgamiento?: (
+        tareaId: number,
+        otorgamientoId: number,
+        motivo: string
+    ) => Promise<void>;
     onTareaMutated?: () => void | Promise<void>;
 };
 
@@ -33,6 +63,9 @@ export default function AssignmentPanel({
     onInactivarSubtarea,
     onReactivarSubtarea,
     onReabrirSubtarea,
+    onCrearOtorgamiento,
+    onAceptarOtorgamiento,
+    onRechazarOtorgamiento,
     onTareaMutated,
 }: Props) {
     const { prioridades } = useCatalogos();
@@ -51,6 +84,12 @@ export default function AssignmentPanel({
     const [renombrarTarget, setRenombrarTarget] = useState<Subtarea | null>(null);
     const [nuevoNombre, setNuevoNombre] = useState("");
     const [renombrando, setRenombrando] = useState(false);
+    const [otorgarTarget, setOtorgarTarget] = useState<Subtarea | null>(null);
+    const [aceptarOtorgamientoTarget, setAceptarOtorgamientoTarget] =
+        useState<SolicitudOtorgamiento | null>(null);
+    const [rechazarOtorgamientoTarget, setRechazarOtorgamientoTarget] =
+        useState<SolicitudOtorgamiento | null>(null);
+    const [procesandoOtorgamiento, setProcesandoOtorgamiento] = useState<number | null>(null);
 
     // No se permite activar ni desactivar subtareas durante estos estados.
     const bloquearActivacionSubtareas = [
@@ -87,7 +126,24 @@ export default function AssignmentPanel({
         setPrioridadDraft(tarea.prioridad ?? "");
         setAsigMsg(null);
         setAsigErr(null);
+        setOtorgarTarget(null);
+        setAceptarOtorgamientoTarget(null);
+        setRechazarOtorgamientoTarget(null);
     }, [tarea.id, tarea.prioridad]);
+
+    const solicitudesOtorgamiento = useMemo(() => {
+        const pendientes: SolicitudOtorgamiento[] = [];
+        for (const subtarea of tarea.subtareas) {
+            for (const solicitud of subtarea.solicitudes_otorgamiento ?? []) {
+                if (solicitud.estado === "PENDIENTE") pendientes.push(solicitud);
+            }
+        }
+        return pendientes.sort(
+            (a, b) =>
+                new Date(b.fecha_creacion).getTime() -
+                new Date(a.fecha_creacion).getTime()
+        );
+    }, [tarea.subtareas]);
 
     {/*const opcionesAsignables = useMemo(() => {
         const map = new Map<number, string>();
@@ -269,6 +325,80 @@ export default function AssignmentPanel({
         await onTareaMutated?.();
     };
 
+    const handleCrearOtorgamiento = async (
+        motivo: string,
+        destinatario: number | null
+    ) => {
+        if (!otorgarTarget) return;
+        setAsigErr(null);
+        setAsigMsg(null);
+        try {
+            if (onCrearOtorgamiento) {
+                await onCrearOtorgamiento(tarea.id, otorgarTarget.id, {
+                    motivo,
+                    destinatario,
+                });
+            } else {
+                await apiCrearOtorgamiento(tarea.id, otorgarTarget.id, {
+                    motivo,
+                    destinatario,
+                });
+            }
+            setAsigMsg("Solicitud de otorgamiento enviada.");
+            await onTareaMutated?.();
+        } catch (e) {
+            setAsigErr((e as Error).message);
+            throw e;
+        }
+    };
+
+    const handleAceptarOtorgamiento = async (
+        solicitud: SolicitudOtorgamiento,
+        motivo: string,
+        usuarioId?: number
+    ) => {
+        setAsigErr(null);
+        setAsigMsg(null);
+        setProcesandoOtorgamiento(solicitud.id);
+        try {
+            if (onAceptarOtorgamiento) {
+                await onAceptarOtorgamiento(tarea.id, solicitud.id, motivo, usuarioId);
+            } else {
+                await apiAceptarOtorgamiento(tarea.id, solicitud.id, motivo, usuarioId);
+            }
+            setAsigMsg("Otorgamiento aceptado.");
+            await onTareaMutated?.();
+        } catch (e) {
+            setAsigErr((e as Error).message);
+            throw e;
+        } finally {
+            setProcesandoOtorgamiento(null);
+        }
+    };
+
+    const handleRechazarOtorgamiento = async (
+        solicitud: SolicitudOtorgamiento,
+        motivo: string
+    ) => {
+        setAsigErr(null);
+        setAsigMsg(null);
+        setProcesandoOtorgamiento(solicitud.id);
+        try {
+            if (onRechazarOtorgamiento) {
+                await onRechazarOtorgamiento(tarea.id, solicitud.id, motivo);
+            } else {
+                await apiRechazarOtorgamiento(tarea.id, solicitud.id, motivo);
+            }
+            setAsigMsg("Otorgamiento rechazado.");
+            await onTareaMutated?.();
+        } catch (e) {
+            setAsigErr((e as Error).message);
+            throw e;
+        } finally {
+            setProcesandoOtorgamiento(null);
+        }
+    };
+
     const handleRenombrar = async () => {
         if (!renombrarTarget) return;
 
@@ -317,7 +447,7 @@ export default function AssignmentPanel({
             <div className={styles.assignmentHeader}>
                 <div>
                     <h3 className={styles.sectionTitle}>Asignaciones</h3>
-                    <p className={styles.sectionHint}>Agrega o quita asignados, cambia la prioridad, renombra o reabre subtareas.</p>
+                    <p className={styles.sectionHint}>Agrega o quita asignados, solicita otorgamientos, cambia la prioridad, renombra o reabre subtareas.</p>
                 </div>
                 <div className={styles.assignmentActions}>
                     <RefreshButton onClick={cargarMiembros} loading={miembrosLoading} variant="outline" title="Recargar equipo" />
@@ -365,6 +495,69 @@ export default function AssignmentPanel({
             {asigErr && <p className={styles.errorNotice}>{asigErr}</p>}
             {asigMsg && <p className={styles.successNotice}>{asigMsg}</p>}
 
+            {solicitudesOtorgamiento.length > 0 && (
+                <div style={{ marginBottom: 18 }}>
+                    <h4 style={{ margin: "0 0 8px", fontSize: 13 }}>Otorgamientos pendientes</h4>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                        {solicitudesOtorgamiento.map((solicitud) => (
+                            <div
+                                key={solicitud.id}
+                                style={{
+                                    border: "1px solid var(--color-border)",
+                                    borderRadius: 8,
+                                    padding: "10px 12px",
+                                    display: "flex",
+                                    justifyContent: "space-between",
+                                    gap: 12,
+                                    flexWrap: "wrap",
+                                    alignItems: "center",
+                                }}
+                            >
+                                <div style={{ minWidth: 220, flex: 1 }}>
+                                    <div style={{ fontSize: 12, fontWeight: 700 }}>
+                                        {solicitud.subtarea_codigo ? `${solicitud.subtarea_codigo} — ` : ""}
+                                        {solicitud.subtarea_descripcion ?? `Subtarea #${solicitud.subtarea}`}
+                                    </div>
+                                    <div style={{ fontSize: 12, marginTop: 3 }}>
+                                        <strong>Solicita:</strong>{" "}
+                                        {solicitud.solicitante_nombre ?? `Usuario #${solicitud.solicitante}`}
+                                        {" · "}
+                                        <strong>Otorgar a:</strong>{" "}
+                                        {solicitud.es_cualquiera
+                                            ? "Cualquiera"
+                                            : solicitud.destinatario_nombre ?? `Usuario #${solicitud.destinatario}`}
+                                    </div>
+                                    <div style={{ fontSize: 12, marginTop: 3, color: "var(--color-text-secondary)" }}>
+                                        <strong>Motivo:</strong> {solicitud.motivo}
+                                    </div>
+                                </div>
+                                {solicitud.puede_resolver && (
+                                    <div style={{ display: "flex", gap: 6 }}>
+                                        <button
+                                            type="button"
+                                            className={styles.saveButton}
+                                            disabled={procesandoOtorgamiento === solicitud.id}
+                                            onClick={() => setAceptarOtorgamientoTarget(solicitud)}
+                                        >
+                                            Aceptar
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className={styles.btnSecondary}
+                                            disabled={procesandoOtorgamiento === solicitud.id}
+                                            onClick={() => setRechazarOtorgamientoTarget(solicitud)}
+                                            style={{ padding: "6px 10px", fontSize: 12 }}
+                                        >
+                                            Rechazar
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
+
             {tarea.subtareas.length === 0 ? (
                 <p className={styles.sinSubtareas}>Sin subtareas para asignar.</p>
             ) : (
@@ -382,6 +575,8 @@ export default function AssignmentPanel({
                             {tarea.subtareas.map((subtarea) => {
                                 const inactiva = subtarea.activo === false;
                                 const esSolucionada = subtarea.estado === "SOLUCIONADO";
+                                const tieneOtorgamientoPendiente =
+                                    (subtarea.solicitudes_otorgamiento?.length ?? 0) > 0;
                                 const editableAsignados =
                                     puedeOperar &&
                                     !inactiva &&
@@ -398,6 +593,9 @@ export default function AssignmentPanel({
                                                 <span>{subtarea.descripcion}</span>
                                                 {inactiva && <span className={styles.blockedBadge}>Inactiva</span>}
                                                 {esSolucionada && <span className={styles.doneText}>Solucionada</span>}
+                                                {tieneOtorgamientoPendiente && (
+                                                    <span className={styles.blockedBadge}>Otorgamiento pendiente</span>
+                                                )}
                                             </div>
                                             <div className={styles.subtaskMeta}>Peso {subtarea.peso} · Estado {subtarea.estado}</div>
                                         </td>
@@ -488,6 +686,20 @@ export default function AssignmentPanel({
                                         </td>
                                         <td data-label="Acciones">
                                             <div className={styles.assignmentRowActions}>
+                                                {subtarea.puede_solicitar_otorgamiento && !inactiva && !esSolucionada && (
+                                                    <button
+                                                        type="button"
+                                                        className={styles.saveButton}
+                                                        onClick={() => {
+                                                            setOtorgarTarget(subtarea);
+                                                            setAsigErr(null);
+                                                            setAsigMsg(null);
+                                                        }}
+                                                        style={{ padding: "6px 10px", fontSize: 12 }}
+                                                    >
+                                                        Otorgar
+                                                    </button>
+                                                )}
                                                 {esSolucionada && !inactiva ? (
                                                     <IconButton
                                                         icon="power"
@@ -540,6 +752,43 @@ export default function AssignmentPanel({
                     subtarea={reabrirTarget}
                     onClose={() => setReabrirTarget(null)}
                     onConfirmar={handleReabrir}
+                />
+            )}
+
+            {otorgarTarget && (
+                <SolicitarOtorgamientoDialog
+                    subtarea={otorgarTarget}
+                    opciones={opcionesAsignables.filter(
+                        (o) => !(otorgarTarget.asignados ?? []).includes(o.id)
+                    )}
+                    onClose={() => setOtorgarTarget(null)}
+                    onConfirmar={handleCrearOtorgamiento}
+                />
+            )}
+
+            {aceptarOtorgamientoTarget && (
+                <AceptarOtorgamientoDialog
+                    solicitud={aceptarOtorgamientoTarget}
+                    opciones={opcionesAsignables.filter((o) => {
+                        const sub = tarea.subtareas.find(
+                            (s) => s.id === aceptarOtorgamientoTarget.subtarea
+                        );
+                        return !(sub?.asignados ?? []).includes(o.id);
+                    })}
+                    onClose={() => setAceptarOtorgamientoTarget(null)}
+                    onConfirmar={(motivo, usuarioId) =>
+                        handleAceptarOtorgamiento(aceptarOtorgamientoTarget, motivo, usuarioId)
+                    }
+                />
+            )}
+
+            {rechazarOtorgamientoTarget && (
+                <RechazarOtorgamientoDialog
+                    solicitud={rechazarOtorgamientoTarget}
+                    onClose={() => setRechazarOtorgamientoTarget(null)}
+                    onConfirmar={(motivo) =>
+                        handleRechazarOtorgamiento(rechazarOtorgamientoTarget, motivo)
+                    }
                 />
             )}
 

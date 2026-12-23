@@ -54,6 +54,7 @@ from .models import (
     ConfiguracionCorreo,
     Prioridad,
     TipoSolicitud,
+    SolicitudOtorgamiento,
 )
 
 from .permissions import (
@@ -78,6 +79,7 @@ from .serializers import (
     ConfiguracionCorreoSerializer,
     TipoSolicitudSerializer,
     PrioridadSerializer,
+    SolicitudOtorgamientoSerializer,
 )
 from .services.archivos import (
     guardar_archivos,
@@ -107,6 +109,12 @@ from .services.reabrir_subtarea import (
 from .services.aprobaciones import (
     aprobacion_vencida,
     rechazar_solicitud_vencida,
+)
+from .services.otorgamientos import (
+    OtorgamientoInvalido,
+    cancelar_otorgamientos_pendientes,
+    crear_solicitud_otorgamiento,
+    resolver_otorgamiento,
 )
 
 from entidades.models import PermisoCampana
@@ -355,6 +363,11 @@ class TaskViewSet(viewsets.ModelViewSet):
             .prefetch_related(
                 "subtareas",
                 "subtareas__asignados",
+                "subtareas__solicitudes_otorgamiento",
+                "subtareas__solicitudes_otorgamiento__solicitante",
+                "subtareas__solicitudes_otorgamiento__destinatario",
+                "subtareas__solicitudes_otorgamiento__resuelto_por",
+                "subtareas__solicitudes_otorgamiento__asignado_final",
                 "equipo",
                 "solicitante",
                 "aprobaciones",
@@ -2606,6 +2619,10 @@ class TaskViewSet(viewsets.ModelViewSet):
             estado_nuevo=subtarea.estado,
             detalle="Subtarea solucionada",
         )
+        cancelar_otorgamientos_pendientes(
+            subtarea=subtarea,
+            motivo="La subtarea fue solucionada.",
+        )
 
         # Recalcular progreso ignorando inactivas
         _recalcular_progreso_tarea(tarea)
@@ -2640,6 +2657,125 @@ class TaskViewSet(viewsets.ModelViewSet):
             "tarea_estado": tarea.estado,
             "tarea_ticket": tarea.ticket,
         })
+
+    @action(
+        detail=True,
+        methods=["post"],
+        permission_classes=[IsAuthenticatedActivo],
+        url_path=r"subtareas/(?P<subtarea_id>[^/.]+)/otorgamientos",
+    )
+    def crear_otorgamiento(self, request, pk=None, subtarea_id=None):
+        tarea = self.get_object()
+        subtarea = get_object_or_404(Subtarea, id=subtarea_id, tarea=tarea)
+        destinatario = request.data.get("destinatario")
+        if isinstance(destinatario, str) and destinatario.strip().lower() in (
+            "",
+            "cualquiera",
+        ):
+            destinatario = None
+        motivo = request.data.get("motivo") or ""
+        try:
+            solicitud = crear_solicitud_otorgamiento(
+                tarea,
+                subtarea,
+                request.user,
+                motivo,
+                destinatario_id=destinatario,
+            )
+        except OtorgamientoInvalido as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(
+            SolicitudOtorgamientoSerializer(
+                solicitud,
+                context={"request": request},
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(
+        detail=True,
+        methods=["post"],
+        permission_classes=[IsAuthenticatedActivo],
+        url_path=r"otorgamientos/(?P<otorgamiento_id>[^/.]+)/aceptar",
+    )
+    def aceptar_otorgamiento(self, request, pk=None, otorgamiento_id=None):
+        tarea = self.get_object()
+        solicitud = get_object_or_404(
+            SolicitudOtorgamiento,
+            id=otorgamiento_id,
+            tarea=tarea,
+        )
+        usuario_asignado_id = (
+            request.data.get("usuario_id")
+            or request.data.get("asignado_id")
+            or request.data.get("usuario")
+        )
+        motivo_aceptacion = (
+            request.data.get("motivo_aceptacion")
+            or request.data.get("motivo")
+            or ""
+        )
+        try:
+            solicitud = resolver_otorgamiento(
+                solicitud,
+                request.user,
+                True,
+                usuario_asignado_id=usuario_asignado_id,
+                motivo_aceptacion=motivo_aceptacion,
+            )
+        except OtorgamientoInvalido as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(
+            SolicitudOtorgamientoSerializer(
+                solicitud,
+                context={"request": request},
+            ).data,
+            status=status.HTTP_200_OK,
+        )
+
+    @action(
+        detail=True,
+        methods=["post"],
+        permission_classes=[IsAuthenticatedActivo],
+        url_path=r"otorgamientos/(?P<otorgamiento_id>[^/.]+)/rechazar",
+    )
+    def rechazar_otorgamiento(self, request, pk=None, otorgamiento_id=None):
+        tarea = self.get_object()
+        solicitud = get_object_or_404(
+            SolicitudOtorgamiento,
+            id=otorgamiento_id,
+            tarea=tarea,
+        )
+        motivo = (
+            request.data.get("motivo_rechazo")
+            or request.data.get("motivo")
+            or ""
+        )
+        try:
+            solicitud = resolver_otorgamiento(
+                solicitud,
+                request.user,
+                False,
+                motivo_rechazo=motivo,
+            )
+        except OtorgamientoInvalido as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(
+            SolicitudOtorgamientoSerializer(
+                solicitud,
+                context={"request": request},
+            ).data,
+            status=status.HTTP_200_OK,
+        )
 
     @action(
         detail=True,
@@ -2967,6 +3103,10 @@ class TaskViewSet(viewsets.ModelViewSet):
                 estado_anterior=subtarea.estado,
                 estado_nuevo="INACTIVO",
                 detalle=f"Subtarea inactivada por {request.user.nombres} {request.user.apellidos}",
+            )
+            cancelar_otorgamientos_pendientes(
+                subtarea=subtarea,
+                motivo="La subtarea fue inactivada.",
             )
             _recalcular_progreso_tarea(tarea)
             activas = list(Subtarea.objects.filter(tarea=tarea, activo=True))
@@ -3547,6 +3687,12 @@ class HorarioLaboralViewSet(
 
     queryset = HorarioLaboral.objects.all().order_by("dia")
     serializer_class = HorarioLaboralSerializer
+
+    def get_queryset(self):
+        from .services.tiempo_laboral import asegurar_horarios_laborales
+
+        asegurar_horarios_laborales()
+        return HorarioLaboral.objects.all().order_by("dia")
 
     def get_permissions(self):
         permisos = [IsAuthenticatedActivo()]

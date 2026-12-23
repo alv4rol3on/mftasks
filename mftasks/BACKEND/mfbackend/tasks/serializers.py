@@ -5,7 +5,7 @@ from usuarios.permissions import (
     puede_crear_solicitudes,
 )
 from .models import ArchivoTarea, Subtarea, Tarea, ConfiguracionAprobacion, Prioridad, TipoSolicitud
-from .models import ArchivoCierre, CierreTarea, ConfiguracionCorreo
+from .models import ArchivoCierre, CierreTarea, ConfiguracionCorreo, SolicitudOtorgamiento
 from .services.cierres import (
     cierre_disponible as _cierre_disponible,
     puede_cerrar as _puede_cerrar,
@@ -54,6 +54,80 @@ class PrioridadSerializer(serializers.ModelSerializer):
         ]
 
 
+class SolicitudOtorgamientoSerializer(serializers.ModelSerializer):
+
+    solicitante_nombre = serializers.SerializerMethodField()
+    destinatario_nombre = serializers.SerializerMethodField()
+    resuelto_por_nombre = serializers.SerializerMethodField()
+    asignado_final_nombre = serializers.SerializerMethodField()
+    es_cualquiera = serializers.SerializerMethodField()
+    subtarea_codigo = serializers.SerializerMethodField()
+    subtarea_descripcion = serializers.SerializerMethodField()
+    puede_resolver = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SolicitudOtorgamiento
+        fields = [
+            "id",
+            "tarea",
+            "subtarea",
+            "subtarea_codigo",
+            "subtarea_descripcion",
+            "solicitante",
+            "solicitante_nombre",
+            "destinatario",
+            "destinatario_nombre",
+            "es_cualquiera",
+            "motivo",
+            "estado",
+            "fecha_creacion",
+            "fecha_resolucion",
+            "resuelto_por",
+            "resuelto_por_nombre",
+            "asignado_final",
+            "asignado_final_nombre",
+            "motivo_aceptacion",
+            "motivo_rechazo",
+            "puede_resolver",
+        ]
+        read_only_fields = fields
+
+    @staticmethod
+    def _nombre(usuario):
+        if not usuario:
+            return None
+        return f"{usuario.nombres} {usuario.apellidos}".strip()
+
+    def get_solicitante_nombre(self, obj):
+        return self._nombre(obj.solicitante)
+
+    def get_destinatario_nombre(self, obj):
+        return self._nombre(obj.destinatario)
+
+    def get_resuelto_por_nombre(self, obj):
+        return self._nombre(obj.resuelto_por)
+
+    def get_asignado_final_nombre(self, obj):
+        return self._nombre(obj.asignado_final)
+
+    def get_es_cualquiera(self, obj):
+        return obj.destinatario_id is None
+
+    def get_subtarea_codigo(self, obj):
+        return obj.subtarea.codigo if obj.subtarea_id else None
+
+    def get_subtarea_descripcion(self, obj):
+        return obj.subtarea.descripcion if obj.subtarea_id else None
+
+    def get_puede_resolver(self, obj):
+        request = self.context.get("request")
+        if request is None:
+            return False
+        from .services.otorgamientos import puede_resolver_otorgamiento
+
+        return puede_resolver_otorgamiento(request.user, obj)
+
+
 class SubtareaSerializer(serializers.ModelSerializer):
 
     asignados = serializers.SerializerMethodField()
@@ -62,6 +136,8 @@ class SubtareaSerializer(serializers.ModelSerializer):
     tiempo_tomado_segundos = serializers.SerializerMethodField()
     tiempo_tomado_horas = serializers.SerializerMethodField()
     tiempo_tomado_formateado = serializers.SerializerMethodField()
+    solicitudes_otorgamiento = serializers.SerializerMethodField()
+    puede_solicitar_otorgamiento = serializers.SerializerMethodField()
 
     class Meta:
         model = Subtarea
@@ -86,11 +162,32 @@ class SubtareaSerializer(serializers.ModelSerializer):
             "tiempo_tomado_segundos",
             "tiempo_tomado_horas",
             "tiempo_tomado_formateado",
+            "solicitudes_otorgamiento",
+            "puede_solicitar_otorgamiento",
             "activo",
             "fecha_inactivacion",
             "inactivada_por",
         ]
         read_only_fields = ["codigo", "motivo_standby", "fecha_standby", "fecha_fin_standby", "standby_por", "tiempo_tomado_segundos", "tiempo_tomado_horas", "tiempo_tomado_formateado", "fecha_inactivacion", "inactivada_por"]
+
+    def get_solicitudes_otorgamiento(self, obj):
+        solicitudes = [
+            s for s in obj.solicitudes_otorgamiento.all()
+            if s.estado == SolicitudOtorgamiento.Estado.PENDIENTE
+        ]
+        return SolicitudOtorgamientoSerializer(
+            solicitudes,
+            many=True,
+            context=self.context,
+        ).data
+
+    def get_puede_solicitar_otorgamiento(self, obj):
+        request = self.context.get("request")
+        if request is None:
+            return False
+        from .services.otorgamientos import puede_solicitar_otorgamiento
+
+        return puede_solicitar_otorgamiento(request.user, obj.tarea, obj)
 
     def get_bloqueada_por(self, obj):
         # lista de subtareas bloqueadoras
@@ -312,6 +409,8 @@ class TaskSerializer(serializers.ModelSerializer):
     tiempo_tomado_segundos = serializers.SerializerMethodField()
     tiempo_tomado_horas = serializers.SerializerMethodField()
     tiempo_tomado_formateado = serializers.SerializerMethodField()
+    tiempo_neto_segundos = serializers.SerializerMethodField()
+    tiempo_bruto_segundos = serializers.SerializerMethodField()
     tiempo_planificado_segundos = serializers.SerializerMethodField()
     fuera_de_tiempo = serializers.SerializerMethodField()
     archivos = ArchivoTareaSerializer(
@@ -321,8 +420,8 @@ class TaskSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Tarea
-        fields = ["id", "ticket", "asunto","tipo_solicitud", "detalle_tipo_solicitud", "descripcion", "cliente", "cliente_nombre", "entidad", "entidad_nombre", "campana_nombre", "subcampana", "subcampana_nombre", "equipo", "equipo_nombre", "aprobador", "aprobador_nombre", "solicitante", "solicitante_nombre", "estado", "paso_aprobacion", "paso_aprobacion_nombre", "aprobaciones", "puedo_aprobar", "auto_aprobada", "motivo_rechazo", "motivo_cancelacion", "motivo_standby", "fecha_standby", "fecha_fin_standby", "standby_por", "fecha_solucion", "fecha_creacion", "fecha_respuesta", "fecha_inicio", "fecha_entrega_aproximada", "incluye_sabado", "progreso", "prioridad", "subtareas", "puedo_operar", "puede_cancelar", "puede_agregar_informacion", "puede_confirmar_solucion", "puede_reabrir", "reaperturas_permitidas", "puedo_resolver_reapertura", "puede_cerrar", "cierre_disponible", "tiene_cierres", "estado_explicado", "siguiente_paso", "motivo_demora", "equipo_lider_nombre", "confirmacion_cliente", "fecha_limite_confirmacion", "fecha_confirmacion_cliente", "reaperturas_cliente", "fecha_ultima_reapertura", "motivo_reapertura", "fecha_solicitud_reapertura", "plazo_reapertura_dias", "motivo_rechazo_reapertura", "tiempo_tomado_segundos", "tiempo_tomado_horas", "tiempo_tomado_formateado", "tiempo_planificado_segundos", "fuera_de_tiempo", "activo", "fecha_inactivacion", "inactivada_por", "archivos", "fecha_limite_aprobacion"]
-        read_only_fields = ["estado", "paso_aprobacion", "progreso", "fecha_respuesta", "fecha_inicio", "fecha_entrega_aproximada", "motivo_rechazo", "motivo_cancelacion", "aprobador", "solicitante", "ticket", "motivo_standby", "fecha_standby", "fecha_fin_standby", "standby_por", "fecha_solucion", "tiempo_tomado_segundos", "tiempo_tomado_horas", "tiempo_tomado_formateado", "tiempo_planificado_segundos", "fuera_de_tiempo", "activo", "fecha_inactivacion", "inactivada_por", "confirmacion_cliente", "fecha_limite_confirmacion", "fecha_confirmacion_cliente", "reaperturas_cliente", "fecha_ultima_reapertura", "motivo_reapertura", "fecha_solicitud_reapertura", "plazo_reapertura_dias", "motivo_rechazo_reapertura"]
+        fields = ["id", "ticket", "asunto","tipo_solicitud", "detalle_tipo_solicitud", "descripcion", "cliente", "cliente_nombre", "entidad", "entidad_nombre", "campana_nombre", "subcampana", "subcampana_nombre", "equipo", "equipo_nombre", "aprobador", "aprobador_nombre", "solicitante", "solicitante_nombre", "estado", "paso_aprobacion", "paso_aprobacion_nombre", "aprobaciones", "puedo_aprobar", "auto_aprobada", "motivo_rechazo", "motivo_cancelacion", "motivo_standby", "fecha_standby", "fecha_fin_standby", "standby_por", "fecha_solucion", "fecha_creacion", "fecha_respuesta", "fecha_inicio", "fecha_entrega_aproximada", "incluye_sabado", "progreso", "prioridad", "subtareas", "puedo_operar", "puede_cancelar", "puede_agregar_informacion", "puede_confirmar_solucion", "puede_reabrir", "reaperturas_permitidas", "puedo_resolver_reapertura", "puede_cerrar", "cierre_disponible", "tiene_cierres", "estado_explicado", "siguiente_paso", "motivo_demora", "equipo_lider_nombre", "confirmacion_cliente", "fecha_limite_confirmacion", "fecha_confirmacion_cliente", "reaperturas_cliente", "fecha_ultima_reapertura", "motivo_reapertura", "fecha_solicitud_reapertura", "plazo_reapertura_dias", "motivo_rechazo_reapertura", "tiempo_tomado_segundos", "tiempo_tomado_horas", "tiempo_tomado_formateado", "tiempo_neto_segundos", "tiempo_bruto_segundos", "tiempo_planificado_segundos", "fuera_de_tiempo", "activo", "fecha_inactivacion", "inactivada_por", "archivos", "fecha_limite_aprobacion"]
+        read_only_fields = ["estado", "paso_aprobacion", "progreso", "fecha_respuesta", "fecha_inicio", "fecha_entrega_aproximada", "motivo_rechazo", "motivo_cancelacion", "aprobador", "solicitante", "ticket", "motivo_standby", "fecha_standby", "fecha_fin_standby", "standby_por", "fecha_solucion", "tiempo_tomado_segundos", "tiempo_tomado_horas", "tiempo_tomado_formateado", "tiempo_neto_segundos", "tiempo_bruto_segundos", "tiempo_planificado_segundos", "fuera_de_tiempo", "activo", "fecha_inactivacion", "inactivada_por", "confirmacion_cliente", "fecha_limite_confirmacion", "fecha_confirmacion_cliente", "reaperturas_cliente", "fecha_ultima_reapertura", "motivo_reapertura", "fecha_solicitud_reapertura", "plazo_reapertura_dias", "motivo_rechazo_reapertura"]
 
     def get_cliente_nombre(self, obj):
         if obj.subcampana and obj.subcampana.campana:
@@ -414,7 +513,11 @@ class TaskSerializer(serializers.ModelSerializer):
         )
 
     def get_subtareas(self, obj):
-        return SubtareaSerializer(obj.subtareas.all(), many=True).data
+        return SubtareaSerializer(
+            obj.subtareas.all(),
+            many=True,
+            context=self.context,
+        ).data
 
     def get_puedo_operar(self, obj):
         request = self.context.get("request")
@@ -526,6 +629,37 @@ class TaskSerializer(serializers.ModelSerializer):
         minutos = (seg % 3600) // 60
         segundos = seg % 60
         return f"{horas:02d}:{minutos:02d}:{segundos:02d}"
+
+    def _tiempos_neto_bruto(self, obj):
+        try:
+            from .services.tiempo_laboral import (
+                calcular_tiempo_bruto_tarea,
+                calcular_tiempo_tomado_tarea,
+                calcular_tiempo_util_tarea,
+            )
+
+            if (
+                obj.fecha_solucion
+                and obj.estado in (
+                    *Tarea.ESTADOS_FINALIZADOS,
+                    Tarea.Estado.REAPERTURA_PENDIENTE,
+                )
+            ):
+                neto = calcular_tiempo_tomado_tarea(obj)
+            else:
+                neto = calcular_tiempo_util_tarea(obj)
+            bruto = calcular_tiempo_bruto_tarea(obj)
+            return int(neto.total_seconds()), int(bruto.total_seconds())
+        except Exception:
+            return None, None
+
+    def get_tiempo_neto_segundos(self, obj):
+        neto, _ = self._tiempos_neto_bruto(obj)
+        return neto
+
+    def get_tiempo_bruto_segundos(self, obj):
+        _, bruto = self._tiempos_neto_bruto(obj)
+        return bruto
 
     def get_tiempo_planificado_segundos(self, obj):
         _, plan = self._tiempo_tomado_tarea(obj)

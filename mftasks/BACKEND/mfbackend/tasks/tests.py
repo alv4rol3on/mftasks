@@ -26,14 +26,19 @@ from .models import (
     AprobacionTarea,
     ConfiguracionAprobacion,
     ConfiguracionCorreo,
+    HorarioLaboral,
     Prioridad,
     Subtarea,
     Tarea,
     TareaLog,
 )
 from .services.tiempo_laboral import (
+    calcular_tiempo_bruto_tarea,
     calcular_tiempo_laboral,
+    calcular_tiempo_planificado_tarea,
     calcular_tiempo_tomado_tarea,
+    calcular_tiempo_util_tarea,
+    obtener_horarios_laborales,
     sumar_tiempo_laboral,
     validar_fecha_laboral,
 )
@@ -810,6 +815,131 @@ class TiempoTomadoReaperturaTestCase(TestCase):
             calcular_tiempo_tomado_tarea(tarea),
             timedelta(minutes=30),
         )
+
+
+    def test_neto_excluye_standby_sin_duplicar_y_bruto_lo_incluye(self):
+        inicio = datetime(2026, 9, 14, 9, 0, tzinfo=self.lima)
+        standby_inicio = datetime(2026, 9, 14, 10, 0, tzinfo=self.lima)
+        standby_fin = datetime(2026, 9, 14, 11, 0, tzinfo=self.lima)
+        reanuda = datetime(2026, 9, 14, 11, 30, tzinfo=self.lima)
+        fin = datetime(2026, 9, 14, 12, 0, tzinfo=self.lima)
+
+        tarea = self._tarea(fecha_inicio=inicio, fecha_solucion=fin)
+        sub = self._subtarea(tarea, "Con pausa", inicio, fin)
+        self._log(tarea, sub, TareaLog.TipoEvento.INICIO, inicio)
+        self._log(tarea, sub, TareaLog.TipoEvento.STANDBY_INICIO, standby_inicio)
+        self._log(tarea, sub, TareaLog.TipoEvento.STANDBY_FIN, standby_fin)
+        self._log(tarea, sub, TareaLog.TipoEvento.INICIO, reanuda)
+        self._log(tarea, sub, TareaLog.TipoEvento.FIN, fin)
+
+        self.assertEqual(
+            calcular_tiempo_tomado_tarea(tarea),
+            timedelta(hours=1, minutes=30),
+        )
+        self.assertEqual(
+            calcular_tiempo_bruto_tarea(tarea),
+            timedelta(hours=3),
+        )
+
+    def test_contador_activo_continua_tras_reapertura_sin_incluir_espera(self):
+        from .services.tiempo_laboral import obtener_contador_tarea
+
+        inicio_1 = datetime(2026, 9, 14, 9, 0, tzinfo=self.lima)
+        fin_1 = datetime(2026, 9, 14, 10, 0, tzinfo=self.lima)
+        inicio_2 = datetime(2026, 9, 14, 15, 0, tzinfo=self.lima)
+        ahora = datetime(2026, 9, 14, 16, 0, tzinfo=self.lima)
+
+        tarea = self._tarea(
+            estado=Tarea.Estado.EN_DESARROLLO,
+            fecha_inicio=inicio_1,
+            fecha_entrega_base=datetime(2026, 9, 14, 17, 0, tzinfo=self.lima),
+            fecha_entrega_aproximada=datetime(2026, 9, 14, 17, 0, tzinfo=self.lima),
+            fecha_solucion=None,
+        )
+        sub = Subtarea.objects.create(
+            tarea=tarea,
+            descripcion="Ciclo reabierto",
+            peso=1,
+            estado=Subtarea.Estado.EN_DESARROLLO,
+            fecha_inicio=inicio_2,
+        )
+        sub.asignados.set([self.lider])
+        self._log(tarea, sub, TareaLog.TipoEvento.INICIO, inicio_1)
+        self._log(tarea, sub, TareaLog.TipoEvento.FIN, fin_1)
+        self._log(tarea, sub, TareaLog.TipoEvento.INICIO, inicio_2)
+
+        contador = obtener_contador_tarea(tarea, ahora=ahora)
+        # Neto: 9-10 (1h) + 15-16 (1h) = 2h. Espera 10-15 excluida.
+        self.assertEqual(contador["tiempo_neto_segundos"], 2 * 3600)
+        # Bruto laboral: 9-16 = 7h.
+        self.assertEqual(contador["tiempo_bruto_segundos"], 7 * 3600)
+        self.assertEqual(contador["segundos_restantes"], 6 * 3600)
+
+    def test_aprobar_reapertura_conserva_restante_y_suma_extension(self):
+        from unittest.mock import patch
+
+        from .services.confirmacion import aprobar_reapertura
+
+        lima = self.lima
+        inicio = datetime(2026, 9, 14, 9, 0, tzinfo=lima)
+        entrega_anterior = datetime(2026, 9, 14, 17, 0, tzinfo=lima)
+        ahora = datetime(2026, 9, 14, 12, 0, tzinfo=lima)
+        nueva_entrega = datetime(2026, 9, 15, 17, 0, tzinfo=lima)
+
+        tarea = self._tarea(
+            estado=Tarea.Estado.REAPERTURA_PENDIENTE,
+            fecha_inicio=inicio,
+            fecha_entrega_aproximada=entrega_anterior,
+            fecha_solucion=None,
+            reaperturas_cliente=0,
+            reaperturas_permitidas_snapshot=2,
+        )
+
+        with patch("tasks.services.confirmacion._ahora", return_value=ahora):
+            actualizada = aprobar_reapertura(
+                tarea,
+                self.lider,
+                2,
+                subtareas_nuevas=[
+                    {
+                        "descripcion": "Corrección",
+                        "asignados": [self.lider.id],
+                        "peso": 1,
+                    }
+                ],
+                fecha_entrega_aproximada=nueva_entrega,
+            )
+
+        self.assertEqual(actualizada.fecha_entrega_base, entrega_anterior)
+        # Extensión: lunes 17:00 -> martes 17:00 = 9h laborales (1h + 8h).
+        self.assertEqual(actualizada.extension_reapertura_segundos, 9 * 3600)
+        # Plan base 8h + extensión 9h = 17h.
+        self.assertEqual(
+            calcular_tiempo_planificado_tarea(actualizada),
+            timedelta(hours=17),
+        )
+
+
+class HorarioConfigurableTestCase(TestCase):
+    def setUp(self):
+        cache.delete("horarios_laborales")
+
+    def tearDown(self):
+        cache.delete("horarios_laborales")
+
+    def test_siete_dias_sembrados_y_cambio_en_bd_se_refleja(self):
+        cache.delete("horarios_laborales")
+        self.assertEqual(HorarioLaboral.objects.count(), 7)
+
+        horario = HorarioLaboral.objects.get(dia=0)
+        horario.activo = False
+        horario.save(update_fields=["activo"])
+
+        configurados = obtener_horarios_laborales()
+        self.assertFalse(configurados[0][0])
+        inicio = datetime(2026, 9, 14, 10, 0, tzinfo=ZoneInfo("America/Lima"))
+        fin = datetime(2026, 9, 14, 11, 0, tzinfo=ZoneInfo("America/Lima"))
+        self.assertEqual(calcular_tiempo_laboral(inicio, fin), timedelta(0))
 
 
 class ReanudarSubtareaTestCase(APITestCase):

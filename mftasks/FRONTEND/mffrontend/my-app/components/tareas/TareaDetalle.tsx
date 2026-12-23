@@ -500,6 +500,9 @@ export default function TareaDetalle({
                   onInactivarSubtarea={acciones.inactivarSubtarea}
                   onReactivarSubtarea={acciones.reactivarSubtarea}
                   onReabrirSubtarea={acciones.reabrirSubtarea}
+                  onCrearOtorgamiento={acciones.crearOtorgamiento}
+                  onAceptarOtorgamiento={acciones.aceptarOtorgamiento}
+                  onRechazarOtorgamiento={acciones.rechazarOtorgamiento}
                   onTareaMutated={cargar}
                 />
               </div>

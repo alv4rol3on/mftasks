@@ -167,6 +167,20 @@ class Tarea(models.Model):
     fecha_respuesta = models.DateTimeField(null=True, blank=True)
     fecha_inicio = models.DateTimeField(null=True, blank=True)
     fecha_entrega_aproximada = models.DateTimeField(null=True, blank=True)
+    fecha_entrega_base = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Fecha de entrega original congelada al primer reapertura. "
+            "El plan efectivo suma las extensiones de reaperturas."
+        ),
+    )
+    extension_reapertura_segundos = models.BigIntegerField(
+        default=0,
+        help_text=(
+            "Tiempo laboral adicional acumulado por reaperturas aprobadas."
+        ),
+    )
 
     solicitante = models.ForeignKey(
         User,
@@ -571,6 +585,82 @@ class Subtarea(models.Model):
         return f"[{self.codigo}] {self.descripcion}" if self.codigo else f"#{self.tarea_id} - {self.descripcion}"
     
 
+class SolicitudOtorgamiento(models.Model):
+
+    class Estado(models.TextChoices):
+        PENDIENTE = "PENDIENTE", "Pendiente"
+        ACEPTADA = "ACEPTADA", "Aceptada"
+        RECHAZADA = "RECHAZADA", "Rechazada"
+        CANCELADA = "CANCELADA", "Cancelada"
+
+    tarea = models.ForeignKey(
+        Tarea,
+        on_delete=models.CASCADE,
+        related_name="solicitudes_otorgamiento",
+    )
+    subtarea = models.ForeignKey(
+        Subtarea,
+        on_delete=models.CASCADE,
+        related_name="solicitudes_otorgamiento",
+    )
+    solicitante = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name="otorgamientos_solicitados",
+    )
+    destinatario = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="otorgamientos_recibidos",
+        help_text="Destinatario específico. Vacío indica que puede ser cualquier miembro.",
+    )
+    motivo = models.TextField()
+    estado = models.CharField(
+        max_length=20,
+        choices=Estado.choices,
+        default=Estado.PENDIENTE,
+        db_index=True,
+    )
+    fecha_creacion = models.DateTimeField(auto_now_add=True, db_index=True)
+    fecha_resolucion = models.DateTimeField(null=True, blank=True)
+    resuelto_por = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="otorgamientos_resueltos",
+    )
+    asignado_final = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="otorgamientos_asignados",
+    )
+    motivo_aceptacion = models.TextField(blank=True)
+    motivo_rechazo = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["fecha_creacion", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["subtarea"],
+                condition=Q(estado="PENDIENTE"),
+                name="uniq_otorgamiento_pendiente_subtarea",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["tarea", "estado"]),
+            models.Index(fields=["subtarea", "estado"]),
+        ]
+
+    def __str__(self):
+        destino = self.destinatario or "Cualquiera"
+        return f"[{self.subtarea_id}] {self.solicitante_id} -> {destino} ({self.estado})"
+
+
 #LOGS
 class TareaLog(models.Model):
 
@@ -798,6 +888,17 @@ class HorarioLaboral(models.Model):
             f"({self.hora_inicio.strftime('%H:%M')} - "
             f"{self.hora_fin.strftime('%H:%M')})"
         )
+
+from django.db.models.signals import post_delete, post_save
+from django.dispatch import receiver
+
+
+@receiver([post_save, post_delete], sender=HorarioLaboral)
+def _invalidar_cache_horarios_laborales(sender, instance, **kwargs):
+    from django.core.cache import cache
+
+    cache.delete("horarios_laborales")
+
 
 class ConfiguracionAprobacion(models.Model):
     horas_limite = models.PositiveSmallIntegerField(

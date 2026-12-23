@@ -19,6 +19,8 @@ export interface ContadorResponse {
   con_retraso?: boolean;
   segundos_retraso?: number | null;
   tiempo_tomado_segundos: number | null;
+  tiempo_neto_segundos?: number | null;
+  tiempo_bruto_segundos?: number | null;
   tiempo_planificado_segundos?: number | null;
   tiempo_planificado_efectivo_segundos?: number | null;
   tiempo_planificado_original_segundos?: number | null;
@@ -41,7 +43,7 @@ const VIS_DEBOUNCE_MS = 5000;
 
 /**
  * Interpola el restante usando solo segundos laborales entre el snapshot y ahora.
- * Fuera de jornada (noche, domingo, sábado después de 13:00) no decrementa.
+ * Fuera del horario laboral configurado no decrementa.
  */
 function interpolate(
   snapshot: Snapshot,

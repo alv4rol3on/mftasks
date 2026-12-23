@@ -1,4 +1,4 @@
-import { HORARIO_POR_DEFECTO, type HorarioSemanal } from "./horarioLaboral";
+import type { HorarioSemanal } from "./horarioLaboral";
 
 /**
  * Utilidades de horario laboral en cliente (America/Lima).
@@ -81,7 +81,7 @@ function partesHora(hora: string): [number, number] {
 export function segundosLaboralesEntre(
     inicio: Date,
     fin: Date,
-    horario: HorarioSemanal = HORARIO_POR_DEFECTO
+    horario: HorarioSemanal
 ): number {
     if (fin <= inicio) return 0;
     let total = 0;

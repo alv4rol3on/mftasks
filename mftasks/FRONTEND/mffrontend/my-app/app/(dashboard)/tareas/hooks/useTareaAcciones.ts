@@ -3,8 +3,10 @@
 import { useState } from "react";
 import { useToast } from "@/components/ui/Toast";
 import {
+  aceptarOtorgamiento as apiAceptarOtorgamiento,
   agregarAsignadoSubtarea as apiAgregarAsignado,
   cambiarEstadoSubtarea as apiCambiar,
+  crearOtorgamiento as apiCrearOtorgamiento,
   cambiarPrioridadTarea as apiCambiarPrioridad,
   completarSubtarea as apiCompletar,
   empezarSubtarea as apiEmpezar,
@@ -13,6 +15,7 @@ import {
   quitarAsignadoSubtarea as apiQuitarAsignado,
   reactivarSubtarea as apiReactivar,
   reabrirSubtarea as apiReabrir,
+  rechazarOtorgamiento as apiRechazarOtorgamiento,
   reanudarSubtarea as apiReanudar,
   reasignarSubtarea as apiReasignar,
   type SubtaskActionResponse,
@@ -224,6 +227,52 @@ export function useTareaAcciones({ cargar, onSolicitudResuelta }: Options) {
     }
   };
 
+  const crearOtorgamiento = async (
+    tareaId: number,
+    subtareaId: number,
+    payload: { motivo: string; destinatario: number | null }
+  ) => {
+    try {
+      await apiCrearOtorgamiento(tareaId, subtareaId, payload);
+      showToast("Solicitud de otorgamiento creada", "success");
+      await cargar();
+    } catch (e) {
+      showToast((e as Error).message, "error");
+      throw e;
+    }
+  };
+
+  const aceptarOtorgamiento = async (
+    tareaId: number,
+    otorgamientoId: number,
+    motivo: string,
+    usuarioId?: number
+  ) => {
+    try {
+      await apiAceptarOtorgamiento(tareaId, otorgamientoId, motivo, usuarioId);
+      showToast("Otorgamiento aceptado", "success");
+      await cargar();
+    } catch (e) {
+      showToast((e as Error).message, "error");
+      throw e;
+    }
+  };
+
+  const rechazarOtorgamiento = async (
+    tareaId: number,
+    otorgamientoId: number,
+    motivo: string
+  ) => {
+    try {
+      await apiRechazarOtorgamiento(tareaId, otorgamientoId, motivo);
+      showToast("Otorgamiento rechazado", "success");
+      await cargar();
+    } catch (e) {
+      showToast((e as Error).message, "error");
+      throw e;
+    }
+  };
+
   return {
     accionando,
     empezandoId,
@@ -241,5 +290,8 @@ export function useTareaAcciones({ cargar, onSolicitudResuelta }: Options) {
     inactivarSubtarea,
     reactivarSubtarea,
     reabrirSubtarea,
+    crearOtorgamiento,
+    aceptarOtorgamiento,
+    rechazarOtorgamiento,
   };
 }

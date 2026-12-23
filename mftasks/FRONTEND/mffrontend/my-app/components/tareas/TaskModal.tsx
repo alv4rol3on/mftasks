@@ -400,6 +400,12 @@ export default function TaskModal({
                                     {tarea.tiempo_tomado_formateado && (tarea.estado === "EN_REVISION_FINAL" || tarea.estado === "SOLUCIONADO") && (
                                         <tr><td><strong>tiempo laboral utilizado:</strong></td><td style={{ color: "var(--color-done)", fontWeight: 700 }}>{tarea.tiempo_tomado_formateado}</td></tr>
                                     )}
+                                    {tarea.tiempo_neto_segundos != null && tarea.tiempo_bruto_segundos != null && (
+                                        <>
+                                            <tr><td><strong>Tiempo neto:</strong></td><td>{formatearTiempo(tarea.tiempo_neto_segundos)}</td></tr>
+                                            <tr><td><strong>Tiempo bruto:</strong></td><td>{formatearTiempo(tarea.tiempo_bruto_segundos)}</td></tr>
+                                        </>
+                                    )}
                                 </tbody>
                             </table>
                         </div>

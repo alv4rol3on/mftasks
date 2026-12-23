@@ -24,6 +24,30 @@ export interface DisponibilidadUsuario {
     equipos_sin_cobertura?: EquipoSinSublider[];
 }
 
+export interface SolicitudOtorgamiento {
+    id: number;
+    tarea: number;
+    subtarea: number;
+    subtarea_codigo?: string | null;
+    subtarea_descripcion?: string | null;
+    solicitante: number;
+    solicitante_nombre?: string | null;
+    destinatario: number | null;
+    destinatario_nombre?: string | null;
+    es_cualquiera: boolean;
+    motivo: string;
+    estado: "PENDIENTE" | "ACEPTADA" | "RECHAZADA" | "CANCELADA" | string;
+    fecha_creacion: string;
+    fecha_resolucion?: string | null;
+    resuelto_por?: number | null;
+    resuelto_por_nombre?: string | null;
+    asignado_final?: number | null;
+    asignado_final_nombre?: string | null;
+    motivo_aceptacion?: string;
+    motivo_rechazo?: string;
+    puede_resolver: boolean;
+}
+
 export interface Subtarea {
     id: number;
     codigo?: string | null;
@@ -52,6 +76,8 @@ export interface Subtarea {
     tiempo_tomado_segundos?: number | null;
     tiempo_tomado_horas?: number | null;
     tiempo_tomado_formateado?: string | null;
+    solicitudes_otorgamiento?: SolicitudOtorgamiento[];
+    puede_solicitar_otorgamiento?: boolean;
     activo?: boolean;
     fecha_inactivacion?: string | null;
     inactivada_por?: number | null;
@@ -178,6 +204,8 @@ export interface Task {
     tiempo_tomado_segundos?: number | null;
     tiempo_tomado_horas?: number | null;
     tiempo_tomado_formateado?: string | null;
+    tiempo_neto_segundos?: number | null;
+    tiempo_bruto_segundos?: number | null;
     tiempo_planificado_segundos?: number | null;
     fuera_de_tiempo?: boolean | null;
     activo?: boolean;

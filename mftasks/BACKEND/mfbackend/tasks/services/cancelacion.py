@@ -4,6 +4,7 @@ from django.utils import timezone
 from ..models import Tarea, TareaLog
 from .logs import registrar_log
 from .notificaciones import notificar_tarea
+from .otorgamientos import cancelar_otorgamientos_pendientes
 
 
 ESTADOS_CANCELABLES = frozenset({
@@ -70,6 +71,10 @@ def cancelar_tarea(tarea, usuario, motivo, solo_antes_de_iniciar=False):
             estado_anterior=estado_anterior,
             estado_nuevo=actual.estado,
             detalle=f"Solicitud cancelada. Motivo: {motivo}",
+        )
+        cancelar_otorgamientos_pendientes(
+            tarea=actual,
+            motivo="La solicitud fue cancelada.",
         )
 
         transaction.on_commit(lambda: notificar_tarea(actual))

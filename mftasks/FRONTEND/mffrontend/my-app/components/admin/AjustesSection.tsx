@@ -32,14 +32,6 @@ const DIAS = [
   "Domingo",
 ];
 
-const HORARIOS_DEFAULT: HorarioLaboral[] = DIAS.map((_, dia) => ({
-  id: 0,
-  dia,
-  activo: dia !== 6,
-  hora_inicio: "09:00",
-  hora_fin: dia === 5 || dia === 6 ? "13:00" : "18:00",
-}));
-
 export default function AjustesSection({ setMsg }: Props) {
   const { recargar: recargarCatalogos } = useCatalogos();
   const [horarios, setHorarios] = useState<HorarioLaboral[]>([]);
@@ -263,14 +255,9 @@ export default function AjustesSection({ setMsg }: Props) {
         ? data
         : data.results ?? [];
 
-      // Completar los siete días si todavía no existen registros.
-      const completos = DIAS.map((_, dia) => {
-        const encontrado = registros.find(h => h.dia === dia);
-
-        return encontrado
-          ? { ...encontrado }
-          : { ...HORARIOS_DEFAULT[dia] };
-      });
+      const completos = [...registros]
+        .map(h => ({ ...h }))
+        .sort((a, b) => a.dia - b.dia);
 
       setHorarios(completos);
       setOriginales(completos.map(h => ({ ...h })));

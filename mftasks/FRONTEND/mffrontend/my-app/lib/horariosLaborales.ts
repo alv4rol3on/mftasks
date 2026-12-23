@@ -14,16 +14,6 @@ type RespuestaHorarios =
 
 const PASO_MINUTOS = 1;
 
-export const HORARIOS_DEFAULT: HorarioLaboral[] = [
-  { dia: 0, activo: true, hora_inicio: "09:00", hora_fin: "18:00" },
-  { dia: 1, activo: true, hora_inicio: "09:00", hora_fin: "18:00" },
-  { dia: 2, activo: true, hora_inicio: "09:00", hora_fin: "18:00" },
-  { dia: 3, activo: true, hora_inicio: "09:00", hora_fin: "18:00" },
-  { dia: 4, activo: true, hora_inicio: "09:00", hora_fin: "18:00" },
-  { dia: 5, activo: true, hora_inicio: "09:00", hora_fin: "13:00" },
-  { dia: 6, activo: false, hora_inicio: "09:00", hora_fin: "13:00" },
-];
-
 function aMinutos(hora: string): number {
   const [h, m] = hora.split(":").map(Number);
   if (!Number.isFinite(h) || !Number.isFinite(m)) return NaN;
@@ -208,18 +198,11 @@ export async function obtenerHorariosLaborales(): Promise<HorarioLaboral[]> {
 
   const registros = Array.isArray(data) ? data : data.results ?? [];
 
-  return HORARIOS_DEFAULT.map((horarioDefault) => {
-    const encontrado = registros.find((h) => h.dia === horarioDefault.dia);
-
-    if (!encontrado) return { ...horarioDefault };
-
-    return {
-      ...encontrado,
-      hora_inicio: (encontrado.hora_inicio || horarioDefault.hora_inicio).slice(
-        0,
-        5
-      ),
-      hora_fin: (encontrado.hora_fin || horarioDefault.hora_fin).slice(0, 5),
-    };
-  }).sort((a, b) => a.dia - b.dia);
+  return registros
+    .map((registro) => ({
+      ...registro,
+      hora_inicio: (registro.hora_inicio || "").slice(0, 5),
+      hora_fin: (registro.hora_fin || "").slice(0, 5),
+    }))
+    .sort((a, b) => a.dia - b.dia);
 }

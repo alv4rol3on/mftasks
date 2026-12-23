@@ -10,22 +10,20 @@ from django.core.cache import cache
 # CONFIGURACIÓN DINÁMICA DEL HORARIO LABORAL
 # ============================================================
 
-HORARIOS_DEFAULT = {
-    0: (True, time(9, 0), time(18, 0)),
-    1: (True, time(9, 0), time(18, 0)),
-    2: (True, time(9, 0), time(18, 0)),
-    3: (True, time(9, 0), time(18, 0)),
-    4: (True, time(9, 0), time(18, 0)),
-    5: (True, time(9, 0), time(13, 0)),
-    6: (False, time(9, 0), time(13, 0)),
-}
+def asegurar_horarios_laborales():
+    """Garantiza que existan los siete días configurados en la base de datos."""
+    existentes = set(HorarioLaboral.objects.values_list("dia", flat=True))
+    for dia in range(7):
+        if dia not in existentes:
+            HorarioLaboral.objects.get_or_create(dia=dia)
 
 
 def obtener_horarios_laborales():
     def cargar():
-        horarios = dict(HORARIOS_DEFAULT)
+        asegurar_horarios_laborales()
+        horarios = {}
 
-        registros = HorarioLaboral.objects.all()
+        registros = HorarioLaboral.objects.all().order_by("dia")
 
         for registro in registros:
             horarios[registro.dia] = (
@@ -41,17 +39,6 @@ def obtener_horarios_laborales():
         cargar,
         timeout=300,
     )
-
-# ============================================================
-# CONFIGURACIÓN DEL HORARIO LABORAL
-# ============================================================
-
-# Lunes a viernes 09:00-18:00, Sábado 09:00-13:00, Domingo no laboral
-#HORA_INICIO_LV = time(9, 0)
-#HORA_FIN_LV = time(18, 0)
-#HORA_INICIO_SAB = time(9, 0)
-#HORA_FIN_SAB = time(13, 0)
-
 
 # ============================================================
 # FUNCIONES AUXILIARES
@@ -128,12 +115,8 @@ def calcular_tiempo_laboral(
     incluye_sabado: bool = False,
 ) -> timedelta:
     """
-    Calcula únicamente el tiempo laboral entre dos fechas.
-
-    Reglas:
-    - Lunes a viernes 09:00 a 18:00
-    - Sábado 09:00 a 13:00
-    - Domingo no laboral
+    Calcula únicamente el tiempo laboral entre dos fechas según el horario
+    configurado en Administración General. Solo cuentan las jornadas activas.
     """
 
     if not inicio or not fin:
@@ -366,6 +349,11 @@ def calcular_tiempo_util_tarea(
     tarea: Tarea,
     fecha_fin: Optional[datetime] = None,
 ) -> timedelta:
+    """Tiempo neto trabajado: suma solo intervalos efectivos de desarrollo.
+
+    Acumula todos los ciclos de reapertura y excluye standby, esperas entre
+    ciclos y estados sin desarrollo.
+    """
     inicio_ef = obtener_inicio_efectivo_tarea(tarea)
     if not inicio_ef:
         return timedelta(0)
@@ -373,7 +361,26 @@ def calcular_tiempo_util_tarea(
     if fecha_fin <= inicio_ef:
         return timedelta(0)
     incluye = _get_incluye_sabado(tarea)
-    tiempo_total = calcular_tiempo_laboral(inicio_ef, fecha_fin, incluye_sabado=incluye)
+
+    segmentos = obtener_segmentos_desarrollo_tarea(tarea, hasta=fecha_fin)
+    if segmentos:
+        total = timedelta(0)
+        for inicio, fin in segmentos:
+            total += calcular_tiempo_laboral(
+                inicio,
+                fin,
+                incluye_sabado=incluye,
+            )
+        return total if total > timedelta(0) else timedelta(0)
+
+    # Hay historial pero sin intervalos activos (pausas/esperas): neto 0.
+    if _tarea_tiene_logs_desarrollo(tarea):
+        return timedelta(0)
+
+    # Fallback para tareas antiguas sin subtareas ni logs.
+    tiempo_total = calcular_tiempo_laboral(
+        inicio_ef, fecha_fin, incluye_sabado=incluye
+    )
     tiempo_standby = calcular_tiempo_standby(tarea, inicio_ef, fecha_fin)
     tiempo_util = tiempo_total - tiempo_standby
     if tiempo_util < timedelta(0):
@@ -381,10 +388,70 @@ def calcular_tiempo_util_tarea(
     return tiempo_util
 
 
+def calcular_tiempo_bruto_tarea(
+    tarea: Tarea,
+    fecha_fin: Optional[datetime] = None,
+) -> timedelta:
+    """Tiempo bruto laboral: del primer inicio efectivo al cierre/ahora.
+
+    Incluye pausas, standby y esperas entre ciclos, pero solo dentro del
+    horario laboral configurado.
+    """
+    inicio_ef = obtener_inicio_efectivo_tarea(tarea)
+    if not inicio_ef:
+        return timedelta(0)
+
+    if fecha_fin is None:
+        if tarea.fecha_solucion and tarea.estado in (
+            *Tarea.ESTADOS_FINALIZADOS,
+            Tarea.Estado.REAPERTURA_PENDIENTE,
+        ):
+            fecha_fin = tarea.fecha_solucion
+        else:
+            fecha_fin = timezone.now()
+
+    if fecha_fin <= inicio_ef:
+        return timedelta(0)
+    return calcular_tiempo_laboral(
+        inicio_ef,
+        fecha_fin,
+        incluye_sabado=_get_incluye_sabado(tarea),
+    )
+
+
 # ============================================================
 # ============================================================
 # SEGMENTOS DE DESARROLLO SUBTAREA (solo EN_DESARROLLO, excluye EN_ESPERA)
 # ============================================================
+
+def _segmentos_de_logs_subtarea(subtarea, logs, hasta: datetime) -> list:
+    segmentos: list = []
+    abierto = None
+    for log in logs:
+        tipo = log.tipo_evento
+        if tipo == TareaLog.TipoEvento.INICIO and abierto is None:
+            abierto = log.fecha
+        elif tipo == TareaLog.TipoEvento.STANDBY_INICIO and abierto is not None:
+            if log.fecha > abierto:
+                segmentos.append((abierto, log.fecha))
+            abierto = None
+        elif tipo == TareaLog.TipoEvento.STANDBY_FIN and abierto is None:
+            # Reanudar deja EN_ESPERA; no abre hasta el próximo INICIO.
+            pass
+        elif tipo == TareaLog.TipoEvento.FIN and abierto is not None:
+            if log.fecha > abierto:
+                segmentos.append((abierto, log.fecha))
+            abierto = None
+    if abierto is not None:
+        fin_abierto = None
+        if getattr(subtarea, "estado", None) == "EN_DESARROLLO":
+            fin_abierto = hasta
+        elif getattr(subtarea, "fecha_fin", None):
+            fin_abierto = subtarea.fecha_fin
+        if fin_abierto and fin_abierto > abierto:
+            segmentos.append((abierto, min(fin_abierto, hasta)))
+    return segmentos
+
 
 def obtener_segmentos_desarrollo_subtarea(subtarea, hasta: Optional[datetime] = None) -> list:
     """
@@ -399,28 +466,7 @@ def obtener_segmentos_desarrollo_subtarea(subtarea, hasta: Optional[datetime] = 
         )
     except Exception:
         logs = []
-    segmentos: list = []
-    abierto = None
-    for log in logs:
-        t = log.tipo_evento
-        if t == TareaLog.TipoEvento.INICIO and abierto is None:
-            abierto = log.fecha
-        elif t == TareaLog.TipoEvento.STANDBY_INICIO and abierto is not None:
-            if log.fecha > abierto:
-                segmentos.append((abierto, log.fecha))
-            abierto = None
-        elif t == TareaLog.TipoEvento.STANDBY_FIN and abierto is None:
-            # reanudar deja EN_ESPERA, no abre hasta próximo INICIO
-            pass
-        elif t == TareaLog.TipoEvento.FIN and abierto is not None:
-            if log.fecha > abierto:
-                segmentos.append((abierto, log.fecha))
-            abierto = None
-    if abierto is not None:
-        # desarrollo abierto hasta 'hasta' si sigue EN_DESARROLLO
-        if getattr(subtarea, "estado", None) == "EN_DESARROLLO" and hasta > abierto:
-            segmentos.append((abierto, hasta))
-    return segmentos
+    return _segmentos_de_logs_subtarea(subtarea, logs, hasta)
 
 
 # TIEMPO ÚTIL SUBTAREA
@@ -452,11 +498,12 @@ def obtener_segmentos_desarrollo_tarea(
     tarea: Tarea,
     hasta: Optional[datetime] = None,
 ) -> list:
-    """Intervalos de trabajo de la tarea sumando todos sus ciclos y subtareas.
+    """Intervalos de trabajo efectivo de la tarea en todos sus ciclos.
 
-    Usa los logs de cada subtarea (INICIO/STANDBY/FIN) y añade un segmento
-    de respaldo con ``fecha_inicio``/``fecha_fin`` cuando el log de inicio no
-    exista (p. ej. subtareas reactivadas en reaperturas anteriores).
+    Usa los logs de cada subtarea (INICIO/STANDBY/FIN), por lo que excluye
+    automáticamente pausas, esperas entre ciclos y estados sin desarrollo.
+    El respaldo con ``fecha_inicio``/``fecha_fin`` solo se aplica a subtareas
+    antiguas que no tengan ningún log.
     """
     hasta = hasta or tarea.fecha_solucion or timezone.now()
     logs = list(
@@ -471,33 +518,19 @@ def obtener_segmentos_desarrollo_tarea(
     intervalos = []
     subtareas = list(Subtarea.objects.filter(tarea=tarea))
     for subtarea in subtareas:
-        abierto = None
-        for log in por_subtarea.get(subtarea.id, []):
-            tipo = log.tipo_evento
-            if tipo == TareaLog.TipoEvento.INICIO and abierto is None:
-                abierto = log.fecha
-            elif tipo == TareaLog.TipoEvento.STANDBY_INICIO and abierto is not None:
-                if log.fecha > abierto:
-                    intervalos.append((abierto, log.fecha))
-                abierto = None
-            elif tipo == TareaLog.TipoEvento.FIN and abierto is not None:
-                if log.fecha > abierto:
-                    intervalos.append((abierto, log.fecha))
-                abierto = None
-            elif tipo == TareaLog.TipoEvento.STANDBY_FIN:
-                # Tras reanudar se requiere un nuevo INICIO para trabajar.
-                continue
-
-        fin_abierto = getattr(subtarea, "fecha_fin", None) or hasta
-        if abierto is not None and fin_abierto > abierto:
-            intervalos.append((abierto, fin_abierto))
+        logs_sub = por_subtarea.get(subtarea.id, [])
+        if logs_sub:
+            intervalos.extend(
+                _segmentos_de_logs_subtarea(subtarea, logs_sub, hasta)
+            )
+            continue
 
         inicio_sub = getattr(subtarea, "fecha_inicio", None)
         fin_sub = getattr(subtarea, "fecha_fin", None)
         if not fin_sub and getattr(subtarea, "estado", None) == "EN_DESARROLLO":
             fin_sub = hasta
         if inicio_sub and fin_sub and fin_sub > inicio_sub:
-            intervalos.append((inicio_sub, fin_sub))
+            intervalos.append((inicio_sub, min(fin_sub, hasta)))
 
     recortados = []
     for inicio, fin in intervalos:
@@ -511,6 +544,16 @@ def obtener_segmentos_desarrollo_tarea(
     return _merge_intervalos(recortados)
 
 
+def _tarea_tiene_logs_desarrollo(tarea: Tarea) -> bool:
+    try:
+        return TareaLog.objects.filter(
+            tarea=tarea,
+            subtarea__isnull=False,
+        ).exists()
+    except Exception:
+        return False
+
+
 # ============================================================
 # CALCULAR TIEMPO TOMADO POR UNA TAREA SOLUCIONADA
 # ============================================================
@@ -519,28 +562,6 @@ def calcular_tiempo_tomado_tarea(
     tarea: Tarea,
 ) -> timedelta:
     if not tarea.fecha_solucion:
-        return timedelta(0)
-
-    segmentos = obtener_segmentos_desarrollo_tarea(
-        tarea,
-        hasta=tarea.fecha_solucion,
-    )
-    if segmentos:
-        incluye = _get_incluye_sabado(tarea)
-        total = timedelta(0)
-        for inicio, fin in segmentos:
-            total += calcular_tiempo_laboral(
-                inicio,
-                fin,
-                incluye_sabado=incluye,
-            )
-        return total
-
-    # Fallback para tareas antiguas sin logs de subtareas.
-    if not tarea.fecha_inicio:
-        return timedelta(0)
-    inicio_ef = obtener_inicio_efectivo_tarea(tarea)
-    if not inicio_ef or tarea.fecha_solucion <= inicio_ef:
         return timedelta(0)
     return calcular_tiempo_util_tarea(tarea, fecha_fin=tarea.fecha_solucion)
 
@@ -568,12 +589,27 @@ def calcular_tiempo_planificado_tarea(
 ) -> timedelta:
     if not tarea.fecha_inicio:
         return timedelta(0)
-    if not tarea.fecha_entrega_aproximada:
-        return timedelta(0)
-    if tarea.fecha_entrega_aproximada <= tarea.fecha_inicio:
+    entrega_base = (
+        getattr(tarea, "fecha_entrega_base", None)
+        or tarea.fecha_entrega_aproximada
+    )
+    if not entrega_base:
         return timedelta(0)
     incluye = _get_incluye_sabado(tarea)
-    return calcular_tiempo_laboral(tarea.fecha_inicio, tarea.fecha_entrega_aproximada, incluye_sabado=incluye)
+    plan_base = timedelta(0)
+    if entrega_base > tarea.fecha_inicio:
+        plan_base = calcular_tiempo_laboral(
+            tarea.fecha_inicio,
+            entrega_base,
+            incluye_sabado=incluye,
+        )
+    extension = timedelta(
+        seconds=max(
+            0,
+            int(getattr(tarea, "extension_reapertura_segundos", 0) or 0),
+        )
+    )
+    return plan_base + extension
 
 
 def calcular_tiempo_extra_tarea(tarea: Tarea) -> timedelta:
@@ -798,6 +834,29 @@ def esta_fuera_de_tiempo_tarea(
 # ESTADO DEL CONTADOR - TAREA
 # ============================================================
 
+def _limite_tiempo_tarea(tarea: Tarea, ahora: Optional[datetime] = None) -> datetime:
+    ahora = ahora or timezone.now()
+    if tarea.fecha_solucion and tarea.estado in (
+        *Tarea.ESTADOS_FINALIZADOS,
+        Tarea.Estado.REAPERTURA_PENDIENTE,
+    ):
+        return tarea.fecha_solucion
+    return ahora
+
+
+def _tiempos_neto_bruto_tarea(
+    tarea: Tarea,
+    ahora: Optional[datetime] = None,
+) -> dict:
+    limite = _limite_tiempo_tarea(tarea, ahora)
+    neto = calcular_tiempo_util_tarea(tarea, fecha_fin=limite)
+    bruto = calcular_tiempo_bruto_tarea(tarea, fecha_fin=limite)
+    return {
+        "tiempo_neto_segundos": int(neto.total_seconds()),
+        "tiempo_bruto_segundos": int(bruto.total_seconds()),
+    }
+
+
 def obtener_contador_tarea(
     tarea: Tarea,
     ahora: Optional[datetime] = None,
@@ -829,6 +888,7 @@ def obtener_contador_tarea(
             "fecha_solucion": tarea.fecha_solucion.isoformat() if tarea.fecha_solucion else None,
             "fecha_inicio": tarea.fecha_inicio.isoformat() if tarea.fecha_inicio else None,
             "servidor_ahora": ahora.isoformat(),
+            **_tiempos_neto_bruto_tarea(tarea, ahora),
         }
 
     # Estados cerrados: nunca deben reportar un contador activo.
@@ -842,6 +902,7 @@ def obtener_contador_tarea(
             "incluye_sabado": incluye,
             "fecha_entrega_aproximada": tarea.fecha_entrega_aproximada.isoformat() if tarea.fecha_entrega_aproximada else None,
             "servidor_ahora": ahora.isoformat(),
+            **_tiempos_neto_bruto_tarea(tarea, ahora),
         }
 
     if tarea.estado == Tarea.Estado.RECHAZADO:
@@ -854,6 +915,7 @@ def obtener_contador_tarea(
             "incluye_sabado": incluye,
             "fecha_entrega_aproximada": tarea.fecha_entrega_aproximada.isoformat() if tarea.fecha_entrega_aproximada else None,
             "servidor_ahora": ahora.isoformat(),
+            **_tiempos_neto_bruto_tarea(tarea, ahora),
         }
 
     if tarea.estado == Tarea.Estado.REAPERTURA_PENDIENTE:
@@ -867,6 +929,7 @@ def obtener_contador_tarea(
             "incluye_sabado": incluye,
             "fecha_entrega_aproximada": tarea.fecha_entrega_aproximada.isoformat() if tarea.fecha_entrega_aproximada else None,
             "servidor_ahora": ahora.isoformat(),
+            **_tiempos_neto_bruto_tarea(tarea, ahora),
         }
 
     # Si alguna subtarea activa está en STAND_BY, toda la tarea se considera
@@ -898,6 +961,7 @@ def obtener_contador_tarea(
             "fecha_entrega_aproximada": tarea.fecha_entrega_aproximada.isoformat() if tarea.fecha_entrega_aproximada else None,
             "fecha_inicio": tarea.fecha_inicio.isoformat() if tarea.fecha_inicio else None,
             "servidor_ahora": ahora.isoformat(),
+            **_tiempos_neto_bruto_tarea(tarea, ahora),
         }
 
     if not tarea.fecha_inicio or not tarea.fecha_entrega_aproximada:
@@ -977,7 +1041,8 @@ def obtener_contador_tarea(
         "incluye_sabado": incluye,
         "fecha_entrega_aproximada": tarea.fecha_entrega_aproximada.isoformat(),
         "fecha_inicio": tarea.fecha_inicio.isoformat() if tarea.fecha_inicio else None,
-        "servidor_ahora": ahora.isoformat()
+        "servidor_ahora": ahora.isoformat(),
+        **_tiempos_neto_bruto_tarea(tarea, ahora),
     }
 
 

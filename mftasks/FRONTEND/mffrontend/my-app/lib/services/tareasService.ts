@@ -1,5 +1,5 @@
 import { apiFetch } from "@/lib/api";
-import { CierreTarea, Task } from "@/lib/types";
+import { CierreTarea, SolicitudOtorgamiento, Task } from "@/lib/types";
 
 interface IniciarPayload {
   fecha_inicio: string;
@@ -297,6 +297,52 @@ export async function eliminarDependencia(tareaId: number, bloqueadaId: number, 
   await apiFetch(`/api/tasks/tasks/${tareaId}/subtareas/${bloqueadaId}/dependencias/${bloqueadoraId}/`, {
     method: "DELETE",
   });
+}
+
+export async function crearOtorgamiento(
+  tareaId: number,
+  subtareaId: number,
+  payload: { motivo: string; destinatario: number | null }
+): Promise<SolicitudOtorgamiento> {
+  return apiFetch<SolicitudOtorgamiento>(
+    `/api/tasks/tasks/${tareaId}/subtareas/${subtareaId}/otorgamientos/`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function aceptarOtorgamiento(
+  tareaId: number,
+  otorgamientoId: number,
+  motivo: string,
+  usuarioId?: number
+): Promise<SolicitudOtorgamiento> {
+  return apiFetch<SolicitudOtorgamiento>(
+    `/api/tasks/tasks/${tareaId}/otorgamientos/${otorgamientoId}/aceptar/`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        motivo,
+        ...(usuarioId != null ? { usuario_id: usuarioId } : {}),
+      }),
+    }
+  );
+}
+
+export async function rechazarOtorgamiento(
+  tareaId: number,
+  otorgamientoId: number,
+  motivo: string
+): Promise<SolicitudOtorgamiento> {
+  return apiFetch<SolicitudOtorgamiento>(
+    `/api/tasks/tasks/${tareaId}/otorgamientos/${otorgamientoId}/rechazar/`,
+    {
+      method: "POST",
+      body: JSON.stringify({ motivo }),
+    }
+  );
 }
 
 export async function reasignarSubtarea(tareaId: number, subtareaId: number, asignados: number[]): Promise<void> {
