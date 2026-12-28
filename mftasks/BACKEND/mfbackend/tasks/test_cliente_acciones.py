@@ -20,9 +20,10 @@ from .services.confirmacion import (
     programar_confirmacion,
 )
 from .services.tiempo_laboral import sumar_tiempo_laboral
+from .pruebas_calendario import CalendarioTestMixin
 
 
-class ClienteAccionesTestCase(APITestCase):
+class ClienteAccionesTestCase(CalendarioTestMixin, APITestCase):
     def setUp(self):
         self.cliente = User.objects.create_user(
             email="cliente@test.com",
@@ -560,7 +561,7 @@ class ClienteAccionesTestCase(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
 
 
-class ConfirmacionPlazoConfigurableTestCase(APITestCase):
+class ConfirmacionPlazoConfigurableTestCase(CalendarioTestMixin, APITestCase):
 
     def setUp(self):
         self.cliente = User.objects.create_user(
@@ -607,7 +608,7 @@ class ConfirmacionPlazoConfigurableTestCase(APITestCase):
         )
         self.assertEqual(self.tarea.fecha_limite_confirmacion, esperado)
 
-class RecalculoPlazosConfiguracionTestCase(APITestCase):
+class RecalculoPlazosConfiguracionTestCase(CalendarioTestMixin, APITestCase):
     def setUp(self):
         self.admin = User.objects.create_user(
             email="admin-plazos@test.com",
@@ -806,7 +807,7 @@ class RecalculoPlazosConfiguracionTestCase(APITestCase):
         self.assertEqual(res.data["reaperturas_permitidas"], 2)
 
 
-class RevisionFinalTestCase(APITestCase):
+class RevisionFinalTestCase(CalendarioTestMixin, APITestCase):
     def setUp(self):
         self.lider = User.objects.create_user(
             email="lider-revision@test.com",

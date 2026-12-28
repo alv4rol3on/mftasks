@@ -6,7 +6,6 @@ import zipfile
 
 from django.conf import settings
 from django.core.files.storage import default_storage
-from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Q, Value
 from django.db.models.functions import Coalesce, Concat
@@ -49,7 +48,9 @@ from .models import (
     Subtarea,
     Tarea,
     TareaLog,
-    HorarioLaboral,
+    CalendarioDia,
+    Feriado,
+    TipoDia,
     ConfiguracionAprobacion,
     ConfiguracionCorreo,
     Prioridad,
@@ -74,7 +75,9 @@ from .serializers import (
     SubtareaSerializer,
     TaskSerializer,
     CierreTareaSerializer,
-    HorarioLaboralSerializer,
+    TipoDiaSerializer,
+    CalendarioDiaSerializer,
+    FeriadoSerializer,
     ConfiguracionAprobacionSerializer,
     ConfiguracionCorreoSerializer,
     TipoSolicitudSerializer,
@@ -117,7 +120,6 @@ from .services.otorgamientos import (
     resolver_otorgamiento,
 )
 
-from entidades.models import PermisoCampana
 from usuarios.models import EquipoMiembro, Equipo
 from usuarios.disponibilidad import esta_disponible, excluir_no_disponibles
 from entidades.models import PermisoCampana, SubCampana
@@ -1786,40 +1788,6 @@ class TaskViewSet(viewsets.ModelViewSet):
         resp["Cache-Control"] = "no-store, max-age=0"
         return resp
 
-    @action(
-        detail=True,
-        methods=["get"],
-        permission_classes=[IsAuthenticatedActivo],
-        url_path=r"subtareas/(?P<subtarea_id>[^/.]+)/contador",
-    )
-    def contador_subtarea(self, request, pk=None, subtarea_id=None):
-        tarea = self.get_object()
-        subtarea = get_object_or_404(Subtarea, id=subtarea_id, tarea=tarea)
-        from .services.tiempo_laboral import obtener_contador_subtarea
-        resp = Response(obtener_contador_subtarea(subtarea))
-        resp["Cache-Control"] = "no-store, max-age=0"
-        return resp
-
-    @action(
-        detail=True,
-        methods=["get"],
-        permission_classes=[IsAuthenticatedActivo],
-        url_path="contadores",
-    )
-    def contadores(self, request, pk=None):
-        tarea = self.get_object()
-        from .services.tiempo_laboral import obtener_contador_tarea, obtener_contador_subtarea
-        data_tarea = obtener_contador_tarea(tarea)
-        subtareas = tarea.subtareas.filter(activo=True) if hasattr(Subtarea, "activo") else tarea.subtareas.all()
-        lista = []
-        for s in subtareas:
-            c = obtener_contador_subtarea(s)
-            lista.append({"subtarea_id": s.id, "contador": c, "estado": s.estado})
-        resp = Response({"tarea": data_tarea, "subtareas": lista})
-        resp["Cache-Control"] = "no-store, max-age=0"
-        return resp
-
-    
     @action(
         detail=True,
         methods=["get"],
@@ -3693,36 +3661,249 @@ class TaskViewSet(viewsets.ModelViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class HorarioLaboralViewSet(
-    mixins.ListModelMixin,
-    mixins.RetrieveModelMixin,
-    mixins.UpdateModelMixin,
-    viewsets.GenericViewSet,
-):
-
-    queryset = HorarioLaboral.objects.all().order_by("dia")
-    serializer_class = HorarioLaboralSerializer
+class TipoDiaViewSet(viewsets.ModelViewSet):
+    serializer_class = TipoDiaSerializer
 
     def get_queryset(self):
-        from .services.tiempo_laboral import asegurar_horarios_laborales
-
-        asegurar_horarios_laborales()
-        return HorarioLaboral.objects.all().order_by("dia")
+        return (
+            TipoDia.objects
+            .prefetch_related("tramos")
+            .order_by("orden", "nombre")
+        )
 
     def get_permissions(self):
         permisos = [IsAuthenticatedActivo()]
-
-        if self.action in ("update", "partial_update"):
+        if self.action in ("create", "update", "partial_update", "destroy"):
             permisos.append(EsAdministrador())
-
         return permisos
 
-    def perform_update(self, serializer):
-        serializer.save()
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        if instance.dias.exists():
+            return Response(
+                {
+                    "detail": (
+                        "No se puede eliminar el tipo de día porque está "
+                        "asignado en el calendario."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return super().destroy(request, *args, **kwargs)
 
-        # Invalidar caché para que los contadores
-        # utilicen inmediatamente el nuevo horario.
-        cache.delete("horarios_laborales")
+
+class CalendarioDiaViewSet(viewsets.ModelViewSet):
+    serializer_class = CalendarioDiaSerializer
+
+    def get_queryset(self):
+        queryset = (
+            CalendarioDia.objects
+            .select_related("tipo_dia")
+            .prefetch_related("tipo_dia__tramos")
+            .order_by("fecha")
+        )
+        desde = self.request.query_params.get("desde")
+        hasta = self.request.query_params.get("hasta")
+        if desde:
+            fecha_desde = parse_date(desde)
+            if fecha_desde:
+                queryset = queryset.filter(fecha__gte=fecha_desde)
+        if hasta:
+            fecha_hasta = parse_date(hasta)
+            if fecha_hasta:
+                queryset = queryset.filter(fecha__lte=fecha_hasta)
+        return queryset
+
+    def get_permissions(self):
+        permisos = [IsAuthenticatedActivo()]
+        if self.action in (
+            "create",
+            "update",
+            "partial_update",
+            "destroy",
+            "aplicar_masivo",
+        ):
+            permisos.append(EsAdministrador())
+        return permisos
+
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="efectivo",
+    )
+    def efectivo(self, request):
+        desde = parse_date(request.query_params.get("desde") or "")
+        hasta = parse_date(request.query_params.get("hasta") or "")
+        if not desde or not hasta:
+            return Response(
+                {"detail": "Debes indicar las fechas desde y hasta."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if hasta < desde:
+            return Response(
+                {"detail": "La fecha hasta no puede ser anterior a desde."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        from .services.calendario import obtener_overrides_en_rango
+
+        overrides = obtener_overrides_en_rango(desde, hasta)
+        respuesta = [
+            {
+                "fecha": fecha,
+                "tramos": [
+                    {"hora_inicio": inicio, "hora_fin": fin}
+                    for inicio, fin in tramos
+                ],
+            }
+            for fecha, tramos in sorted(overrides.items())
+        ]
+        return Response(respuesta)
+
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="aplicar-masivo",
+    )
+    def aplicar_masivo(self, request):
+        from .services.calendario import (
+            invalidar_cache_calendario,
+            recalcular_plazos_solicitudes_abiertas,
+        )
+
+        datos = request.data
+        tipo_dia_id = datos.get("tipo_dia")
+        if not tipo_dia_id:
+            return Response(
+                {"detail": "El tipo de día es obligatorio."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        tipo_dia = TipoDia.objects.filter(pk=tipo_dia_id).first()
+        if tipo_dia is None:
+            return Response(
+                {"detail": "El tipo de día no existe."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        fecha_especifica = parse_date(str(datos.get("fecha_especifica") or ""))
+
+        if fecha_especifica:
+            inicio = fin = fecha_especifica
+            objetivos = [fecha_especifica]
+        else:
+            inicio = parse_date(str(datos.get("fecha_inicio") or ""))
+            fin = parse_date(
+                str(datos.get("fecha_fin") or datos.get("fecha_inicio") or "")
+            )
+            if not inicio or not fin:
+                return Response(
+                    {"detail": "Debes indicar la fecha de inicio y fin."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if fin < inicio:
+                return Response(
+                    {"detail": "La fecha de fin no puede ser anterior a la fecha de inicio."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if (fin - inicio).days > 3660:
+                return Response(
+                    {"detail": "El rango de fechas es demasiado grande."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            dias_semana = datos.get("dias_semana")
+            if not isinstance(dias_semana, list) or not dias_semana:
+                return Response(
+                    {"detail": "Selecciona al menos un día de la semana."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            try:
+                dias_set = {int(d) for d in dias_semana}
+            except (TypeError, ValueError):
+                return Response(
+                    {"detail": "Los días de la semana no son válidos."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if any(d < 0 or d > 6 for d in dias_set):
+                return Response(
+                    {"detail": "Los días de la semana deben estar entre 0 y 6."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            objetivos = []
+            cursor = inicio
+            while cursor <= fin:
+                if cursor.weekday() in dias_set:
+                    objetivos.append(cursor)
+                cursor += timedelta(days=1)
+
+        existentes = {
+            dia.fecha: dia
+            for dia in CalendarioDia.objects.filter(fecha__range=(inicio, fin))
+        }
+        feriados = set(
+            Feriado.objects.filter(
+                fecha__range=(inicio, fin),
+            ).values_list("fecha", flat=True)
+        )
+
+        a_crear = []
+        a_actualizar = []
+        actualizados = 0
+        omitidos_feriados = 0
+        for fecha in objetivos:
+            if fecha in feriados:
+                omitidos_feriados += 1
+            elif fecha in existentes:
+                registro = existentes[fecha]
+                if registro.tipo_dia_id != tipo_dia.id:
+                    registro.tipo_dia = tipo_dia
+                    registro.actualizado = timezone.now()
+                    a_actualizar.append(registro)
+                actualizados += 1
+            else:
+                a_crear.append(
+                    CalendarioDia(fecha=fecha, tipo_dia=tipo_dia, nota="")
+                )
+
+        recalculo = {
+            "plazos_aprobacion_recalculados": 0,
+            "plazos_confirmacion_recalculados": 0,
+            "tareas_recalculadas": 0,
+        }
+        if a_crear or actualizados:
+            with transaction.atomic():
+                if a_actualizar:
+                    CalendarioDia.objects.bulk_update(
+                        a_actualizar,
+                        ["tipo_dia", "actualizado"],
+                        batch_size=500,
+                    )
+                if a_crear:
+                    CalendarioDia.objects.bulk_create(a_crear, batch_size=500)
+                invalidar_cache_calendario()
+                recalculo = recalcular_plazos_solicitudes_abiertas()
+
+        return Response({
+            "creados": len(a_crear),
+            "actualizados": actualizados,
+            "omitidos_feriados": omitidos_feriados,
+            **recalculo,
+        })
+
+
+class FeriadoViewSet(viewsets.ModelViewSet):
+    serializer_class = FeriadoSerializer
+
+    def get_queryset(self):
+        return Feriado.objects.all().order_by("fecha", "nombre")
+
+    def get_permissions(self):
+        permisos = [IsAuthenticatedActivo()]
+        if self.action in ("create", "update", "partial_update", "destroy"):
+            permisos.append(EsAdministrador())
+        return permisos
+
 
 class ConfiguracionAprobacionViewSet(
     mixins.RetrieveModelMixin,
@@ -3779,12 +3960,13 @@ class ConfiguracionAprobacionViewSet(
                         tarea.fecha_creacion,
                         timedelta(hours=horas_anteriores),
                     )
+                    tarea.horas_limite_aprobacion_snapshot = horas_anteriores
                     tareas_actualizadas.append(tarea)
 
                 if tareas_actualizadas:
                     Tarea.objects.bulk_update(
                         tareas_actualizadas,
-                        ["fecha_limite_aprobacion"],
+                        ["fecha_limite_aprobacion", "horas_limite_aprobacion_snapshot"],
                         batch_size=200,
                     )
 

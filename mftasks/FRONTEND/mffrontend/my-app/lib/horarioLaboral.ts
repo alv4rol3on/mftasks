@@ -1,106 +1,91 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { apiFetch } from "@/lib/api";
+import {
+  fechaAInput,
+  obtenerCalendarioLaboral,
+  type CalendarioPorFecha,
+} from "./calendarioLaboral";
 
-export type HorarioDia = {
-    activo: boolean;
-    hora_inicio: string;
-    hora_fin: string;
-};
-
-export type HorarioSemanal = Record<number, HorarioDia>;
-
-type HorarioLaboralApi = {
-    dia: number;
-    activo: boolean;
-    hora_inicio: string;
-    hora_fin: string;
-};
+export type { CalendarioPorFecha };
 
 const CACHE_TTL_MS = 30000;
 const REFRESH_MS = 60000;
-let cacheHorario: HorarioSemanal | null = null;
+
+let cacheCalendario: CalendarioPorFecha | null = null;
 let cacheAt = 0;
-let peticionEnCurso: Promise<HorarioSemanal> | null = null;
+let peticionEnCurso: Promise<CalendarioPorFecha> | null = null;
+const listeners = new Set<() => void>();
 
 export function invalidarHorarioLaboral() {
-    cacheHorario = null;
-    cacheAt = 0;
+  cacheCalendario = null;
+  cacheAt = 0;
+  for (const listener of listeners) listener();
 }
 
-function normalizarHorario(
-    data: HorarioLaboralApi[] | { results: HorarioLaboralApi[] }
-): HorarioSemanal {
-    const registros = Array.isArray(data) ? data : data.results ?? [];
-    const resultado: HorarioSemanal = {};
-    for (const registro of registros) {
-        if (
-            typeof registro.dia !== "number" ||
-            registro.dia < 0 ||
-            registro.dia > 6
-        ) {
-            continue;
-        }
-        resultado[registro.dia] = {
-            activo: Boolean(registro.activo),
-            hora_inicio: registro.hora_inicio?.slice(0, 5) || "",
-            hora_fin: registro.hora_fin?.slice(0, 5) || "",
-        };
-    }
-    return resultado;
+function rangoActual() {
+  const hoy = new Date();
+  const desde = new Date(hoy);
+  desde.setDate(desde.getDate() - 7);
+  const hasta = new Date(hoy);
+  hasta.setDate(hasta.getDate() + 31);
+  return { desde: fechaAInput(desde), hasta: fechaAInput(hasta) };
 }
 
-export async function obtenerHorarioLaboral(): Promise<HorarioSemanal> {
-    if (cacheHorario && Date.now() - cacheAt < CACHE_TTL_MS) {
-        return cacheHorario;
-    }
-    if (peticionEnCurso) return peticionEnCurso;
-
-    peticionEnCurso = apiFetch<
-        HorarioLaboralApi[] | { results: HorarioLaboralApi[] }
-    >("/api/tasks/horarios-laborales/")
-        .then((data) => {
-            const horario = normalizarHorario(data);
-            cacheHorario = horario;
-            cacheAt = Date.now();
-            return horario;
-        })
-        .catch(() => cacheHorario ?? {})
-        .finally(() => {
-            peticionEnCurso = null;
-        });
-
-    return peticionEnCurso;
+async function cargarCalendario(): Promise<CalendarioPorFecha> {
+  const { desde, hasta } = rangoActual();
+  return obtenerCalendarioLaboral(desde, hasta);
 }
 
-export function useHorarioLaboral(): HorarioSemanal {
-    const [horario, setHorario] = useState<HorarioSemanal>(
-        () => cacheHorario ?? {}
-    );
+export async function obtenerHorarioLaboral(): Promise<CalendarioPorFecha> {
+  if (cacheCalendario && Date.now() - cacheAt < CACHE_TTL_MS) {
+    return cacheCalendario;
+  }
+  if (peticionEnCurso) return peticionEnCurso;
 
-    useEffect(() => {
-        let cancelado = false;
+  peticionEnCurso = cargarCalendario()
+    .then((calendario) => {
+      cacheCalendario = calendario;
+      cacheAt = Date.now();
+      return calendario;
+    })
+    .catch(() => cacheCalendario ?? {})
+    .finally(() => {
+      peticionEnCurso = null;
+    });
 
-        const cargar = () => {
-            obtenerHorarioLaboral().then((data) => {
-                if (!cancelado) setHorario(data);
-            });
-        };
+  return peticionEnCurso;
+}
 
-        cargar();
-        const intervalo = setInterval(cargar, REFRESH_MS);
-        const onVisibility = () => {
-            if (document.visibilityState === "visible") cargar();
-        };
-        document.addEventListener("visibilitychange", onVisibility);
+export function useCalendarioLaboral(): CalendarioPorFecha {
+  const [calendario, setCalendario] = useState<CalendarioPorFecha>(
+    () => cacheCalendario ?? {}
+  );
 
-        return () => {
-            cancelado = true;
-            clearInterval(intervalo);
-            document.removeEventListener("visibilitychange", onVisibility);
-        };
-    }, []);
+  useEffect(() => {
+    let cancelado = false;
 
-    return horario;
+    const cargar = () => {
+      obtenerHorarioLaboral().then((data) => {
+        if (!cancelado) setCalendario(data);
+      });
+    };
+
+    cargar();
+    listeners.add(cargar);
+    const intervalo = setInterval(cargar, REFRESH_MS);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") cargar();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      cancelado = true;
+      listeners.delete(cargar);
+      clearInterval(intervalo);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
+
+  return calendario;
 }

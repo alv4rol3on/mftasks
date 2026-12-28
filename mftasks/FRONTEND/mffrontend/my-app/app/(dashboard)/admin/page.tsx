@@ -15,14 +15,16 @@ import PermisosSection from "@/components/admin/PermisosSection";
 import AjustesSection from "@/components/admin/AjustesSection";
 import NivelesSection from "@/components/admin/NivelesSection";
 import CorreosSection from "@/components/admin/CorreosSection";
+import HorariosSection from "@/components/admin/HorariosSection";
 
-type Tab = "usuarios" | "niveles" | "permisos" | "entidades" | "ajustes" | "correos";
+type Tab = "usuarios" | "niveles" | "permisos" | "entidades" | "horarios" | "ajustes" | "correos";
 
 const TAB_TITULOS: Record<Tab, string> = {
   usuarios: "Usuarios",
   niveles: "Niveles",
   permisos: "Permisos",
   entidades: "Entidades",
+  horarios: "Horarios",
   ajustes: "Ajustes",
   correos: "Correos"
 };
@@ -76,6 +78,7 @@ export default function AdminPage() {
       return;
     }
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setEsAdmin(true);
   }, [router]);
 
@@ -134,6 +137,15 @@ export default function AdminPage() {
 
         <button
           type="button"
+          onClick={() => setTab("horarios")}
+          className={`${styles.tabBtn} ${tab === "horarios" ? styles.tabBtnActive : ""
+            }`}
+        >
+          Horarios
+        </button>
+
+        <button
+          type="button"
           onClick={() => setTab("ajustes")}
           className={`${styles.tabBtn} ${tab === "ajustes" ? styles.tabBtnActive : ""
             }`}
@@ -168,6 +180,10 @@ export default function AdminPage() {
 
         {tab === "permisos" && (
           <PermisosSection setMsg={setMsg} />
+        )}
+
+        {tab === "horarios" && (
+          <HorariosSection setMsg={setMsg} />
         )}
 
         {tab === "ajustes" && (

@@ -137,10 +137,6 @@ export function puedeCrearSolicitudes(): boolean {
     return usuario.puede_crear_solicitudes === true;
 }
 
-export function esAsignador(): boolean {
-    return esAdmin();
-}
-
 export function isAutenticado(): boolean {
     return sesionActiva();
 }

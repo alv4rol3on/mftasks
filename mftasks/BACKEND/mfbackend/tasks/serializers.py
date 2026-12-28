@@ -22,7 +22,7 @@ from .services.confirmacion import (
 )
 from .services.estado_cliente import explicar_estado_cliente
 from .services.rich_text import html_a_texto, sanitizar_html
-from .models import HorarioLaboral
+from .models import CalendarioDia, Feriado, TipoDia, TramoDia
 
 from datetime import timedelta
 
@@ -485,7 +485,10 @@ class TaskSerializer(serializers.ModelSerializer):
         # calcular usando el horario laboral configurado.
         from .services.tiempo_laboral import sumar_tiempo_laboral
 
-        horas = ConfiguracionAprobacion.obtener().horas_limite
+        horas = (
+            obj.horas_limite_aprobacion_snapshot
+            or ConfiguracionAprobacion.obtener().horas_limite
+        )
 
         return sumar_tiempo_laboral(
             obj.fecha_creacion,
@@ -822,40 +825,147 @@ class TaskSerializer(serializers.ModelSerializer):
         
         return attrs
 
-class HorarioLaboralSerializer(serializers.ModelSerializer):
+class TramoDiaSerializer(serializers.ModelSerializer):
+    hora_inicio = serializers.TimeField(format="%H:%M")
+    hora_fin = serializers.TimeField(format="%H:%M")
 
     class Meta:
-        model = HorarioLaboral
+        model = TramoDia
         fields = [
             "id",
-            "dia",
-            "activo",
             "hora_inicio",
             "hora_fin",
+            "orden",
         ]
 
     def validate(self, attrs):
-        activo = attrs.get(
-            "activo",
-            getattr(self.instance, "activo", True)
-        )
-
-        inicio = attrs.get(
-            "hora_inicio",
-            getattr(self.instance, "hora_inicio", None)
-        )
-
-        fin = attrs.get(
-            "hora_fin",
-            getattr(self.instance, "hora_fin", None)
-        )
-
-        if activo and inicio and fin and inicio >= fin:
+        inicio = attrs.get("hora_inicio", getattr(self.instance, "hora_inicio", None))
+        fin = attrs.get("hora_fin", getattr(self.instance, "hora_fin", None))
+        if inicio and fin and inicio >= fin:
             raise serializers.ValidationError({
-                "hora_fin": "La hora de fin debe ser posterior a la hora de inicio."
+                "hora_fin": "La hora de fin debe ser posterior a la hora de inicio.",
             })
-
         return attrs
+
+
+class TipoDiaSerializer(serializers.ModelSerializer):
+    tramos = TramoDiaSerializer(many=True, required=False)
+    es_laborable = serializers.SerializerMethodField()
+
+    class Meta:
+        model = TipoDia
+        fields = [
+            "id",
+            "nombre",
+            "color",
+            "orden",
+            "activo",
+            "es_laborable",
+            "tramos",
+        ]
+
+    def get_es_laborable(self, obj):
+        return bool(obj.tramos.all())
+
+    def validate_color(self, value):
+        if value:
+            value = value.strip()
+            if not value.startswith("#") or len(value) != 7:
+                raise serializers.ValidationError(
+                    "Usa un color hexadecimal válido (#RRGGBB)."
+                )
+            try:
+                int(value[1:], 16)
+            except ValueError:
+                raise serializers.ValidationError(
+                    "Usa un color hexadecimal válido (#RRGGBB)."
+                )
+        return value or "#64748b"
+
+    def validate_tramos(self, tramos):
+        ordenados = sorted(
+            tramos,
+            key=lambda t: (t.get("orden", 0), t.get("hora_inicio")),
+        )
+        for i, tramo in enumerate(ordenados):
+            inicio = tramo.get("hora_inicio")
+            fin = tramo.get("hora_fin")
+            if inicio and fin and inicio >= fin:
+                raise serializers.ValidationError(
+                    "La hora de fin debe ser posterior a la hora de inicio."
+                )
+            if i > 0:
+                anterior_fin = ordenados[i - 1].get("hora_fin")
+                if anterior_fin and inicio and inicio < anterior_fin:
+                    raise serializers.ValidationError(
+                        "Los tramos horarios no pueden solaparse."
+                    )
+        return tramos
+
+    def _reemplazar_tramos(self, tipo_dia, tramos):
+        tipo_dia.tramos.all().delete()
+        for orden, tramo in enumerate(tramos):
+            TramoDia.objects.create(
+                tipo_dia=tipo_dia,
+                hora_inicio=tramo["hora_inicio"],
+                hora_fin=tramo["hora_fin"],
+                orden=tramo.get("orden", orden),
+            )
+
+    def create(self, validated_data):
+        from django.db import transaction
+
+        tramos = validated_data.pop("tramos", [])
+        with transaction.atomic():
+            tipo_dia = TipoDia.objects.create(**validated_data)
+            self._reemplazar_tramos(tipo_dia, tramos)
+        return tipo_dia
+
+    def update(self, instance, validated_data):
+        from django.db import transaction
+
+        tramos = validated_data.pop("tramos", None)
+        with transaction.atomic():
+            for attr, value in validated_data.items():
+                setattr(instance, attr, value)
+            instance.save()
+            if tramos is not None:
+                self._reemplazar_tramos(instance, tramos)
+        return instance
+
+
+class CalendarioDiaSerializer(serializers.ModelSerializer):
+    tipo_dia_detalle = TipoDiaSerializer(source="tipo_dia", read_only=True)
+
+    class Meta:
+        model = CalendarioDia
+        fields = [
+            "id",
+            "fecha",
+            "tipo_dia",
+            "tipo_dia_detalle",
+            "nota",
+        ]
+
+
+class FeriadoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Feriado
+        fields = [
+            "id",
+            "nombre",
+            "fecha",
+        ]
+
+    def validate_fecha(self, value):
+        queryset = Feriado.objects.filter(fecha=value)
+        if self.instance is not None:
+            queryset = queryset.exclude(pk=self.instance.pk)
+        if queryset.exists():
+            raise serializers.ValidationError(
+                "Ya existe un feriado registrado en esa fecha."
+            )
+        return value
 
 class ConfiguracionAprobacionSerializer(serializers.ModelSerializer):
 

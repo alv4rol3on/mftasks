@@ -2,12 +2,14 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from .pruebas_calendario import CalendarioTestMixin
+
 from usuarios.models import Equipo, EquipoMiembro, User
 
 from .models import SolicitudOtorgamiento, Subtarea, Tarea, TareaLog
 
 
-class OtorgamientosTestCase(APITestCase):
+class OtorgamientosTestCase(CalendarioTestMixin, APITestCase):
     def setUp(self):
         self.lider = User.objects.create_user(
             email="lider-ot@test.com",

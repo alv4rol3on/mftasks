@@ -11,7 +11,6 @@ from .views import (
     NivelViewSet,
     PreferenciaNotificacionView,
     UserViewSet,
-    MisPreferenciasNotificacionView
 )
 
 router = DefaultRouter()
@@ -37,6 +36,5 @@ urlpatterns = [
     path("auth/refresh/", TokenRefreshView.as_view(), name="token-refresh"),
     path("auth/logout/", LogoutView.as_view(), name="logout"),
     path("notificaciones/", PreferenciaNotificacionView.as_view(), name="notificaciones"),
-    path("me/preferencias-notificacion/", MisPreferenciasNotificacionView.as_view(), name="mis-preferencias-notificacion"),
     path("me/disponibilidad/", MiDisponibilidadView.as_view(), name="mi-disponibilidad"),
 ] + router.urls

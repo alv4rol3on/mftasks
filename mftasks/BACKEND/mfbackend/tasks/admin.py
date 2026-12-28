@@ -1,5 +1,4 @@
 from django.contrib import admin
-from django.core.cache import cache
 from .models import (
     AprobacionTarea,
     Tarea,
@@ -8,7 +7,10 @@ from .models import (
     CierreTarea,
     Subtarea,
     TareaLog,
-    HorarioLaboral,
+    CalendarioDia,
+    Feriado,
+    TipoDia,
+    TramoDia,
     ConfiguracionAprobacion,
     Prioridad,
     TipoSolicitud,
@@ -156,31 +158,34 @@ class AprobacionTareaAdmin(admin.ModelAdmin):
     )
 
 
-@admin.register(HorarioLaboral)
-class HorarioLaboralAdmin(admin.ModelAdmin):
+class TramoDiaInline(admin.TabularInline):
+    model = TramoDia
+    extra = 1
+    fields = ("hora_inicio", "hora_fin", "orden")
 
-    list_display = (
-        "dia",
-        "activo",
-        "hora_inicio",
-        "hora_fin",
-    )
 
-    list_editable = (
-        "activo",
-        "hora_inicio",
-        "hora_fin",
-    )
+@admin.register(TipoDia)
+class TipoDiaAdmin(admin.ModelAdmin):
+    list_display = ("nombre", "color", "orden", "activo")
+    list_editable = ("color", "orden", "activo")
+    search_fields = ("nombre",)
+    inlines = [TramoDiaInline]
 
-    ordering = ("dia",)
 
-    def save_model(self, request, obj, form, change):
-        super().save_model(request, obj, form, change)
-        cache.delete("horarios_laborales")
+@admin.register(CalendarioDia)
+class CalendarioDiaAdmin(admin.ModelAdmin):
+    list_display = ("fecha", "tipo_dia", "nota")
+    list_filter = ("tipo_dia",)
+    search_fields = ("fecha", "nota")
+    date_hierarchy = "fecha"
+    list_select_related = ("tipo_dia",)
 
-    def delete_model(self, request, obj):
-        super().delete_model(request, obj)
-        cache.delete("horarios_laborales")
+
+@admin.register(Feriado)
+class FeriadoAdmin(admin.ModelAdmin):
+    list_display = ("nombre", "fecha")
+    search_fields = ("nombre",)
+    date_hierarchy = "fecha"
 
 @admin.register(ConfiguracionAprobacion)
 class ConfiguracionAprobacionAdmin(admin.ModelAdmin):
@@ -234,12 +239,13 @@ class ConfiguracionAprobacionAdmin(admin.ModelAdmin):
                 tarea.fecha_creacion,
                 timedelta(hours=horas_anteriores),
             )
+            tarea.horas_limite_aprobacion_snapshot = horas_anteriores
             tareas_actualizadas.append(tarea)
 
         if tareas_actualizadas:
             Tarea.objects.bulk_update(
                 tareas_actualizadas,
-                ["fecha_limite_aprobacion"],
+                ["fecha_limite_aprobacion", "horas_limite_aprobacion_snapshot"],
                 batch_size=200,
             )
 

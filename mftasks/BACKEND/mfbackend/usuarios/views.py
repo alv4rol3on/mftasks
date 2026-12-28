@@ -411,8 +411,6 @@ class UserViewSet(ModelViewSet):
                 raise PermissionDenied("No se puede modificar usuarios administradores.")
         return obj
 
-    from django.db import transaction
-
     @transaction.atomic
     def perform_update(self, serializer):
         serializer.save()
@@ -1222,77 +1220,3 @@ class EquipoViewSet(ModelViewSet):
             },
             status=status.HTTP_200_OK,
         )
-    @action(detail=True, methods=["post"], url_path="miembros/(?P<usuario_id>[^/.]+)/reasignar-subtareas")
-    def reasignar_subtareas(self, request, pk=None, usuario_id=None):
-        from tasks.models import Subtarea, Tarea
-        from tasks.permissions import es_asignador_del_equipo
-        equipo = self.get_object()
-        if not es_asignador_del_equipo(request.user, equipo):
-            return Response({"detail": "Solo líder/sub-líder/asignador puede reasignar."}, status=status.HTTP_403_FORBIDDEN)
-        try:
-            miembro = EquipoMiembro.objects.get(equipo=equipo, usuario_id=usuario_id)
-        except EquipoMiembro.DoesNotExist:
-            return Response({"detail": "El usuario no es miembro del equipo."}, status=status.HTTP_404_NOT_FOUND)
-        pendientes_ids = set(
-            Subtarea.objects.filter(
-                asignados=miembro.usuario_id,
-                estado__in=[Subtarea.Estado.EN_ESPERA, Subtarea.Estado.EN_DESARROLLO],
-                tarea__equipo=equipo,
-                tarea__estado=Tarea.Estado.EN_DESARROLLO,
-            ).values_list("id", flat=True)
-        )
-        reassignments = request.data.get("reassignments") or request.data.get("reasignaciones") or []
-        reassign_all_to = request.data.get("reassign_all_to") or request.data.get("reassignAllTo")
-        if reassign_all_to and not reassignments:
-            try:
-                reassign_all_to = int(reassign_all_to)
-            except (TypeError, ValueError):
-                return Response({"detail": "reassign_all_to inválido."}, status=status.HTTP_400_BAD_REQUEST)
-            reassignments = [{"subtarea_id": sid, "nuevo_asignado": reassign_all_to} for sid in pendientes_ids]
-        if not reassignments:
-            return Response({"detail": "Debe enviar reassignments o reassign_all_to."}, status=status.HTTP_400_BAD_REQUEST)
-        miembros_activos_ids = set(
-            excluir_no_disponibles(
-                EquipoMiembro.objects.filter(
-                    equipo=equipo,
-                    estado=EquipoMiembro.EstadoMiembro.ACTIVO,
-                ),
-                prefix="usuario",
-            ).values_list("usuario_id", flat=True)
-        )
-        if esta_disponible(equipo.lider):
-            miembros_activos_ids.add(equipo.lider_id)
-        reassign_map = {}
-        for item in reassignments:
-            sid = item.get("subtarea_id") or item.get("subtarea") or item.get("id")
-            nid = item.get("nuevo_asignado") or item.get("nuevo_asignado_id") or item.get("destino")
-            try:
-                sid = int(sid); nid = int(nid)
-            except (TypeError, ValueError):
-                return Response({"detail": f"Reasignación inválida {item}"}, status=status.HTTP_400_BAD_REQUEST)
-            if sid not in pendientes_ids:
-                return Response({"detail": f"Subtarea {sid} no pendiente del usuario."}, status=status.HTTP_400_BAD_REQUEST)
-            if nid not in miembros_activos_ids:
-                return Response({"detail": f"Usuario {nid} no activo del equipo."}, status=status.HTTP_400_BAD_REQUEST)
-            if nid == int(usuario_id):
-                return Response({"detail": "No puedes reasignar al mismo usuario."}, status=status.HTTP_400_BAD_REQUEST)
-            reassign_map[sid] = nid
-        with transaction.atomic():
-            for sid, nid in reassign_map.items():
-                subtarea = Subtarea.objects.filter(id=sid).first()
-                if not subtarea:
-                    continue
-                subtarea.asignados.remove(miembro.usuario_id)
-                subtarea.asignados.add(nid)
-        return Response({"detail": f"Se reasignaron {len(reassign_map)} subtareas.", "reasignadas": len(reassign_map)}, status=status.HTTP_200_OK)
-
-class MisPreferenciasNotificacionView(RetrieveUpdateAPIView):
-    serializer_class = PreferenciaNotificacionSerializer
-    permission_classes = (IsAuthenticated,)
-
-    def get_object(self):
-        preferencias, _ = PreferenciaNotificacion.objects.get_or_create(
-            usuario=self.request.user,
-        )
-
-        return preferencias

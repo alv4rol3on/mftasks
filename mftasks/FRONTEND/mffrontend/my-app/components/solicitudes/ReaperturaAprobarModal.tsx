@@ -6,11 +6,11 @@ import {
   contarDiasLaborables,
   fechaAInput,
   fechaHoraEnHorario,
-  horarioDeFecha,
-  obtenerHorariosLaborales,
+  obtenerCalendarioLaboral,
   sumarDiasLaborables,
-  type HorarioLaboral,
-} from "@/lib/horariosLaborales";
+  tramosDeFecha,
+  type CalendarioPorFecha,
+} from "@/lib/calendarioLaboral";
 import type { EquipoInfo, Task } from "@/lib/types";
 import Modal from "@/components/ui/Modal";
 import MultiSelectCheckbox from "@/components/ui/MultiSelectCheckbox";
@@ -60,7 +60,7 @@ export default function ReaperturaAprobarModal({
   onSaved,
 }: Props) {
   const [miembros, setMiembros] = useState<{ id: number; nombre: string }[]>([]);
-  const [horarios, setHorarios] = useState<HorarioLaboral[]>([]);
+  const [horarios, setHorarios] = useState<CalendarioPorFecha>({});
   const [cargandoHorarios, setCargandoHorarios] = useState(true);
   const [fechaEntregaDia, setFechaEntregaDia] = useState("");
   const [horaEntrega, setHoraEntrega] = useState("");
@@ -92,23 +92,23 @@ export default function ReaperturaAprobarModal({
   useEffect(() => {
     let vigente = true;
 
-    obtenerHorariosLaborales()
+    const hoyBase = new Date();
+    const hasta = new Date(hoyBase);
+    hasta.setDate(hasta.getDate() + 400);
+
+    obtenerCalendarioLaboral(fechaAInput(hoyBase), fechaAInput(hasta))
       .then((data) => {
         if (!vigente) return;
 
         setHorarios(data);
 
-        const hoy = fechaAInput(new Date());
-        const inicial = sumarDiasLaborables(data, hoy, 3);
-
+        const inicial = sumarDiasLaborables(data, fechaAInput(new Date()), 3);
         setFechaEntregaDia(inicial);
-        setHoraEntrega(
-          horarioDeFecha(data, inicial)?.hora_inicio ?? ""
-        );
+        setHoraEntrega(tramosDeFecha(data, inicial)[0]?.hora_inicio ?? "");
       })
       .catch((e: Error) => {
         if (vigente) {
-          setError(`No se pudo cargar el horario laboral: ${e.message}`);
+          setError(`No se pudo cargar el calendario laboral: ${e.message}`);
         }
       })
       .finally(() => {
@@ -150,7 +150,7 @@ export default function ReaperturaAprobarModal({
 
   const fechaMinima = useMemo(
     () =>
-      horarios.length > 0
+      Object.keys(horarios).length > 0
         ? sumarDiasLaborables(horarios, hoyInput, 1)
         : "",
     [horarios, hoyInput]
@@ -158,7 +158,7 @@ export default function ReaperturaAprobarModal({
 
   const fechaMaxima = useMemo(
     () =>
-      horarios.length > 0
+      Object.keys(horarios).length > 0
         ? sumarDiasLaborables(horarios, hoyInput, 5)
         : "",
     [horarios, hoyInput]
@@ -175,13 +175,13 @@ export default function ReaperturaAprobarModal({
   const seleccionarFechaEntrega = (fecha: string) => {
     setFechaEntregaDia(fecha);
 
-    const horario = horarioDeFecha(horarios, fecha);
+    const tramos = tramosDeFecha(horarios, fecha);
 
     if (
-      !horario?.activo ||
+      tramos.length === 0 ||
       !fechaHoraEnHorario(horarios, fecha, horaEntrega, true)
     ) {
-      setHoraEntrega(horario?.activo ? horario.hora_inicio : "");
+      setHoraEntrega(tramos[0]?.hora_inicio ?? "");
     }
 
     setError(null);
@@ -189,12 +189,12 @@ export default function ReaperturaAprobarModal({
 
   const confirmar = async () => {
     if (cargandoHorarios) {
-      setError("Espera a que se cargue el horario laboral.");
+      setError("Espera a que se cargue el calendario laboral.");
       return;
     }
 
-    if (horarios.length === 0) {
-      setError("No se pudo cargar el horario laboral configurado.");
+    if (Object.keys(horarios).length === 0) {
+      setError("No se pudo cargar el calendario laboral configurado.");
       return;
     }
 
@@ -364,13 +364,13 @@ export default function ReaperturaAprobarModal({
             }}
           >
             {cargandoHorarios
-              ? "Cargando horario laboral…"
+              ? "Cargando calendario laboral…"
               : `Dentro del horario laboral configurado. Plazo: ${plazoCalculado} día(s) hábil(es).`}
           </span>
 
           {fechaEntregaDia &&
             !cargandoHorarios &&
-            horarioDeFecha(horarios, fechaEntregaDia)?.activo && (
+            tramosDeFecha(horarios, fechaEntregaDia).length === 0 && (
               <span style={{ fontSize: 11, color: "var(--color-danger)" }}>
                 El día seleccionado no es laborable.
               </span>

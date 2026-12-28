@@ -221,6 +221,11 @@ def ejecutar_digest_diario_si_corresponde():
     ):
         return
 
+    from .services.calendario import es_dia_laborable
+
+    if not es_dia_laborable(ahora.date()):
+        return
+
     clave = f"digest_diario_enviado_{ahora.date().isoformat()}"
     if cache.get(clave):
         return

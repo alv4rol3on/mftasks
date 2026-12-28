@@ -6,9 +6,9 @@ import {
     esDiaLaborable,
     fechaHoraEnHorario,
     horasValidasParaFecha,
-    obtenerHorariosLaborales,
-    type HorarioLaboral,
-} from "@/lib/horariosLaborales";
+    obtenerCalendarioLaboral,
+    type CalendarioPorFecha,
+} from "@/lib/calendarioLaboral";
 import { EquipoInfo, EquipoMiembro, EquipoMiembroDetallado, Task } from "@/lib/types";
 import { useCatalogos } from "@/components/CatalogosProvider";
 import MultiSelectCheckbox from "@/components/ui/MultiSelectCheckbox";
@@ -68,7 +68,7 @@ export default function TaskIniciarForm({
     const { prioridades } = useCatalogos();
     const [miembros, setMiembros] = useState<EquipoMiembro[]>([]);
     const [prioridad, setPrioridad] = useState("");
-    const [horarios, setHorarios] = useState<HorarioLaboral[]>([]);
+    const [horarios, setHorarios] = useState<CalendarioPorFecha>({});
     const [cargandoHorarios, setCargandoHorarios] = useState(true);
     const [fechaInicioDia, setFechaInicioDia] = useState("");
     const [horaInicio, setHoraInicio] = useState("");
@@ -109,10 +109,13 @@ export default function TaskIniciarForm({
     }, [tarea.equipo]);
 
     useEffect(() => {
-        obtenerHorariosLaborales()
+        const hoy = new Date();
+        const hasta = new Date(hoy);
+        hasta.setDate(hasta.getDate() + 400);
+        obtenerCalendarioLaboral(aFechaInput(hoy), aFechaInput(hasta))
             .then(setHorarios)
             .catch((e: Error) =>
-                setError(`No se pudo cargar el horario laboral: ${e.message}`)
+                setError(`No se pudo cargar el calendario laboral: ${e.message}`)
             )
             .finally(() => setCargandoHorarios(false));
     }, []);
@@ -287,12 +290,12 @@ export default function TaskIniciarForm({
         }
 
         if (cargandoHorarios) {
-            setError("Espera a que se cargue el horario laboral.");
+            setError("Espera a que se cargue el calendario laboral.");
             return;
         }
 
-        if (horarios.length === 0) {
-            setError("No se pudo cargar el horario laboral configurado.");
+        if (Object.keys(horarios).length === 0) {
+            setError("No se pudo cargar el calendario laboral configurado.");
             return;
         }
 
@@ -457,7 +460,7 @@ export default function TaskIniciarForm({
                             horario laboral.
                         </small>
                         {fechaInicioDia &&
-                            horarios.length > 0 &&
+                            Object.keys(horarios).length > 0 &&
                             horasInicioDisponibles.length === 0 && (
                                 <small>El día seleccionado no es laborable.</small>
                             )}
@@ -508,7 +511,7 @@ export default function TaskIniciarForm({
                             laboral.
                         </small>
                         {fechaEntregaDia &&
-                            horarios.length > 0 &&
+                            Object.keys(horarios).length > 0 &&
                             horasEntregaDisponibles.length === 0 && (
                                 <small>El día seleccionado no es laborable.</small>
                             )}

@@ -14,7 +14,10 @@ def obtener_fecha_limite_aprobacion(tarea):
     from tasks.models import ConfiguracionAprobacion
     from tasks.services.tiempo_laboral import sumar_tiempo_laboral
 
-    horas = ConfiguracionAprobacion.obtener().horas_limite
+    horas = (
+        tarea.horas_limite_aprobacion_snapshot
+        or ConfiguracionAprobacion.obtener().horas_limite
+    )
 
     return sumar_tiempo_laboral(
         tarea.fecha_creacion,

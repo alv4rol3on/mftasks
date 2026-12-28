@@ -1,5 +1,5 @@
 import tempfile
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
@@ -22,15 +22,19 @@ from usuarios.models import (
     UserNivel,
 )
 
+from .pruebas_calendario import CalendarioTestMixin
 from .models import (
     AprobacionTarea,
+    CalendarioDia,
     ConfiguracionAprobacion,
     ConfiguracionCorreo,
-    HorarioLaboral,
+    Feriado,
     Prioridad,
     Subtarea,
     Tarea,
     TareaLog,
+    TipoDia,
+    TramoDia,
 )
 from .services.tiempo_laboral import (
     calcular_tiempo_bruto_tarea,
@@ -38,7 +42,6 @@ from .services.tiempo_laboral import (
     calcular_tiempo_planificado_tarea,
     calcular_tiempo_tomado_tarea,
     calcular_tiempo_util_tarea,
-    obtener_horarios_laborales,
     sumar_tiempo_laboral,
     validar_fecha_laboral,
 )
@@ -99,7 +102,7 @@ def _asignar_rol(user, nombre):
     return UserNivel.objects.get_or_create(usuario=user, nivel=nivel)
 
 
-class TareaFlujoTestCase(APITestCase):
+class TareaFlujoTestCase(CalendarioTestMixin, APITestCase):
 
     def setUp(self):
 
@@ -644,7 +647,7 @@ class TareaFlujoTestCase(APITestCase):
         )
 
 
-class TiempoLaboralTestCase(TestCase):
+class TiempoLaboralTestCase(CalendarioTestMixin, TestCase):
     """El horario laboral debe evaluarse en America/Lima (no UTC)."""
 
     lima = ZoneInfo("America/Lima")
@@ -705,13 +708,13 @@ class TiempoLaboralTestCase(TestCase):
         self.assertEqual(res, datetime(2026, 9, 19, 10, 0, tzinfo=self.lima))
 
 
-class TiempoTomadoReaperturaTestCase(TestCase):
+class TiempoTomadoReaperturaTestCase(CalendarioTestMixin, TestCase):
     """El tiempo tomado debe acumular los ciclos reales de trabajo."""
 
     lima = ZoneInfo("America/Lima")
 
     def setUp(self):
-        cache.delete("horarios_laborales")
+        cache.delete("calendario_laboral_overrides")
         self.lider = _crear_usuario("lider-tiempo@empresa.com")
         self.equipo = Equipo.objects.create(
             nombre="Equipo Tiempo",
@@ -719,7 +722,7 @@ class TiempoTomadoReaperturaTestCase(TestCase):
         )
 
     def tearDown(self):
-        cache.delete("horarios_laborales")
+        cache.delete("calendario_laboral_overrides")
 
     def _tarea(self, **kwargs):
         datos = {
@@ -920,29 +923,485 @@ class TiempoTomadoReaperturaTestCase(TestCase):
         )
 
 
-class HorarioConfigurableTestCase(TestCase):
+class HorarioConfigurableTestCase(CalendarioTestMixin, TestCase):
+    lima = ZoneInfo("America/Lima")
+
     def setUp(self):
-        cache.delete("horarios_laborales")
+        cache.delete("calendario_laboral_overrides")
 
     def tearDown(self):
-        cache.delete("horarios_laborales")
+        cache.delete("calendario_laboral_overrides")
 
-    def test_siete_dias_sembrados_y_cambio_en_bd_se_refleja(self):
-        cache.delete("horarios_laborales")
-        self.assertEqual(HorarioLaboral.objects.count(), 7)
+    def _tipo(self, nombre, tramos):
+        tipo = TipoDia.objects.create(nombre=nombre, color="#2563eb")
+        for orden, (inicio, fin) in enumerate(tramos):
+            TramoDia.objects.create(
+                tipo_dia=tipo,
+                hora_inicio=inicio,
+                hora_fin=fin,
+                orden=orden,
+            )
+        return tipo
 
-        horario = HorarioLaboral.objects.get(dia=0)
-        horario.activo = False
-        horario.save(update_fields=["activo"])
+    def test_cambio_en_bd_se_refleja_por_fecha(self):
+        cache.delete("calendario_laboral_overrides")
+        inicio = datetime(2026, 9, 14, 10, 0, tzinfo=self.lima)
+        fin = datetime(2026, 9, 14, 11, 0, tzinfo=self.lima)
+        self.assertEqual(calcular_tiempo_laboral(inicio, fin), timedelta(hours=1))
 
-        configurados = obtener_horarios_laborales()
-        self.assertFalse(configurados[0][0])
-        inicio = datetime(2026, 9, 14, 10, 0, tzinfo=ZoneInfo("America/Lima"))
-        fin = datetime(2026, 9, 14, 11, 0, tzinfo=ZoneInfo("America/Lima"))
+        tipo_no_laborable = self._tipo("Feriado prueba", [])
+        CalendarioDia.objects.update_or_create(
+            fecha=date(2026, 9, 14),
+            defaults={"tipo_dia": tipo_no_laborable},
+        )
         self.assertEqual(calcular_tiempo_laboral(inicio, fin), timedelta(0))
 
+    def test_dia_sin_configurar_no_es_laborable(self):
+        CalendarioDia.objects.filter(fecha=date(2026, 9, 15)).delete()
+        inicio = datetime(2026, 9, 15, 10, 0, tzinfo=self.lima)
+        fin = datetime(2026, 9, 15, 11, 0, tzinfo=self.lima)
+        self.assertEqual(calcular_tiempo_laboral(inicio, fin), timedelta(0))
+        self.assertEqual(validar_fecha_laboral(inicio), "El día seleccionado no es laborable.")
 
-class ReanudarSubtareaTestCase(APITestCase):
+    def test_tipo_con_multiples_tramos(self):
+        tipo = self._tipo(
+            "Jornada partida",
+            [(time(9, 0), time(13, 0)), (time(14, 0), time(18, 0))],
+        )
+        CalendarioDia.objects.update_or_create(
+            fecha=date(2026, 9, 16),
+            defaults={"tipo_dia": tipo},
+        )
+        inicio = datetime(2026, 9, 16, 8, 0, tzinfo=self.lima)
+        fin = datetime(2026, 9, 16, 19, 0, tzinfo=self.lima)
+        self.assertEqual(calcular_tiempo_laboral(inicio, fin), timedelta(hours=8))
+
+        almuerzo = datetime(2026, 9, 16, 13, 30, tzinfo=self.lima)
+        self.assertIn("09:00-13:00", validar_fecha_laboral(almuerzo) or "")
+        self.assertIsNone(
+            validar_fecha_laboral(datetime(2026, 9, 16, 15, 0, tzinfo=self.lima))
+        )
+
+
+class CalendarioLaboralApiTestCase(CalendarioTestMixin, APITestCase):
+    def setUp(self):
+        cache.delete("calendario_laboral_overrides")
+        self.admin = User.objects.create_user(
+            email="admin-calendario@empresa.com",
+            nombres="Admin",
+            apellidos="Calendario",
+            password="segura-123",
+            tipo_usuario="ADMINISTRADOR",
+        )
+        self.usuario = _crear_usuario("usuario-calendario@empresa.com")
+        self.client.force_authenticate(user=self.admin)
+
+    def tearDown(self):
+        cache.delete("calendario_laboral_overrides")
+
+    def test_admin_crea_edita_y_elimina_tipo_dia_con_tramos(self):
+        res = self.client.post(
+            "/api/tasks/tipos-dia/",
+            {
+                "nombre": "Jornada especial API",
+                "color": "#123456",
+                "orden": 5,
+                "activo": True,
+                "tramos": [
+                    {"hora_inicio": "09:00", "hora_fin": "13:00", "orden": 0},
+                    {"hora_inicio": "14:00", "hora_fin": "18:00", "orden": 1},
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+        self.assertTrue(res.data["es_laborable"])
+        self.assertEqual(len(res.data["tramos"]), 2)
+        tipo_id = res.data["id"]
+
+        res = self.client.patch(
+            f"/api/tasks/tipos-dia/{tipo_id}/",
+            {
+                "nombre": "Feriado API",
+                "tramos": [],
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.assertFalse(res.data["es_laborable"])
+        self.assertEqual(res.data["tramos"], [])
+
+        CalendarioDia.objects.update_or_create(
+            fecha=date(2026, 9, 14),
+            defaults={"tipo_dia": TipoDia.objects.get(id=tipo_id)},
+        )
+        res = self.client.delete(f"/api/tasks/tipos-dia/{tipo_id}/")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        TipoDia.objects.get(id=tipo_id).dias.all().delete()
+        res = self.client.delete(f"/api/tasks/tipos-dia/{tipo_id}/")
+        self.assertEqual(res.status_code, status.HTTP_204_NO_CONTENT)
+
+    def test_tipos_dia_rechaza_tramos_solapados(self):
+        res = self.client.post(
+            "/api/tasks/tipos-dia/",
+            {
+                "nombre": "Solapado",
+                "color": "#123456",
+                "tramos": [
+                    {"hora_inicio": "09:00", "hora_fin": "13:00"},
+                    {"hora_inicio": "12:00", "hora_fin": "18:00"},
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_usuario_normal_no_puede_crear_calendario(self):
+        self.client.force_authenticate(user=self.usuario)
+        res = self.client.post(
+            "/api/tasks/calendario-dias/",
+            {"fecha": "2026-09-20", "tipo_dia": TipoDia.objects.first().id},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_admin_asigna_y_limpia_dia_y_consulta_por_rango(self):
+        tipo = TipoDia.objects.create(nombre="Tipo rango", color="#abcdef")
+        TramoDia.objects.create(
+            tipo_dia=tipo,
+            hora_inicio=time(10, 0),
+            hora_fin=time(14, 0),
+            orden=0,
+        )
+        res = self.client.post(
+            "/api/tasks/calendario-dias/",
+            {"fecha": "2030-01-15", "tipo_dia": tipo.id, "nota": "Especial"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+        dia_id = res.data["id"]
+        self.assertEqual(
+            res.data["tipo_dia_detalle"]["tramos"][0]["hora_inicio"],
+            "10:00",
+        )
+
+        res = self.client.get(
+            "/api/tasks/calendario-dias/?desde=2030-01-15&hasta=2030-01-15"
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(res.data), 1)
+        self.assertEqual(res.data[0]["fecha"], "2030-01-15")
+
+        res = self.client.delete(f"/api/tasks/calendario-dias/{dia_id}/")
+        self.assertEqual(res.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(CalendarioDia.objects.filter(fecha=date(2030, 1, 15)).exists())
+
+
+class FeriadoYConfiguracionGeneralTestCase(CalendarioTestMixin, APITestCase):
+    lima = ZoneInfo("America/Lima")
+
+    def setUp(self):
+        cache.delete("calendario_laboral_overrides")
+        self.admin = User.objects.create_user(
+            email="admin-feriados@empresa.com",
+            nombres="Admin",
+            apellidos="Feriados",
+            password="segura-123",
+            tipo_usuario="ADMINISTRADOR",
+        )
+        self.usuario = _crear_usuario("usuario-feriados@empresa.com")
+        self.tipo_laborable = TipoDia.objects.create(
+            nombre="Laborable feriados test",
+            color="#2563eb",
+        )
+        TramoDia.objects.create(
+            tipo_dia=self.tipo_laborable,
+            hora_inicio=time(9, 0),
+            hora_fin=time(18, 0),
+            orden=0,
+        )
+        CalendarioDia.objects.update_or_create(
+            fecha=date(2026, 9, 14),
+            defaults={"tipo_dia": self.tipo_laborable},
+        )
+        self.client.force_authenticate(user=self.admin)
+
+    def tearDown(self):
+        cache.delete("calendario_laboral_overrides")
+
+    def test_feriado_tiene_prioridad_sobre_calendario(self):
+        inicio = datetime(2026, 9, 14, 10, 0, tzinfo=self.lima)
+        fin = datetime(2026, 9, 14, 11, 0, tzinfo=self.lima)
+        self.assertEqual(calcular_tiempo_laboral(inicio, fin), timedelta(hours=1))
+
+        feriado = Feriado.objects.create(
+            nombre="Feriado prioridad",
+            fecha=date(2026, 9, 14),
+        )
+        self.assertEqual(calcular_tiempo_laboral(inicio, fin), timedelta(0))
+        self.assertEqual(
+            validar_fecha_laboral(inicio),
+            "El día seleccionado no es laborable.",
+        )
+
+        res = self.client.get(
+            "/api/tasks/calendario-dias/efectivo/?desde=2026-09-14&hasta=2026-09-14"
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data, [])
+
+        feriado.delete()
+        self.assertEqual(calcular_tiempo_laboral(inicio, fin), timedelta(hours=1))
+
+    def test_feriado_fecha_duplicada_rechazado(self):
+        Feriado.objects.create(
+            nombre="Existente",
+            fecha=date(2026, 9, 15),
+        )
+        res = self.client.post(
+            "/api/tasks/feriados/",
+            {
+                "nombre": "Duplicado",
+                "fecha": "2026-09-15",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_crud_feriado_y_permisos(self):
+        res = self.client.post(
+            "/api/tasks/feriados/",
+            {
+                "nombre": "Feriado API",
+                "fecha": "2026-09-15",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+        self.assertEqual(res.data["fecha"], "2026-09-15")
+        feriado_id = res.data["id"]
+
+        self.client.force_authenticate(user=self.usuario)
+        res = self.client.get("/api/tasks/feriados/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        res = self.client.delete(f"/api/tasks/feriados/{feriado_id}/")
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+        self.client.force_authenticate(user=self.admin)
+        res = self.client.delete(f"/api/tasks/feriados/{feriado_id}/")
+        self.assertEqual(res.status_code, status.HTTP_204_NO_CONTENT)
+
+    def test_aplicar_masivo_por_rango_y_dias_semana(self):
+        otro_tipo = TipoDia.objects.create(
+            nombre="Otro tipo masivo",
+            color="#111111",
+        )
+        existente = CalendarioDia.objects.update_or_create(
+            fecha=date(2031, 1, 8),
+            defaults={"tipo_dia": otro_tipo},
+        )[0]
+        Feriado.objects.create(
+            nombre="Feriado masivo",
+            fecha=date(2031, 1, 9),
+        )
+
+        res = self.client.post(
+            "/api/tasks/calendario-dias/aplicar-masivo/",
+            {
+                "tipo_dia": self.tipo_laborable.id,
+                "fecha_inicio": "2031-01-06",
+                "fecha_fin": "2031-01-12",
+                "dias_semana": [0, 1, 2, 3, 4],
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.assertEqual(res.data["creados"], 3)
+        self.assertEqual(res.data["actualizados"], 1)
+        self.assertEqual(res.data["omitidos_feriados"], 1)
+        actualizado = CalendarioDia.objects.get(fecha=date(2031, 1, 8))
+        self.assertEqual(actualizado.id, existente.id)
+        self.assertEqual(actualizado.tipo_dia_id, self.tipo_laborable.id)
+        self.assertFalse(
+            CalendarioDia.objects.filter(fecha=date(2031, 1, 9)).exists()
+        )
+        for fecha in (date(2031, 1, 6), date(2031, 1, 7), date(2031, 1, 10)):
+            self.assertTrue(
+                CalendarioDia.objects.filter(
+                    fecha=fecha,
+                    tipo_dia=self.tipo_laborable,
+                ).exists()
+            )
+        self.assertFalse(
+            CalendarioDia.objects.filter(fecha=date(2031, 1, 11)).exists()
+        )
+        self.assertFalse(
+            CalendarioDia.objects.filter(fecha=date(2031, 1, 12)).exists()
+        )
+
+    def test_aplicar_masivo_fecha_especifica(self):
+        res = self.client.post(
+            "/api/tasks/calendario-dias/aplicar-masivo/",
+            {
+                "tipo_dia": self.tipo_laborable.id,
+                "fecha_especifica": "2032-03-10",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.assertEqual(res.data["creados"], 1)
+        self.assertTrue(
+            CalendarioDia.objects.filter(
+                fecha=date(2032, 3, 10),
+                tipo_dia=self.tipo_laborable,
+            ).exists()
+        )
+
+    def test_aplicar_masivo_recalcula_plazos_abiertos(self):
+        from .models import Tarea
+
+        equipo = Equipo.objects.create(
+            nombre="Equipo recalculo",
+            lider=self.admin,
+        )
+        tipo_no_laborable = TipoDia.objects.create(
+            nombre="No laborable recalculo",
+            color="#999999",
+        )
+        base = datetime(2026, 9, 14, 10, 0, tzinfo=self.lima)
+
+        tarea_aprobacion = Tarea.objects.create(
+            asunto="Aprobacion recalculo",
+            descripcion="d",
+            equipo=equipo,
+            estado=Tarea.Estado.EN_ESPERA_EQUIPO,
+        )
+        Tarea.objects.filter(pk=tarea_aprobacion.pk).update(
+            fecha_creacion=base,
+            horas_limite_aprobacion_snapshot=2,
+            fecha_limite_aprobacion=base + timedelta(hours=2),
+        )
+
+        tarea_confirmacion = Tarea.objects.create(
+            asunto="Confirmacion recalculo",
+            descripcion="d",
+            equipo=equipo,
+            estado=Tarea.Estado.EN_REVISION_FINAL,
+            confirmacion_cliente=Tarea.ConfirmacionCliente.PENDIENTE,
+            horas_confirmacion_snapshot=1,
+            fecha_solucion=base,
+        )
+        Tarea.objects.filter(pk=tarea_confirmacion.pk).update(
+            fecha_limite_confirmacion=base + timedelta(hours=1),
+        )
+
+        fecha_cerrada = datetime(2026, 9, 14, 12, 0, tzinfo=self.lima)
+        tarea_cerrada = Tarea.objects.create(
+            asunto="Cerrada recalculo",
+            descripcion="d",
+            equipo=equipo,
+            estado=Tarea.Estado.SOLUCIONADO,
+        )
+        Tarea.objects.filter(pk=tarea_cerrada.pk).update(
+            fecha_limite_aprobacion=fecha_cerrada,
+            fecha_limite_confirmacion=fecha_cerrada,
+        )
+
+        res = self.client.post(
+            "/api/tasks/calendario-dias/aplicar-masivo/",
+            {
+                "tipo_dia": tipo_no_laborable.id,
+                "fecha_especifica": "2026-09-14",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        self.assertEqual(res.data["actualizados"], 1)
+        self.assertEqual(res.data["tareas_recalculadas"], 2)
+
+        tarea_aprobacion.refresh_from_db()
+        tarea_confirmacion.refresh_from_db()
+        tarea_cerrada.refresh_from_db()
+
+        self.assertEqual(
+            tarea_aprobacion.fecha_limite_aprobacion,
+            datetime(2026, 9, 15, 11, 0, tzinfo=self.lima),
+        )
+        self.assertEqual(
+            tarea_confirmacion.fecha_limite_confirmacion,
+            datetime(2026, 9, 15, 10, 0, tzinfo=self.lima),
+        )
+        self.assertEqual(tarea_cerrada.fecha_limite_aprobacion, fecha_cerrada)
+        self.assertEqual(tarea_cerrada.fecha_limite_confirmacion, fecha_cerrada)
+
+    def test_aplicar_masivo_solo_admin(self):
+        self.client.force_authenticate(user=self.usuario)
+        res = self.client.post(
+            "/api/tasks/calendario-dias/aplicar-masivo/",
+            {
+                "tipo_dia": self.tipo_laborable.id,
+                "fecha_inicio": "2031-01-06",
+                "fecha_fin": "2031-01-06",
+                "dias_semana": [0],
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+
+class DigestDiarioCalendarioTestCase(CalendarioTestMixin, TestCase):
+    lima = ZoneInfo("America/Lima")
+
+    def setUp(self):
+        cache.delete("calendario_laboral_overrides")
+        cache.delete("digest_diario_enviado_2026-09-14")
+        self.config = ConfiguracionAprobacion.obtener()
+        self.config.hora_alerta_diaria = time(9, 0)
+        self.config.save()
+
+    def tearDown(self):
+        cache.delete("calendario_laboral_overrides")
+        cache.delete("digest_diario_enviado_2026-09-14")
+
+    def _dia(self, tipo):
+        CalendarioDia.objects.update_or_create(
+            fecha=date(2026, 9, 14),
+            defaults={"tipo_dia": tipo},
+        )
+
+    def test_digest_se_omite_en_dia_no_laborable(self):
+        from .scheduler import ejecutar_digest_diario_si_corresponde
+
+        no_laborable = TipoDia.objects.create(nombre="No laborable digest")
+        self._dia(no_laborable)
+        ahora = datetime(2026, 9, 14, 9, 0, tzinfo=self.lima)
+
+        with patch("tasks.scheduler.timezone.localtime", return_value=ahora), \
+                patch("tasks.scheduler.enviar_digest_miembros") as enviar:
+            ejecutar_digest_diario_si_corresponde()
+            enviar.assert_not_called()
+
+    def test_digest_se_envia_en_dia_laborable(self):
+        from .scheduler import ejecutar_digest_diario_si_corresponde
+
+        laborable = TipoDia.objects.create(nombre="Laborable digest", color="#123456")
+        TramoDia.objects.create(
+            tipo_dia=laborable,
+            hora_inicio=time(9, 0),
+            hora_fin=time(18, 0),
+            orden=0,
+        )
+        self._dia(laborable)
+        ahora = datetime(2026, 9, 14, 9, 0, tzinfo=self.lima)
+
+        with patch("tasks.scheduler.timezone.localtime", return_value=ahora), \
+                patch("tasks.scheduler.enviar_digest_miembros") as enviar:
+            ejecutar_digest_diario_si_corresponde()
+            enviar.assert_called_once()
+
+
+class ReanudarSubtareaTestCase(CalendarioTestMixin, APITestCase):
 
     def setUp(self):
         self.lider = _crear_usuario("lider-r@empresa.com")
@@ -1068,7 +1527,7 @@ class ReanudarSubtareaTestCase(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
 
 
-class LogsClienteTestCase(APITestCase):
+class LogsClienteTestCase(CalendarioTestMixin, APITestCase):
 
     def setUp(self):
         self.lider = _crear_usuario("lider-logs@empresa.com")
@@ -1131,7 +1590,7 @@ class LogsClienteTestCase(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
 
 
-class FueraDeTiempoContadorTestCase(APITestCase):
+class FueraDeTiempoContadorTestCase(CalendarioTestMixin, APITestCase):
     """Estado derivado 'FUERA DE TIEMPO': el contador sigue pasado el plan."""
 
     def setUp(self):
@@ -1223,7 +1682,7 @@ class FueraDeTiempoContadorTestCase(APITestCase):
         self.assertTrue(fila2["fuera_de_tiempo"])
 
 
-class TaskFiltrosTestCase(APITestCase):
+class TaskFiltrosTestCase(CalendarioTestMixin, APITestCase):
     """Filtrado en servidor del listado de tareas."""
 
     def setUp(self):
@@ -1405,7 +1864,7 @@ _MEDIA_TMP = tempfile.mkdtemp()
 
 
 @override_settings(MEDIA_ROOT=_MEDIA_TMP)
-class CrearSolicitudConAdjuntoTestCase(APITestCase):
+class CrearSolicitudConAdjuntoTestCase(CalendarioTestMixin, APITestCase):
     """El cliente crea una solicitud adjuntando un archivo (multipart)."""
 
     def setUp(self):
@@ -1597,7 +2056,7 @@ class CrearSolicitudConAdjuntoTestCase(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
 
 
-class NotificacionesDiariasTestCase(APITestCase):
+class NotificacionesDiariasTestCase(CalendarioTestMixin, APITestCase):
 
     def setUp(self):
         self.campana = Campana.objects.create(nombre="Camp N", codigo="CAMP_N")
@@ -1641,7 +2100,7 @@ class NotificacionesDiariasTestCase(APITestCase):
         self.assertIn("sublidern@empresa.com", destinatarios)
 
 
-class ContenidoCorreosTestCase(TestCase):
+class ContenidoCorreosTestCase(CalendarioTestMixin, TestCase):
     """Contenido y destinatarios de los correos."""
 
     def setUp(self):
@@ -1716,7 +2175,7 @@ class ContenidoCorreosTestCase(TestCase):
         self.assertNotIn("aprobadores de", html)
 
 
-class VisibilidadEquiposTestCase(APITestCase):
+class VisibilidadEquiposTestCase(CalendarioTestMixin, APITestCase):
     """Visibilidad: cada usuario ve solo los equipos donde es líder o integrante."""
 
     def setUp(self):
@@ -1789,7 +2248,7 @@ class VisibilidadEquiposTestCase(APITestCase):
         self.assertEqual(ids, {self.t_gtr.id})
 
 
-class AprobacionPorEquipoTestCase(APITestCase):
+class AprobacionPorEquipoTestCase(CalendarioTestMixin, APITestCase):
     """Fase de aprobadores del equipo -> revisión del líder."""
 
     def setUp(self):
@@ -2128,7 +2587,7 @@ class AprobacionPorEquipoTestCase(APITestCase):
         self.assertNotIn(self.tarea.id, {t["id"] for t in res.data})
 
 
-class TicketSecuencialTestCase(TestCase):
+class TicketSecuencialTestCase(CalendarioTestMixin, TestCase):
 
     def setUp(self):
         self.lider = _crear_usuario("lider-ticket@empresa.com")
@@ -2199,7 +2658,7 @@ class TicketSecuencialTestCase(TestCase):
             subtarea.full_clean()
 
 
-class CancelacionTareaTestCase(APITestCase):
+class CancelacionTareaTestCase(CalendarioTestMixin, APITestCase):
 
     def setUp(self):
         self.admin = _crear_usuario("admin-cancel@empresa.com")
@@ -2316,7 +2775,7 @@ class CancelacionTareaTestCase(APITestCase):
         self.assertIsNone(contador["tiempo_tomado_segundos"])
 
 
-class ContadorEstadosTerminalesTestCase(TestCase):
+class ContadorEstadosTerminalesTestCase(CalendarioTestMixin, TestCase):
     """Los contadores no deben seguir activos al cerrar tareas."""
 
     def setUp(self):
@@ -2415,7 +2874,7 @@ class ContadorEstadosTerminalesTestCase(TestCase):
         self.assertEqual(contador["segundos_restantes"], 0)
 
 
-class ConfiguracionAdjuntosYCorreoTestCase(APITestCase):
+class ConfiguracionAdjuntosYCorreoTestCase(CalendarioTestMixin, APITestCase):
 
     def setUp(self):
         self.admin = _crear_usuario("admin-config@empresa.com")
@@ -2606,7 +3065,7 @@ class ConfiguracionAdjuntosYCorreoTestCase(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
 
 
-class CatalogosTareaTestCase(APITestCase):
+class CatalogosTareaTestCase(CalendarioTestMixin, APITestCase):
 
     def setUp(self):
         self.user = _crear_usuario("catalogos@empresa.com")
@@ -2631,7 +3090,7 @@ class CatalogosTareaTestCase(APITestCase):
             {"BAJA", "MEDIA", "ALTA", "URGENTE"}.issubset(codigos)
         )
 
-class CentroSolicitudesSuperiorTestCase(APITestCase):
+class CentroSolicitudesSuperiorTestCase(CalendarioTestMixin, APITestCase):
 
     def setUp(self):
         self.campana = Campana.objects.create(

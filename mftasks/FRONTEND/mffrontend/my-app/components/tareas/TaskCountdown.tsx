@@ -4,7 +4,7 @@ import { formatearTiempo, segundosLaboralesEntre, colorContador } from "@/lib/ti
 import { useContador } from "./ContadoresProvider";
 import { useEffect, useState, useRef } from "react";
 import { apiFetch } from "@/lib/api";
-import { useHorarioLaboral } from "@/lib/horarioLaboral";
+import { useCalendarioLaboral } from "@/lib/horarioLaboral";
 
 interface TaskCountdownProps {
   tareaId: number;
@@ -51,7 +51,7 @@ export default function TaskCountdown({
 }: TaskCountdownProps) {
   const ctxData = useContador(tareaId);
   const conProvider = ctxData !== undefined;
-  const horario = useHorarioLaboral();
+  const horario = useCalendarioLaboral();
   const requiereContadorEnVivo = !estado || estado === "EN_DESARROLLO";
 
   // Fallback aislado (hooks siempre declarados): snapshot + interpolación sin drift.

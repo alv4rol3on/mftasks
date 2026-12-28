@@ -9,7 +9,8 @@ import {
   limpiarPersistenciaLegacy,
 } from "@/lib/persistencia";
 import { segundosLaboralesEntre } from "@/lib/tiempoLaboral";
-import { useHorarioLaboral, type HorarioSemanal } from "@/lib/horarioLaboral";
+import { useCalendarioLaboral } from "@/lib/horarioLaboral";
+import type { CalendarioPorFecha } from "@/lib/calendarioLaboral";
 
 export interface ContadorResponse {
   activo: boolean;
@@ -48,7 +49,7 @@ const VIS_DEBOUNCE_MS = 5000;
 function interpolate(
   snapshot: Snapshot,
   now: Date,
-  horario: HorarioSemanal
+  horario: CalendarioPorFecha
 ): ContadorResponse {
   const { raw } = snapshot;
   if (
@@ -114,7 +115,7 @@ export function ContadoresProvider({
   refreshKey?: string;
   children: React.ReactNode;
 }) {
-  const horario = useHorarioLaboral();
+  const horario = useCalendarioLaboral();
   // Snapshot autoritativo del servidor (persistido para sobrevivir remounts/cambio de pestaña)
   const usuarioId = useMemo(() => getUsuarioActual()?.id ?? null, []);
   const claveSnapshots = useMemo(

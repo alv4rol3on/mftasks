@@ -3,3 +3,15 @@
 CAMBIO ALTO
 - calendarios
 - solicitar pausar tarea por otra de mayor prioridad(debe aparecer tareas asignadas)
+
+
+
+queria hacer cambios para la administracion de horarios:
+- deseo usar django-bizcal para crear un calendario cada mes
+- en cada dia poder crear TIPO DE DIA donde configuro manualmente los dias por ejemplo:
+    dia laboral completo(configurado manualmente de 9am a 6pm)
+    medio dia laboral(configurado manualmente de 9am a 1pm)
+    feriado(configurado manualmente como dia no laboral)
+    domingo(configurado manualmente como dia no laboral)  
+- estos datos no deben ser fijos nunca en el codigo, ahora el calculo de tiempos como por ejemplo los contadores, notificacion diaria, etc, deben ser en base a esta configuracion
+- esta configuracion debe estar en administracion general apartado de horarios

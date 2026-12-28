@@ -1,62 +1,23 @@
-from datetime import datetime, time, timedelta
+from datetime import datetime, timedelta
 
 from django.utils import timezone
-from ..models import Subtarea, Tarea, TareaLog, HorarioLaboral
+from ..models import Subtarea, Tarea, TareaLog
 from typing import Optional
-from django.core.cache import cache
+
+from .calendario import (
+    contar_dias_habiles_calendario,
+    fecha_hora_en_tramos,
+    obtener_calendario_bizcal,
+    sumar_dias_habiles_calendario,
+    sumar_tiempo_laboral_bizcal,
+    tramos_para_fecha,
+    validar_fecha_laboral as _validar_fecha_laboral_calendario,
+)
 
 
 # ============================================================
-# CONFIGURACIÓN DINÁMICA DEL HORARIO LABORAL
+# CÁLCULOS DE TIEMPO LABORAL (CALENDARIO DINÁMICO)
 # ============================================================
-
-def asegurar_horarios_laborales():
-    """Garantiza que existan los siete días configurados en la base de datos."""
-    existentes = set(HorarioLaboral.objects.values_list("dia", flat=True))
-    for dia in range(7):
-        if dia not in existentes:
-            HorarioLaboral.objects.get_or_create(dia=dia)
-
-
-def obtener_horarios_laborales():
-    def cargar():
-        asegurar_horarios_laborales()
-        horarios = {}
-
-        registros = HorarioLaboral.objects.all().order_by("dia")
-
-        for registro in registros:
-            horarios[registro.dia] = (
-                registro.activo,
-                registro.hora_inicio,
-                registro.hora_fin,
-            )
-
-        return horarios
-
-    return cache.get_or_set(
-        "horarios_laborales",
-        cargar,
-        timeout=300,
-    )
-
-# ============================================================
-# FUNCIONES AUXILIARES
-# ============================================================
-
-def _jornada(fecha, incluye_sabado: bool, tzinfo):
-
-    horarios = obtener_horarios_laborales()
-
-    activo, hora_inicio, hora_fin = horarios[fecha.weekday()]
-
-    if not activo:
-        return None
-
-    return (
-        datetime.combine(fecha, hora_inicio, tzinfo=tzinfo),
-        datetime.combine(fecha, hora_fin, tzinfo=tzinfo),
-    )
 
 
 def obtener_inicio_efectivo_tarea(tarea: Tarea) -> Optional[datetime]:
@@ -136,26 +97,10 @@ def calcular_tiempo_laboral(
     inicio = timezone.localtime(inicio)
     fin = timezone.localtime(fin)
 
-    tzinfo = inicio.tzinfo
-
     # 'incluye_sabado' se mantiene por compatibilidad; ya no altera el cálculo.
-
-    total = timedelta(0)
-
-    fecha_actual = inicio.date()
-    fecha_final = fin.date()
-
-    while fecha_actual <= fecha_final:
-        jornada = _jornada(fecha_actual, bool(incluye_sabado), tzinfo)
-        if jornada is not None:
-            jornada_inicio, jornada_fin = jornada
-            inicio_real = max(inicio, jornada_inicio)
-            fin_real = min(fin, jornada_fin)
-            if inicio_real < fin_real:
-                total += fin_real - inicio_real
-        fecha_actual += timedelta(days=1)
-
-    return total
+    calendario = obtener_calendario_bizcal()
+    total = calendario.business_time_between(inicio, fin)
+    return total if total > timedelta(0) else timedelta(0)
 
 
 def sumar_tiempo_laboral(
@@ -169,83 +114,17 @@ def sumar_tiempo_laboral(
     """
     if not base or delta is None or delta <= timedelta(0):
         return base
-
-    if base.tzinfo is None:
-        base = timezone.make_aware(base, timezone.get_current_timezone())
-    base = timezone.localtime(base)
-    tzinfo = base.tzinfo
-
-    restante = delta
-    cursor = base
-    guard = 0
-    while restante > timedelta(0) and guard < 4000:
-        guard += 1
-        jornada = _jornada(cursor.date(), bool(incluye_sabado), tzinfo)
-        if jornada is not None:
-            j_ini, j_fin = jornada
-            if cursor < j_ini:
-                cursor = j_ini
-            if cursor < j_fin:
-                disponible = j_fin - cursor
-                if disponible >= restante:
-                    return cursor + restante
-                restante -= disponible
-                cursor = j_fin
-                continue
-        cursor = datetime.combine(
-            cursor.date() + timedelta(days=1), time(0, 0), tzinfo=tzinfo
-        )
-    return cursor
+    return sumar_tiempo_laboral_bizcal(base, delta)
 
 
 def sumar_dias_habiles(base: datetime, dias: int) -> datetime:
-    """Suma días hábiles (lunes a viernes) conservando la hora de `base`."""
-    if not base:
-        return base
-
-    if base.tzinfo is None:
-        base = timezone.make_aware(base, timezone.get_current_timezone())
-
-    base = timezone.localtime(base)
-    cursor = base
-    restantes = max(0, int(dias or 0))
-
-    while restantes > 0:
-        cursor += timedelta(days=1)
-        activo, _, _ = obtener_horarios_laborales()[cursor.weekday()]
-
-        if activo:
-            restantes -= 1
-
-    return cursor
+    """Suma días hábiles según el calendario configurado conservando la hora de `base`."""
+    return sumar_dias_habiles_calendario(base, dias)
 
 
 def contar_dias_habiles(desde: datetime, hasta: datetime) -> int:
     """Cuenta días laborables en el intervalo (desde, hasta]."""
-    if not desde or not hasta:
-        return 0
-
-    tz = timezone.get_current_timezone()
-
-    if desde.tzinfo is None:
-        desde = timezone.make_aware(desde, tz)
-    if hasta.tzinfo is None:
-        hasta = timezone.make_aware(hasta, tz)
-
-    desde = timezone.localtime(desde)
-    hasta = timezone.localtime(hasta)
-
-    cursor = desde
-    dias = 0
-
-    while cursor.date() < hasta.date():
-        cursor += timedelta(days=1)
-        activo, _, _ = obtener_horarios_laborales()[cursor.weekday()]
-
-        if activo:
-            dias += 1
-
-    return dias
+    return contar_dias_habiles_calendario(desde, hasta)
 
 
 def _merge_intervalos(intervalos: list) -> list:
@@ -639,80 +518,16 @@ def esta_en_jornada(
     incluye_sabado: bool = False,
     incluir_fin: bool = False,
 ) -> bool:
-    """Indica si el instante cae dentro de la jornada laboral configurada.
-
-    ``incluir_fin`` permite aceptar exactamente la hora de cierre (útil para
-    fechas de entrega, donde 18:00 sigue siendo una hora válida).
-    """
-
-    if fecha.tzinfo is None:
-        fecha = timezone.make_aware(
-            fecha,
-            timezone.get_current_timezone()
-        )
-
-    fecha = timezone.localtime(fecha)
-
-    horarios = obtener_horarios_laborales()
-
-    activo, hora_inicio, hora_fin = horarios[fecha.weekday()]
-
-    if not activo:
-        return False
-
-    hora_actual = fecha.time().replace(tzinfo=None)
-
-    if incluir_fin:
-        return hora_inicio <= hora_actual <= hora_fin
-
-    return hora_inicio <= hora_actual < hora_fin
-
-
-def obtener_jornada_fecha(fecha: datetime):
-    """Retorna (hora_inicio, hora_fin) de la jornada para la fecha dada."""
-    if fecha.tzinfo is None:
-        fecha = timezone.make_aware(
-            fecha,
-            timezone.get_current_timezone()
-        )
-
-    fecha = timezone.localtime(fecha)
-    activo, hora_inicio, hora_fin = obtener_horarios_laborales()[fecha.weekday()]
-
-    if not activo:
-        return None
-
-    return hora_inicio, hora_fin
+    """Indica si el instante cae dentro de la jornada configurada para esa fecha."""
+    return fecha_hora_en_tramos(fecha, incluir_fin=incluir_fin)
 
 
 def validar_fecha_laboral(
     fecha: datetime,
     incluir_fin: bool = False,
 ) -> Optional[str]:
-    """Valida que la fecha/hora esté dentro de la jornada configurada.
-
-    Retorna None si es válida o un mensaje de error legible.
-    """
-    jornada = obtener_jornada_fecha(fecha)
-
-    if jornada is None:
-        return "El día seleccionado no es laborable."
-
-    hora_inicio, hora_fin = jornada
-    hora_actual = timezone.localtime(fecha).time().replace(tzinfo=None)
-
-    if incluir_fin:
-        valida = hora_inicio <= hora_actual <= hora_fin
-    else:
-        valida = hora_inicio <= hora_actual < hora_fin
-
-    if not valida:
-        return (
-            "La hora debe estar dentro del horario laboral "
-            f"({hora_inicio.strftime('%H:%M')} - {hora_fin.strftime('%H:%M')})."
-        )
-
-    return None
+    """Valida que la fecha/hora esté dentro de los tramos configurados."""
+    return _validar_fecha_laboral_calendario(fecha, incluir_fin=incluir_fin)
 
 
 def calcular_tiempo_restante_tarea(

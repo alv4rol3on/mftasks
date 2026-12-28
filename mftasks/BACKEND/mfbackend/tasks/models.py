@@ -241,6 +241,14 @@ class Tarea(models.Model):
     plazo_reapertura_dias = models.PositiveSmallIntegerField(null=True, blank=True)
     motivo_rechazo_reapertura = models.TextField(blank=True)
 
+    horas_limite_aprobacion_snapshot = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Horas límite de aprobación vigentes al crear la solicitud. "
+            "Se usa para recalcular el plazo sin alterar su configuración original."
+        ),
+    )
     horas_confirmacion_snapshot = models.PositiveSmallIntegerField(
         null=True,
         blank=True,
@@ -347,6 +355,9 @@ class Tarea(models.Model):
         if self._state.adding:
             config = ConfiguracionAprobacion.obtener()
 
+            if self.horas_limite_aprobacion_snapshot is None:
+                self.horas_limite_aprobacion_snapshot = config.horas_limite
+
             if self.horas_confirmacion_snapshot is None:
                 self.horas_confirmacion_snapshot = config.horas_confirmacion
 
@@ -364,7 +375,10 @@ class Tarea(models.Model):
         ):
             from .services.tiempo_laboral import sumar_tiempo_laboral
 
-            horas = ConfiguracionAprobacion.obtener().horas_limite
+            horas = (
+                self.horas_limite_aprobacion_snapshot
+                or ConfiguracionAprobacion.obtener().horas_limite
+            )
 
             self.fecha_limite_aprobacion = sumar_tiempo_laboral(
                 timezone.now(),
@@ -834,70 +848,109 @@ class AprobacionTarea(models.Model):
     def __str__(self):
         return f"[{self.tarea_id}] {self.nivel} - {self.accion}"
 
-class HorarioLaboral(models.Model):
-
-    class DiaSemana(models.IntegerChoices):
-        LUNES = 0, "Lunes"
-        MARTES = 1, "Martes"
-        MIERCOLES = 2, "Miércoles"
-        JUEVES = 3, "Jueves"
-        VIERNES = 4, "Viernes"
-        SABADO = 5, "Sábado"
-        DOMINGO = 6, "Domingo"
-
-    dia = models.PositiveSmallIntegerField(
-        choices=DiaSemana.choices,
+class TipoDia(models.Model):
+    nombre = models.CharField(
+        max_length=100,
         unique=True,
-        verbose_name="Día de la semana",
+        verbose_name="Nombre del tipo de día",
     )
-
-    activo = models.BooleanField(
-        default=True,
-        verbose_name="Día laborable",
+    color = models.CharField(
+        max_length=7,
+        default="#64748b",
+        verbose_name="Color",
+        help_text="Color hexadecimal (#RRGGBB) para identificar el tipo en el calendario.",
     )
-
-    hora_inicio = models.TimeField(
-        default=time(9, 0),
-        verbose_name="Hora de inicio",
-    )
-
-    hora_fin = models.TimeField(
-        default=time(18, 0),
-        verbose_name="Hora de fin",
-    )
+    orden = models.PositiveSmallIntegerField(default=0)
+    activo = models.BooleanField(default=True)
 
     class Meta:
-        ordering = ["dia"]
-        verbose_name = "Horario laboral"
-        verbose_name_plural = "Horarios laborales"
+        ordering = ["orden", "nombre"]
+        verbose_name = "Tipo de día"
+        verbose_name_plural = "Tipos de día"
+
+    @property
+    def es_laborable(self):
+        return self.tramos.exists()
+
+    def __str__(self):
+        return self.nombre
+
+
+class TramoDia(models.Model):
+    tipo_dia = models.ForeignKey(
+        TipoDia,
+        on_delete=models.CASCADE,
+        related_name="tramos",
+    )
+    hora_inicio = models.TimeField(verbose_name="Hora de inicio")
+    hora_fin = models.TimeField(verbose_name="Hora de fin")
+    orden = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["orden", "hora_inicio"]
+        verbose_name = "Tramo horario"
+        verbose_name_plural = "Tramos horarios"
 
     def clean(self):
         super().clean()
-
-        if self.activo and self.hora_inicio >= self.hora_fin:
+        if self.hora_inicio and self.hora_fin and self.hora_inicio >= self.hora_fin:
             raise ValidationError({
-                "hora_fin": "La hora de fin debe ser posterior a la hora de inicio."
+                "hora_fin": "La hora de fin debe ser posterior a la hora de inicio.",
             })
 
     def __str__(self):
-        if not self.activo:
-            return f"{self.get_dia_display()} - No laborable"
-
         return (
-            f"{self.get_dia_display()} "
-            f"({self.hora_inicio.strftime('%H:%M')} - "
-            f"{self.hora_fin.strftime('%H:%M')})"
+            f"{self.tipo_dia.nombre} "
+            f"{self.hora_inicio.strftime('%H:%M')}-{self.hora_fin.strftime('%H:%M')}"
         )
+
+
+class CalendarioDia(models.Model):
+    fecha = models.DateField(unique=True, verbose_name="Fecha")
+    tipo_dia = models.ForeignKey(
+        TipoDia,
+        on_delete=models.PROTECT,
+        related_name="dias",
+        verbose_name="Tipo de día",
+    )
+    nota = models.CharField(max_length=255, blank=True, default="")
+    actualizado = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["fecha"]
+        verbose_name = "Día del calendario"
+        verbose_name_plural = "Días del calendario"
+
+    def __str__(self):
+        return f"{self.fecha.isoformat()} - {self.tipo_dia.nombre}"
+
+
+class Feriado(models.Model):
+    nombre = models.CharField(max_length=150, verbose_name="Nombre del feriado")
+    fecha = models.DateField(unique=True, verbose_name="Fecha")
+    actualizado = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["fecha", "nombre"]
+        verbose_name = "Feriado"
+        verbose_name_plural = "Feriados"
+
+    def __str__(self):
+        return f"{self.nombre} ({self.fecha.isoformat()})"
+
 
 from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 
 
-@receiver([post_save, post_delete], sender=HorarioLaboral)
-def _invalidar_cache_horarios_laborales(sender, instance, **kwargs):
+@receiver([post_save, post_delete], sender=TipoDia)
+@receiver([post_save, post_delete], sender=TramoDia)
+@receiver([post_save, post_delete], sender=CalendarioDia)
+@receiver([post_save, post_delete], sender=Feriado)
+def _invalidar_cache_calendario_laboral(sender, instance, **kwargs):
     from django.core.cache import cache
 
-    cache.delete("horarios_laborales")
+    cache.delete("calendario_laboral_overrides")
 
 
 class ConfiguracionAprobacion(models.Model):

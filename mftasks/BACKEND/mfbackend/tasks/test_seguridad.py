@@ -12,6 +12,8 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from .pruebas_calendario import CalendarioTestMixin
+
 from entidades.models import Campana, SubCampana
 from usuarios.models import (
     Equipo,
@@ -37,7 +39,7 @@ def _crear_usuario(email, nombres="X", apellidos="Y", **extra):
     )
 
 
-class _BaseTareas(APITestCase):
+class _BaseTareas(CalendarioTestMixin, APITestCase):
     def setUp(self):
         self.admin = _crear_usuario(
             "admin-seg@empresa.com",
@@ -291,7 +293,7 @@ class CuotaImagenesTestCase(_BaseTareas):
             segunda.status_code, status.HTTP_400_BAD_REQUEST, segunda.data
         )
 
-class DetalleTareaSoloEquipoTestCase(APITestCase):
+class DetalleTareaSoloEquipoTestCase(CalendarioTestMixin, APITestCase):
 
     def setUp(self):
         self.admin = _crear_usuario(
@@ -350,7 +352,7 @@ class DetalleTareaSoloEquipoTestCase(APITestCase):
         res = self.client.get(reverse("task-logs", args=[self.tarea.id]))
         self.assertEqual(res.status_code, status.HTTP_200_OK)
 
-class TareasSoloEquipoPropioTestCase(APITestCase):
+class TareasSoloEquipoPropioTestCase(CalendarioTestMixin, APITestCase):
 
     def setUp(self):
         self.campana = Campana.objects.create(
