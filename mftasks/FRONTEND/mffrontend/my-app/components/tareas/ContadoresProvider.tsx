@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useLayoutEffect } from "react";
 import { apiFetch } from "@/lib/api";
 import { getUsuarioActual } from "@/lib/auth";
 import {
@@ -127,10 +127,26 @@ export function ContadoresProvider({
   );
   const [hidratado, setHidratado] = useState(false);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
-  const idsRef = useRef<number[]>(ids);
+  // La identidad/orden del array `ids` no debe reiniciar los efectos.
+  // Normalizamos para que reordenar las filas no provoque un nuevo ciclo de polling.
+  const idsUnicos = useMemo(
+    () => Array.from(new Set(ids)).sort((a, b) => a - b),
+    [ids]
+  );
+  const idsKey = idsUnicos.join(",");
+  const idsRef = useRef<number[]>(idsUnicos);
   const snapMapRef = useRef<Map<number, Snapshot | null>>(snapMap);
   const lastFetchRef = useRef<number>(0);
+  // Versión independiente por tarea: una respuesta antigua nunca pisa
+  // una consulta que se inició después para esa misma tarea.
+  const requestVersionRef = useRef<Map<number, number>>(new Map());
   const primeraRefreshRef = useRef<boolean>(true);
+
+  // Actualizar antes de pintar para que respuestas pendientes no inserten
+  // tareas que ya salieron de la vista.
+  useLayoutEffect(() => {
+    idsRef.current = idsUnicos;
+  }, [idsKey]);
 
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
@@ -139,10 +155,6 @@ export function ContadoresProvider({
     setHidratado(true);
   }, [claveSnapshots]);
   /* eslint-enable react-hooks/set-state-in-effect */
-
-  useEffect(() => {
-    idsRef.current = ids;
-  }, [ids]);
 
   useEffect(() => {
     snapMapRef.current = snapMap;
@@ -159,37 +171,49 @@ export function ContadoresProvider({
   );
 
   const cargarBatch = useCallback(async () => {
-    if (idsRef.current.length === 0) {
-      setSnapMap(new Map());
+    const idsSolicitados = [...idsRef.current];
+    if (idsSolicitados.length === 0) {
+      setSnapMap((prev) => (prev.size === 0 ? prev : new Map()));
       return;
     }
+
     lastFetchRef.current = Date.now();
     const results = await Promise.all(
-      idsRef.current.map(async (id) => {
+      idsSolicitados.map(async (id) => {
+        const version = (requestVersionRef.current.get(id) ?? 0) + 1;
+        requestVersionRef.current.set(id, version);
         try {
           const data = await apiFetch<ContadorResponse>(`/api/tasks/tasks/${id}/contador/`);
-          return [id, data] as const;
+          return { id, version, data } as const;
         } catch {
-          return [id, null] as const;
+          return { id, version, data: null } as const;
         }
       })
     );
+
     setSnapMap((prev) => {
       const next = new Map(prev);
-      for (const [id, data] of results) {
+      for (const { id, version, data } of results) {
+        // Ignorar respuesta si la tarea dejó de estar visible o si ya se
+        // inició una petición más reciente para ella.
         if (!idsRef.current.includes(id)) continue;
-        if (data === null) {
-          // Descartar snapshots obsoletos: evita que un contador activo
-          // siga corriendo cuando la tarea ya terminó o el endpoint falla.
-          next.delete(id);
-        } else {
-          next.set(id, {
-            raw: data,
-            serverAhora: data.servidor_ahora ? new Date(data.servidor_ahora) : new Date(),
-          });
-        }
+        if (requestVersionRef.current.get(id) !== version) continue;
+
+        // Un error temporal no significa que el snapshot sea inválido.
+        // Conservamos el último valor conocido y evitamos que el contador
+        // desaparezca/reinicie por un fallo de red.
+        if (data === null) continue;
+
+        const serverAhora = data.servidor_ahora
+          ? new Date(data.servidor_ahora)
+          : new Date();
+        if (Number.isNaN(serverAhora.getTime())) continue;
+
+        next.set(id, { raw: data, serverAhora });
       }
-      for (const k of Array.from(next.keys())) if (!idsRef.current.includes(k)) next.delete(k);
+      for (const k of Array.from(next.keys())) {
+        if (!idsRef.current.includes(k)) next.delete(k);
+      }
       return next;
     });
   }, []);
@@ -201,17 +225,16 @@ export function ContadoresProvider({
     let poll: ReturnType<typeof setInterval> | null = null;
 
     const doCargar = async () => {
-      if (cancelled) return;
+      if (cancelled || idsRef.current.length === 0) return;
       if (Date.now() - lastFetchRef.current < 2000) return;
       await cargarBatch();
     };
 
-    if (ids.length === 0) {
+    if (idsRef.current.length === 0) {
       // Sin IDs no debe existir polling ni peticiones de contador.
       void cargarBatch();
     } else {
-      // Refrescar de inmediato al montar/cambiar de página: evita mostrar
-      // snapshots persistidos de tareas que ya finalizaron.
+      // Consulta inmediata al cambiar el conjunto de tareas visibles.
       lastFetchRef.current = 0;
       void doCargar();
       poll = setInterval(doCargar, POLL_MS);
@@ -220,7 +243,7 @@ export function ContadoresProvider({
     const onVis = () => {
       if (document.visibilityState !== "visible") return;
       if (Date.now() - lastFetchRef.current < VIS_DEBOUNCE_MS) return;
-      doCargar();
+      void doCargar();
     };
     document.addEventListener("visibilitychange", onVis);
 
@@ -229,7 +252,7 @@ export function ContadoresProvider({
       if (poll) clearInterval(poll);
       document.removeEventListener("visibilitychange", onVis);
     };
-  }, [ids, cargarBatch, hidratado]);
+  }, [idsKey, cargarBatch, hidratado]);
 
   // Refresco inmediato cuando cambian los datos (pausar/reanudar/completar, etc.)
   useEffect(() => {
@@ -255,12 +278,13 @@ export function ContadoresProvider({
   const displayMap = useMemo(() => {
     const now = new Date(nowTick);
     const next = new Map<number, ContadorResponse | null>();
-    for (const id of ids) {
+    const idsActuales = idsKey ? idsKey.split(",").map(Number) : [];
+    for (const id of idsActuales) {
       const s = snapMap.get(id);
       next.set(id, s ? interpolate(s, now, horario) : null);
     }
     return next;
-  }, [snapMap, nowTick, ids, horario]);
+  }, [snapMap, nowTick, idsKey, horario]);
 
   return <ContadoresContext.Provider value={displayMap}>{children}</ContadoresContext.Provider>;
 }

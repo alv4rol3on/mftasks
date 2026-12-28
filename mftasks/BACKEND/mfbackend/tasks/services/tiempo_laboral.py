@@ -145,21 +145,77 @@ def _merge_intervalos(intervalos: list) -> list:
     return merged
 
 
+def _restar_intervalos(intervalos: list, exclusiones: list) -> list:
+    """Resta períodos de pausa a intervalos de trabajo sin alterar el historial."""
+    resultado = []
+    exclusiones = _merge_intervalos(exclusiones)
+    for inicio, fin in _merge_intervalos(intervalos):
+        cursor = inicio
+        for pausa_inicio, pausa_fin in exclusiones:
+            if pausa_fin <= cursor:
+                continue
+            if pausa_inicio >= fin:
+                break
+            if pausa_inicio > cursor:
+                resultado.append((cursor, min(pausa_inicio, fin)))
+            cursor = max(cursor, pausa_fin)
+            if cursor >= fin:
+                break
+        if cursor < fin:
+            resultado.append((cursor, fin))
+    return resultado
+
+
 # ============================================================
 # OBTENER PERÍODOS DE STAND_BY DE UNA TAREA
 # ============================================================
+
+def _periodos_standby_de_logs(logs, hasta: datetime, incluir_sin_exclusion: bool = False) -> list:
+    """Reconstruye intervalos de standby de una secuencia ordenada de logs."""
+    intervalos = []
+    inicio_standby = None
+    for log in logs:
+        if log.tipo_evento == TareaLog.TipoEvento.STANDBY_INICIO:
+            if inicio_standby is None:
+                inicio_standby = log.fecha
+        elif log.tipo_evento == TareaLog.TipoEvento.STANDBY_FIN and inicio_standby is not None:
+            fin_standby = log.fecha
+            excluir = incluir_sin_exclusion or getattr(log, "standby_excluido", True)
+            if fin_standby > inicio_standby and excluir:
+                intervalos.append((inicio_standby, fin_standby))
+            inicio_standby = None
+    if inicio_standby is not None and hasta > inicio_standby:
+        intervalos.append((inicio_standby, hasta))
+    return intervalos
+
+
+def obtener_periodos_standby_globales(
+    tarea: Tarea,
+    hasta: Optional[datetime] = None,
+) -> list:
+    """Pausas registradas a nivel tarea; detienen el tiempo de todas las subtareas."""
+    hasta = hasta or timezone.now()
+    logs = list(
+        TareaLog.objects.filter(
+            tarea=tarea,
+            subtarea__isnull=True,
+            tipo_evento__in=[
+                TareaLog.TipoEvento.STANDBY_INICIO,
+                TareaLog.TipoEvento.STANDBY_FIN,
+            ],
+        ).order_by("fecha", "id")
+    )
+    return _merge_intervalos(_periodos_standby_de_logs(
+        logs, hasta, incluir_sin_exclusion=True
+    ))
+
 
 def obtener_periodos_standby(
     tarea: Tarea,
     hasta: Optional[datetime] = None
 ):
-    """
-    Intervalos de standby de la tarea (unión de los de sus subtareas) que SÍ
-    deben excluirse del contador. Los períodos ya decididos al reanudar
-    (standby_excluido=False) no se excluyen: su efecto va en la fecha de entrega.
-    """
+    """Unión de pausas globales y pausas individuales que deban excluirse."""
     hasta = hasta or timezone.now()
-
     logs = (
         TareaLog.objects
         .filter(
@@ -170,29 +226,17 @@ def obtener_periodos_standby(
                 TareaLog.TipoEvento.STANDBY_FIN,
             ],
         )
-        .order_by("fecha", "id")
+        .order_by("subtarea_id", "fecha", "id")
     )
-
     por_subtarea: dict = {}
     for log in logs:
         por_subtarea.setdefault(log.subtarea_id, []).append(log)
 
-    intervalos = []
+    intervalos = list(obtener_periodos_standby_globales(tarea, hasta=hasta))
     for sub_logs in por_subtarea.values():
-        inicio_standby = None
-        for log in sub_logs:
-            if log.tipo_evento == TareaLog.TipoEvento.STANDBY_INICIO:
-                if inicio_standby is None:
-                    inicio_standby = log.fecha
-            elif log.tipo_evento == TareaLog.TipoEvento.STANDBY_FIN:
-                if inicio_standby is not None:
-                    fin_standby = log.fecha
-                    if fin_standby > inicio_standby and getattr(log, "standby_excluido", True):
-                        intervalos.append((inicio_standby, fin_standby))
-                    inicio_standby = None
-        if inicio_standby is not None and hasta > inicio_standby:
-            intervalos.append((inicio_standby, hasta))
-
+        intervalos.extend(_periodos_standby_de_logs(
+            sub_logs, hasta, incluir_sin_exclusion=False
+        ))
     return _merge_intervalos(intervalos)
 
 
@@ -321,6 +365,14 @@ def _segmentos_de_logs_subtarea(subtarea, logs, hasta: datetime) -> list:
             if log.fecha > abierto:
                 segmentos.append((abierto, log.fecha))
             abierto = None
+        elif (
+            tipo == TareaLog.TipoEvento.CAMBIO_ESTADO
+            and getattr(log, "estado_nuevo", None) == "INACTIVO"
+            and abierto is not None
+        ):
+            if log.fecha > abierto:
+                segmentos.append((abierto, log.fecha))
+            abierto = None
     if abierto is not None:
         fin_abierto = None
         if getattr(subtarea, "estado", None) == "EN_DESARROLLO":
@@ -345,7 +397,12 @@ def obtener_segmentos_desarrollo_subtarea(subtarea, hasta: Optional[datetime] = 
         )
     except Exception:
         logs = []
-    return _segmentos_de_logs_subtarea(subtarea, logs, hasta)
+    segmentos = _segmentos_de_logs_subtarea(subtarea, logs, hasta)
+    tarea = getattr(subtarea, "tarea", None)
+    if tarea is not None:
+        pausas_globales = obtener_periodos_standby_globales(tarea, hasta=hasta)
+        segmentos = _restar_intervalos(segmentos, pausas_globales)
+    return segmentos
 
 
 # TIEMPO ÚTIL SUBTAREA
@@ -420,7 +477,9 @@ def obtener_segmentos_desarrollo_tarea(
         if inicio < fin:
             recortados.append((inicio, fin))
 
-    return _merge_intervalos(recortados)
+    intervalos_unidos = _merge_intervalos(recortados)
+    pausas_globales = obtener_periodos_standby_globales(tarea, hasta=hasta)
+    return _restar_intervalos(intervalos_unidos, pausas_globales)
 
 
 def _tarea_tiene_logs_desarrollo(tarea: Tarea) -> bool:

@@ -231,6 +231,7 @@ export default function EditarUsuarioModal({
           type="email"
           placeholder="Correo electrónico *"
           value={form.email}
+          disabled
           onChange={(e) => setForm({ ...form, email: e.target.value })}
         />
 

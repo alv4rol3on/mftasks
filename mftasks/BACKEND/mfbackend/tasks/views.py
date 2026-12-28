@@ -3163,6 +3163,16 @@ class TaskViewSet(viewsets.ModelViewSet):
             estado_anterior="INACTIVO", estado_nuevo=subtarea.estado,
             detalle=f"Subtarea reactivada por {request.user.nombres} {request.user.apellidos}",
         )
+        if subtarea.estado == Subtarea.Estado.EN_DESARROLLO:
+            registrar_log(
+                tarea=tarea,
+                subtarea=subtarea,
+                usuario=request.user,
+                tipo_evento=TareaLog.TipoEvento.INICIO,
+                estado_anterior="INACTIVO",
+                estado_nuevo=subtarea.estado,
+                detalle="Subtarea reactivada: nuevo intervalo de desarrollo.",
+            )
         _recalcular_progreso_tarea(tarea)
         # si tarea estaba finalizada y ahora hay activa no solucionada, reabrir
         if tarea.estado in Tarea.ESTADOS_FINALIZADOS:

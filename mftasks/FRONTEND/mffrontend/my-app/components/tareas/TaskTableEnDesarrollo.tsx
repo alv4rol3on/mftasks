@@ -273,12 +273,15 @@ export default function TaskTableEnDesarrollo({
   const refreshKey = useMemo(
     () =>
       tareasVisibles
-        .map(
-          (t) =>
-            `${t.id}:${t.estado}:${t.progreso}:${t.fecha_entrega_aproximada ?? ""}:${(t.subtareas ?? [])
-              .map((s) => `${s.id}:${s.estado}`)
-              .join(",")}`
-        )
+        .map((t) => {
+          const subtareasKey = [...(t.subtareas ?? [])]
+            .sort((a, b) => a.id - b.id)
+            .map((s) => `${s.id}:${s.estado}`)
+            .join(",");
+
+          return `${t.id}:${t.estado}:${t.progreso}:${t.fecha_entrega_aproximada ?? ""}:${subtareasKey}`;
+        })
+        .sort()
         .join("|"),
     [tareasVisibles]
   );

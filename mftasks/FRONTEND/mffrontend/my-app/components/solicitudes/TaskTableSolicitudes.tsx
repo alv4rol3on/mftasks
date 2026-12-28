@@ -111,7 +111,6 @@ export default function TaskTableSolicitudes({
 
                 <div className={styles.taskSubject}>
                   <span>{tarea.subcampana_nombre} - {tarea.asunto}</span>
-                  <PrioridadBadge prioridad={tarea.prioridad} compact />
                   {tarea.estado === "REAPERTURA_PENDIENTE" && (
                     <TaskStatusBadge estado={tarea.estado} compact />
                   )}
