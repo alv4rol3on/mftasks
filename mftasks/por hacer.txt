@@ -3,9 +3,29 @@
 CAMBIO ALTO
 - solicitar pausar tarea por otra de mayor prioridad(debe aparecer tareas asignadas)
 
+- Icono de sistema que al hacer clic muestra algun cambio global por parte del administrador
+por ejemplo hora de correos diarios, nuevo horario, etc.
 
-- el tiempo laboral utilizado debe ser desde la hora de inicio aproximado hasta que acaba todas las subtareas(restando el tiempo laboral que se estuvo en standby en horario laboral)
-- arreglar el contador, hay veces donde esta reiniciandose al refrescar la pagina, mover las subtareas, o cada cierta cantidad de segundos
-suele suceder más cuando la solicitud fue reabierta asi que mejor debemos mapear cada reapertura y su fecha de inicio y entrega 
-- sistema de hilos para las reaperturas, deja de contar la solicitud cerrada pero abre un tipo de solicitud llamada REAPERTURA que 
-conecta con el id de la solicitud principal, a la cual se le otorga nuevas subtareas o hereda otras ya sea de la principal o de otras reaperturas, se le otorga una fecha de inicio y fin propia
+
+CAMBIO EN LA REAPERTURA:
++ Cuando una solicitud fue rechazada:
+    - Puedes buscarla en las solciitudes cerradas y darle a los (...) y aparecer
+        una opcion llamada "volver a solicitar" donde abre el modal de crear solicitud
+        y escribe tal cual los detalles que se enviaron la primera vez pero permitiendome
+        darle clic a enviar ya que antes deseo hacer posibles cambios antes de enviar la solciitudes
+    - Esto no cuenta como reapertura sino como nueva solicitud
+
++ Cuando una solicitud fue solucionada:
+    - Similar al ejemplo anterior, se da clic a los (...) y la opcion "crear reapertura"
+    - Al dar clic en reapertura se abre el modal del motivo
+    - Una vez enviado el motivo se crea una nueva solicitud con el asunto "REAPERTURA [codigo de la solicitud original] - [nombre del asunto original]"
+    - las solicitudes de tipo reapertura pertenecen a la tabla reaperturas donde hace referencia al codigo del original, en lugar de descripcion tienen motivo_reapertura y se puede adjuntar imagen
+    - similar a las solicitudes, estas tambien tienen subtareas, fecha de inicio y fin, aprobador y estados como aprobado, en desarrollo, stand by, solucionado, etc
+    - En caso una reapertura haya sido creada, puede buscarse desde la solicitud original pestaña reaperturas(la pestaña solo aparece si hay minimo una reapertura)
+
+
+
+NUEVA APARIENCIA EN /tareas:
+    - El contenido ya sea de la barra izquierda o de la solicitud a su derecha debe ser scrolleable
+    - los filtros deben ser desplegables y deben estar debajo del texto de Solicitudes cerradas
+        , Solicitudes en desarrollo

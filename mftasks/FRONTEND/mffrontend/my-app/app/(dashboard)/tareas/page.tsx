@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import TaskTableEnDesarrollo from "@/components/tareas/TaskTableEnDesarrollo";
+import type { ReactNode } from "react";
 import TaskFilters from "@/components/tareas/TaskFilters";
 import Tabs from "@/components/ui/Tabs";
 import { useTasksWebSocket } from "@/app/providers/TasksWebSocketProvider";
@@ -9,6 +9,8 @@ import { useTareas } from "./hooks/useTareas";
 import { rangoFechasPorDefecto } from "./utils/tareasFilters";
 import { estadoIgnoraRangoFechas } from "@/lib/services/tareasService";
 import { getUsuarioActual } from "@/lib/auth";
+import type { Task } from "@/lib/types";
+import { crearSegmentoTarea } from "@/lib/tareaUrl";
 import {
   clavePersistencia,
   guardarJson,
@@ -26,6 +28,250 @@ import {
 } from "@/lib/estadosTarea";
 import type { EstadoFiltro, FiltrosTareas } from "@/lib/services/tareasService";
 import styles from "./Tareas.module.css";
+
+const fmtFechaBandeja = new Intl.DateTimeFormat("es-PE", {
+  timeZone: "America/Lima",
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+function formatearFechaBandeja(fecha: string | null | undefined): string {
+  if (!fecha) return "-";
+  const valor = new Date(fecha);
+  return Number.isNaN(valor.getTime()) ? "-" : fmtFechaBandeja.format(valor).replace(",", "");
+}
+
+function OutlookTareas({
+  tareas,
+  titulo,
+  cargando = false,
+  error,
+  onReintentar,
+  seleccionId,
+  onSeleccionChange,
+  filtros,
+}: {
+  tareas: Task[];
+  titulo: string;
+  cargando?: boolean;
+  error?: string | null;
+  onReintentar?: () => void;
+  seleccionId: number | null;
+  onSeleccionChange: (id: number) => void;
+  filtros?: ReactNode;
+}) {
+  const [busquedaLocal, setBusquedaLocal] = useState("");
+  const [mostrarDetalleMovil, setMostrarDetalleMovil] = useState(false);
+
+  const tareasFiltradas = useMemo(() => {
+    const termino = busquedaLocal.trim().toLocaleLowerCase("es");
+    return [...tareas]
+      .filter((tarea) => {
+        if (!termino) return true;
+        return [
+          tarea.asunto,
+          tarea.ticket,
+          tarea.solicitante_nombre,
+          tarea.equipo_nombre,
+          tarea.campana_nombre,
+          tarea.subcampana_nombre,
+        ].some((valor) => String(valor ?? "").toLocaleLowerCase("es").includes(termino));
+      })
+      .sort((a, b) => new Date(b.fecha_creacion).getTime() - new Date(a.fecha_creacion).getTime());
+  }, [tareas, busquedaLocal]);
+
+  const tareaSeleccionada =
+    tareasFiltradas.find((tarea) => tarea.id === seleccionId) ??
+    tareasFiltradas[0] ??
+    null;
+
+  const progreso = tareaSeleccionada
+    ? Math.max(0, Math.min(100, Math.round(Number(tareaSeleccionada.progreso) || 0)))
+    : 0;
+  const subtareasActivas = (tareaSeleccionada?.subtareas ?? []).filter((subtarea) => subtarea.activo !== false);
+  const subtareasCompletadas = subtareasActivas.filter((subtarea) => subtarea.estado === "SOLUCIONADO").length;
+
+  return (
+    <section className={styles.outlookSection} aria-label={titulo}>
+      <div className={`${styles.outlookLayout} ${mostrarDetalleMovil ? styles.outlookMobileDetailOpen : ""}`}>
+        <aside className={styles.outlookList} aria-label={`Lista de ${titulo.toLowerCase()}`}>
+          <div className={styles.outlookListHeader}>
+            <strong>{titulo}</strong>
+            <span>{tareasFiltradas.length} {tareasFiltradas.length === 1 ? "solicitud" : "solicitudes"}</span>
+          </div>
+
+          {filtros}
+
+          <label className={styles.outlookSearch}>
+            <span className={styles.srOnly}>Buscar en esta bandeja</span>
+            <span aria-hidden="true">⌕</span>
+            <input
+              type="search"
+              value={busquedaLocal}
+              onChange={(event) => setBusquedaLocal(event.target.value)}
+              placeholder="Buscar solicitud..."
+            />
+          </label>
+
+          <div className={styles.outlookItems}>
+            {cargando && tareas.length === 0 ? (
+              <div className={styles.outlookEmpty}>Cargando solicitudes...</div>
+            ) : error && tareas.length === 0 ? (
+              <div className={styles.outlookEmpty} role="alert">
+                <strong>No se pudieron cargar las solicitudes</strong>
+                <span>{error}</span>
+                {onReintentar && (
+                  <button type="button" className={styles.retryButton} onClick={onReintentar}>
+                    Reintentar
+                  </button>
+                )}
+              </div>
+            ) : tareasFiltradas.length === 0 ? (
+              <div className={styles.outlookEmpty}>
+                <strong>No hay solicitudes</strong>
+                <span>{busquedaLocal ? "No se encontraron coincidencias con tu búsqueda." : "Esta bandeja no tiene solicitudes."}</span>
+              </div>
+            ) : (
+              tareasFiltradas.map((tarea) => {
+                const seleccionada = tareaSeleccionada?.id === tarea.id;
+                return (
+                  <button
+                    type="button"
+                    key={tarea.id}
+                    className={`${styles.outlookItem} ${seleccionada ? styles.outlookItemSelected : ""}`}
+                    onClick={() => {
+                      onSeleccionChange(tarea.id);
+                      setMostrarDetalleMovil(true);
+                    }}
+                    aria-pressed={seleccionada}
+                  >
+                    <span className={styles.outlookItemTop}>
+                      <strong>{tarea.ticket ?? `#${tarea.id}`}</strong>
+                      <span>{formatearFechaBandeja(tarea.fecha_creacion)}</span>
+                    </span>
+                    <span className={styles.outlookItemSubject}>{tarea.asunto}</span>
+                    <span className={styles.outlookItemMeta}>
+                      {tarea.solicitante_nombre || tarea.equipo_nombre || "Sin solicitante"}
+                    </span>
+                    <span className={styles.outlookItemBottom}>
+                      <span className={styles.outlookStatus}>{String(tarea.estado).replaceAll("_", " ")}</span>
+                      <span>{tarea.prioridad || "Sin prioridad"}</span>
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </aside>
+
+        <article className={styles.outlookDetail} aria-live="polite">
+          {tareaSeleccionada ? (
+            <>
+              <header className={styles.outlookDetailHeader}>
+                <button
+                  type="button"
+                  className={styles.outlookBackButton}
+                  onClick={() => setMostrarDetalleMovil(false)}
+                  aria-label="Volver a la lista de solicitudes"
+                >
+                  <span aria-hidden="true">←</span> Bandeja
+                </button>
+                <div className={styles.outlookDetailHeading}>
+                  <span className={styles.outlookDetailTicket}>
+                    {tareaSeleccionada.ticket ?? `Solicitud #${tareaSeleccionada.id}`}
+                  </span>
+                  <h2>{tareaSeleccionada.asunto}</h2>
+                  <p>
+                    {tareaSeleccionada.campana_nombre || "Sin campaña"}
+                    {tareaSeleccionada.subcampana_nombre ? ` / ${tareaSeleccionada.subcampana_nombre}` : ""}
+                  </p>
+                </div>
+                <span className={styles.outlookStatusLarge}>
+                  {String(tareaSeleccionada.estado).replaceAll("_", " ")}
+                </span>
+              </header>
+
+              <div className={styles.outlookDetailBody}>
+                <section className={styles.outlookInfoSection}>
+                  <h3>Información general</h3>
+                  <div className={styles.outlookInfoGrid}>
+                    <div><span>Solicitante</span><strong>{tareaSeleccionada.solicitante_nombre || "No especificado"}</strong></div>
+                    <div><span>Equipo asignado</span><strong>{tareaSeleccionada.equipo_nombre || "Sin equipo"}</strong></div>
+                    <div><span>Fecha de solicitud</span><strong>{formatearFechaBandeja(tareaSeleccionada.fecha_creacion)}</strong></div>
+                    <div>
+                      <span>Fecha de entrega aproximada</span>
+                      <strong>{tareaSeleccionada.fecha_entrega_aproximada
+                        ? new Intl.DateTimeFormat("es-PE", { timeZone: "America/Lima", dateStyle: "medium" }).format(new Date(tareaSeleccionada.fecha_entrega_aproximada))
+                        : "Sin fecha definida"}</strong>
+                    </div>
+                    <div><span>Prioridad</span><strong>{tareaSeleccionada.prioridad || "No definida"}</strong></div>
+                    <div><span>Progreso</span><strong>{progreso}%</strong></div>
+                  </div>
+                </section>
+
+                <section className={styles.outlookInfoSection}>
+                  <div className={styles.outlookSectionTitle}>
+                    <h3>Progreso de la solicitud</h3>
+                    <strong>{progreso}%</strong>
+                  </div>
+                  <div className={styles.outlookProgressTrack}><span style={{ width: `${progreso}%` }} /></div>
+                  <p className={styles.outlookSubtaskSummary}>
+                    {subtareasCompletadas} de {subtareasActivas.length} subtareas completadas
+                  </p>
+                </section>
+
+                <section className={styles.outlookInfoSection}>
+                  <h3>Descripción</h3>
+                  <p className={styles.outlookDescription}>
+                    {(tareaSeleccionada as Task & { descripcion?: string }).descripcion?.trim() ||
+                      "No hay una descripción disponible para esta solicitud."}
+                  </p>
+                </section>
+
+                <section className={styles.outlookInfoSection}>
+                  <h3>Subtareas</h3>
+                  {subtareasActivas.length > 0 ? (
+                    <ul className={styles.outlookSubtaskList}>
+                      {subtareasActivas.map((subtarea) => (
+                        <li key={subtarea.id}>
+                          <span className={subtarea.estado === "SOLUCIONADO" ? styles.outlookSubtaskDone : styles.outlookSubtaskDot} />
+                          <span>{(subtarea as { descripcion_subtarea?: string; id: number }).descripcion_subtarea || `Subtarea #${subtarea.id}`}</span>
+                          <small>{String(subtarea.estado).replaceAll("_", " ")}</small>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className={styles.outlookMuted}>Esta solicitud no tiene subtareas activas.</p>
+                  )}
+                </section>
+
+                <div className={styles.outlookDetailActions}>
+                  <button
+                    type="button"
+                    className={styles.outlookOpenButton}
+                    onClick={() => window.location.assign(`/tareas/${crearSegmentoTarea(tareaSeleccionada.asunto, tareaSeleccionada.id)}`)}
+                  >
+                    Abrir solicitud completa
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className={styles.outlookDetailEmpty}>
+              <span aria-hidden="true">▤</span>
+              <strong>Selecciona una solicitud</strong>
+              <p>Su información aparecerá en este panel.</p>
+            </div>
+          )}
+        </article>
+      </div>
+    </section>
+  );
+}
 
 type FiltrosGuardados = {
   version: 2;
@@ -46,6 +292,11 @@ export default function TareasPage() {
   const [tab, setTab] = useState<
     "aprobadas" | "desarrollo" | "cerradas"
   >("desarrollo");
+  const [seleccionesPorBandeja, setSeleccionesPorBandeja] = useState<Record<"aprobadas" | "desarrollo" | "cerradas", number | null>>({
+    aprobadas: null,
+    desarrollo: null,
+    cerradas: null,
+  });
   const [busqueda, setBusqueda] = useState("");
   const [filtroEstado, setFiltroEstado] = useState<EstadoFiltro[]>(
     ESTADOS_EN_DESARROLLO_POR_DEFECTO
@@ -507,32 +758,15 @@ export default function TareasPage() {
             </div>
           )}
 
-          {cargandoAprobadas && tareasAprobadas.length === 0 ? (
-            <div className={styles.loadingPanel} aria-label="Cargando solicitudes aprobadas">
-              <span className={styles.srOnly}>Cargando solicitudes aprobadas…</span>
-              <div className={styles.skeletonRow} />
-              <div className={styles.skeletonRow} />
-            </div>
-          ) : errorAprobadas && tareasAprobadas.length === 0 ? (
-            <div className={`${styles.statePanel} ${styles.errorPanel}`} role="alert">
-              <div>
-                <strong>No se pudieron cargar las solicitudes aprobadas</strong>
-                <p>{errorAprobadas}</p>
-                <button type="button" className={styles.retryButton} onClick={() => cargarAprobadas()}>
-                  Reintentar
-                </button>
-              </div>
-            </div>
-          ) : tareasAprobadas.length > 0 ? (
-            <TaskTableEnDesarrollo tareas={tareasAprobadas} soloAprobadas />
-          ) : (
-            <div className={styles.statePanel}>
-              <div>
-                <strong>No hay solicitudes aprobadas</strong>
-                <p>Las solicitudes aprobadas aparecerán aquí mientras esperan asignación.</p>
-              </div>
-            </div>
-          )}
+          <OutlookTareas
+            tareas={tareasAprobadas}
+            titulo="Solicitudes aprobadas"
+            cargando={cargandoAprobadas}
+            error={errorAprobadas}
+            onReintentar={() => void cargarAprobadas()}
+            seleccionId={seleccionesPorBandeja.aprobadas}
+            onSeleccionChange={(id) => setSeleccionesPorBandeja((actual) => ({ ...actual, aprobadas: id }))}
+          />
         </section>
       )}
 
@@ -545,63 +779,56 @@ export default function TareasPage() {
               </p>
             </div>
           </header>
-          <div className={styles.taskLayout}>
-            <div className={styles.filtersContainer}>
-              <TaskFilters
-                entidadId={filtroEntidad}
-                onEntidadChange={setFiltroEntidad}
-                campanaId={filtroCampana}
-                subcampanaId={filtroSubcampana}
-                onCampanaChange={({ campanaId, subcampanaId }) => {
-                  setFiltroCampana(campanaId);
-                  setFiltroSubcampana(subcampanaId);
-                }}
-                estado={filtroEstado}
-                onEstadoChange={handleEstadoChange}
-                opcionesEstado={OPCIONES_ESTADO_EN_DESARROLLO}
-                prioridad={filtroPrioridad}
-                onPrioridadChange={setFiltroPrioridad}
-                desde={desde}
-                onDesdeChange={setDesde}
-                hasta={hasta}
-                onHastaChange={setHasta}
-                busqueda={busqueda}
-                onBusquedaChange={setBusqueda}
-                onBuscar={handleBuscar}
-                onLimpiar={limpiarFiltros}
-                hayFiltros={hayFiltros}
-              />
-            </div>
-
-            <div className={styles.taskContent}>
-              {error && tareas.length > 0 && (
-                <div className={styles.inlineError} role="alert">
-                  {error}
-                </div>
-              )}
-
-              {mostrarCargando ? (
-                <div className={styles.loadingPanel} aria-label="Cargando tareas">
-                  <span className={styles.srOnly}>Cargando tareas…</span>
-                  <div className={styles.skeletonRow} />
-                  <div className={styles.skeletonRow} />
-                  <div className={styles.skeletonRow} />
-                  <div className={styles.skeletonRow} />
-                </div>
-              ) : mostrarError ? (
-                <div className={`${styles.statePanel} ${styles.errorPanel}`} role="alert">
-                  <div>
-                    <strong>No se pudieron cargar las tareas</strong>
-                    <p>{error}</p>
-                    <button type="button" className={styles.retryButton} onClick={() => cargar()}>
-                      Reintentar
-                    </button>
+          <div className={styles.taskContent}>
+            {error && tareas.length > 0 && (
+              <div className={styles.inlineError} role="alert">{error}</div>
+            )}
+            <OutlookTareas
+              tareas={tareas}
+              titulo="Solicitudes en desarrollo"
+              cargando={cargando}
+              error={error}
+              onReintentar={() => void cargar()}
+              seleccionId={seleccionesPorBandeja.desarrollo}
+              onSeleccionChange={(id) => setSeleccionesPorBandeja((actual) => ({ ...actual, desarrollo: id }))}
+              filtros={
+                <details className={styles.filtersDisclosure}>
+                  <summary aria-label="Abrir filtros de solicitudes">
+                    <span className={styles.filterIcon} aria-hidden="true">☷</span>
+                    <span className={styles.filterSummaryText}>Filtros</span>
+                    <span className={styles.filtersDisclosureHint}>
+                      {hayFiltros ? "Aplicados" : "Filtrar"}
+                    </span>
+                  </summary>
+                  <div className={styles.filtersDisclosureContent}>
+                    <TaskFilters
+                      entidadId={filtroEntidad}
+                      onEntidadChange={setFiltroEntidad}
+                      campanaId={filtroCampana}
+                      subcampanaId={filtroSubcampana}
+                      onCampanaChange={({ campanaId, subcampanaId }) => {
+                        setFiltroCampana(campanaId);
+                        setFiltroSubcampana(subcampanaId);
+                      }}
+                      estado={filtroEstado}
+                      onEstadoChange={handleEstadoChange}
+                      opcionesEstado={OPCIONES_ESTADO_EN_DESARROLLO}
+                      prioridad={filtroPrioridad}
+                      onPrioridadChange={setFiltroPrioridad}
+                      desde={desde}
+                      onDesdeChange={setDesde}
+                      hasta={hasta}
+                      onHastaChange={setHasta}
+                      busqueda={busqueda}
+                      onBusquedaChange={setBusqueda}
+                      onBuscar={handleBuscar}
+                      onLimpiar={limpiarFiltros}
+                      hayFiltros={hayFiltros}
+                    />
                   </div>
-                </div>
-              ) : (
-                <TaskTableEnDesarrollo tareas={tareas} />
-              )}
-            </div>
+                </details>
+              }
+            />
           </div>
         </section>
       )}
@@ -615,70 +842,56 @@ export default function TareasPage() {
               </p>
             </div>
           </header>
-          <div className={styles.taskLayout}>
-            <div className={styles.filtersContainer}>
-              <TaskFilters
-                entidadId={filtroEntidadCerradas}
-                onEntidadChange={setFiltroEntidadCerradas}
-                campanaId={filtroCampanaCerradas}
-                subcampanaId={filtroSubcampanaCerradas}
-                onCampanaChange={({ campanaId, subcampanaId }) => {
-                  setFiltroCampanaCerradas(campanaId);
-                  setFiltroSubcampanaCerradas(subcampanaId);
-                }}
-                estado={filtroEstadoCerradas}
-                onEstadoChange={handleEstadoChangeCerradas}
-                opcionesEstado={OPCIONES_ESTADO_TAREA_CERRADAS}
-                prioridad={filtroPrioridadCerradas}
-                onPrioridadChange={setFiltroPrioridadCerradas}
-                desde={desdeCerradas}
-                onDesdeChange={setDesdeCerradas}
-                hasta={hastaCerradas}
-                onHastaChange={setHastaCerradas}
-                busqueda={busquedaCerradas}
-                onBusquedaChange={setBusquedaCerradas}
-                onBuscar={handleBuscarCerradas}
-                onLimpiar={limpiarFiltrosCerradas}
-                hayFiltros={hayFiltrosCerradas}
-              />
-            </div>
-
-            <div className={styles.taskContent}>
-              {errorCerradas && tareasCerradas.length > 0 && (
-                <div className={styles.inlineError} role="alert">
-                  {errorCerradas}
-                </div>
-              )}
-
-              {mostrarCargandoCerradas ? (
-                <div className={styles.loadingPanel} aria-label="Cargando solicitudes cerradas">
-                  <span className={styles.srOnly}>Cargando solicitudes cerradas…</span>
-                  <div className={styles.skeletonRow} />
-                  <div className={styles.skeletonRow} />
-                  <div className={styles.skeletonRow} />
-                  <div className={styles.skeletonRow} />
-                </div>
-              ) : mostrarErrorCerradas ? (
-                <div className={`${styles.statePanel} ${styles.errorPanel}`} role="alert">
-                  <div>
-                    <strong>No se pudieron cargar las solicitudes cerradas</strong>
-                    <p>{errorCerradas}</p>
-                    <button type="button" className={styles.retryButton} onClick={() => void cargarCerradas()}>
-                      Reintentar
-                    </button>
+          <div className={styles.taskContent}>
+            {errorCerradas && tareasCerradas.length > 0 && (
+              <div className={styles.inlineError} role="alert">{errorCerradas}</div>
+            )}
+            <OutlookTareas
+              tareas={tareasCerradas}
+              titulo="Solicitudes cerradas"
+              cargando={cargandoCerradas}
+              error={errorCerradas}
+              onReintentar={() => void cargarCerradas()}
+              seleccionId={seleccionesPorBandeja.cerradas}
+              onSeleccionChange={(id) => setSeleccionesPorBandeja((actual) => ({ ...actual, cerradas: id }))}
+              filtros={
+                <details className={styles.filtersDisclosure}>
+                  <summary aria-label="Abrir filtros de solicitudes">
+                    <span className={styles.filterIcon} aria-hidden="true">☷</span>
+                    <span className={styles.filterSummaryText}>Filtros</span>
+                    <span className={styles.filtersDisclosureHint}>
+                      {hayFiltrosCerradas ? "Aplicados" : "Filtrar"}
+                    </span>
+                  </summary>
+                  <div className={styles.filtersDisclosureContent}>
+                    <TaskFilters
+                      entidadId={filtroEntidadCerradas}
+                      onEntidadChange={setFiltroEntidadCerradas}
+                      campanaId={filtroCampanaCerradas}
+                      subcampanaId={filtroSubcampanaCerradas}
+                      onCampanaChange={({ campanaId, subcampanaId }) => {
+                        setFiltroCampanaCerradas(campanaId);
+                        setFiltroSubcampanaCerradas(subcampanaId);
+                      }}
+                      estado={filtroEstadoCerradas}
+                      onEstadoChange={handleEstadoChangeCerradas}
+                      opcionesEstado={OPCIONES_ESTADO_TAREA_CERRADAS}
+                      prioridad={filtroPrioridadCerradas}
+                      onPrioridadChange={setFiltroPrioridadCerradas}
+                      desde={desdeCerradas}
+                      onDesdeChange={setDesdeCerradas}
+                      hasta={hastaCerradas}
+                      onHastaChange={setHastaCerradas}
+                      busqueda={busquedaCerradas}
+                      onBusquedaChange={setBusquedaCerradas}
+                      onBuscar={handleBuscarCerradas}
+                      onLimpiar={limpiarFiltrosCerradas}
+                      hayFiltros={hayFiltrosCerradas}
+                    />
                   </div>
-                </div>
-              ) : tareasCerradas.length > 0 ? (
-                <TaskTableEnDesarrollo tareas={tareasCerradas} />
-              ) : (
-                <div className={styles.statePanel}>
-                  <div>
-                    <strong>No hay solicitudes cerradas</strong>
-                    <p>Ajusta los filtros o el rango de fechas para ver cierres anteriores.</p>
-                  </div>
-                </div>
-              )}
-            </div>
+                </details>
+              }
+            />
           </div>
         </section>
       )}

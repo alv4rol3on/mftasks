@@ -175,7 +175,7 @@ export default function TaskFilters({
                 />
             </label>
 
-            <form className={`${styles.field} ${styles.searchField}`} onSubmit={onBuscar} role="search">
+            {/*<form className={`${styles.field} ${styles.searchField}`} onSubmit={onBuscar} role="search">
                 <label className={styles.label} htmlFor="buscar-tarea">Buscar</label>
                 <div className={styles.searchRow}>
                     <input
@@ -187,7 +187,7 @@ export default function TaskFilters({
                     />
                     <button type="submit" className={styles.searchButton}>Buscar</button>
                 </div>
-            </form>
+            </form>*/}
 
             <div className={styles.actions}>
                 {hayFiltros && (
