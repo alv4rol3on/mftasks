@@ -1,0 +1,118 @@
+.panel {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.error {
+    margin: 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--color-danger) 12%, transparent);
+    color: var(--color-danger);
+    font-size: 12px;
+}
+
+.list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 12px;
+}
+
+.item {
+    border: 1px solid var(--mf-border, var(--color-border));
+    border-radius: 10px;
+    padding: 14px;
+    background: var(--color-surface, var(--color-background));
+}
+
+.itemHeader {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.ticket {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--color-text-secondary);
+}
+
+.subject {
+    margin: 4px 0 0;
+    font-size: 14px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+.status {
+    flex: 0 0 auto;
+    padding: 4px 9px;
+    border: 1px solid var(--mf-border, var(--color-border));
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    background: var(--color-background);
+}
+
+.motive {
+    margin: 10px 0 0;
+    font-size: 13px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.meta {
+    margin-top: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    font-size: 12px;
+    color: var(--color-text-secondary);
+}
+
+.meta strong {
+    color: var(--color-text);
+}
+
+.actions {
+    margin-top: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.primaryButton,
+.secondaryButton {
+    border-radius: 8px;
+    padding: 8px 12px;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.primaryButton {
+    border: none;
+    background: var(--color-brand);
+    color: var(--color-on-accent);
+}
+
+.secondaryButton {
+    border: 1px solid var(--mf-border, var(--color-border));
+    background: var(--color-background);
+    color: var(--color-text);
+}
+
+.primaryButton:disabled,
+.secondaryButton:disabled {
+    opacity: .6;
+    cursor: not-allowed;
+}

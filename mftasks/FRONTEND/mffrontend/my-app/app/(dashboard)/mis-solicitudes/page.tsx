@@ -7,7 +7,8 @@ import { Task } from "@/lib/types";
 import { useToast } from "@/components/ui/Toast";
 import CrearSolicitudModal from "@/components/cliente/CrearSolicitudModal";
 import TaskDetailClienteModal from "@/components/cliente/TaskDetailClienteModal";
-import ClienteSolicitudesTable from "@/components/solicitudes/ClienteSolicitudesTable";
+import OutlookSolicitudes from "@/app/(dashboard)/tareas/OutlookSolicitudes";
+import FiltrosDesplegables from "@/components/filtros/FiltrosDesplegables";
 import MultiSelectCheckbox from "@/components/ui/MultiSelectCheckbox";
 import Tabs from "@/components/ui/Tabs";
 import { getUsuarioActual } from "@/lib/auth";
@@ -22,8 +23,8 @@ import {
 import type { EstadoFiltro } from "@/lib/services/tareasService";
 import { useCapacidades } from "@/components/CapacidadesProvider";
 import { rangoFechasPorDefecto } from "@/lib/fechas";
-import layoutStyles from "@/components/filtros/FiltersLayout.module.css";
 import filterStyles from "@/components/tareas/TaskFilters.module.css";
+import tareasStyles from "@/app/(dashboard)/tareas/Tareas.module.css";
 
 type Tab = "abiertas" | "cerradas";
 
@@ -56,10 +57,11 @@ export default function MisSolicitudesPage() {
   const rangoCerradasInicial = useMemo(() => rangoFechasPorDefecto(), []);
   const [desdeCerradas, setDesdeCerradas] = useState(rangoCerradasInicial.desde);
   const [hastaCerradas, setHastaCerradas] = useState(rangoCerradasInicial.hasta);
-  const [busqueda, setBusqueda] = useState("");
-  const [busquedaDebounced, setBusquedaDebounced] = useState("");
   const [openCrear, setOpenCrear] = useState(false);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [seleccionesPorBandeja, setSeleccionesPorBandeja] = useState<
+    Record<Tab, number | null>
+  >({ abiertas: null, cerradas: null });
+  const [modalId, setModalId] = useState<number | null>(null);
   const { showToast } = useToast();
   const { caps } = useCapacidades();
   const esAbiertas = tab === "abiertas";
@@ -70,12 +72,6 @@ export default function MisSolicitudesPage() {
   const defaultActivo = esAbiertas
     ? ESTADOS_SOLICITUD_ABIERTAS_POR_DEFECTO
     : ESTADOS_SOLICITUD_CERRADAS_POR_DEFECTO;
-  const tareasActivas = esAbiertas ? tareasAbiertas : tareasCerradas;
-
-  useEffect(() => {
-    const t = setTimeout(() => setBusquedaDebounced(busqueda), 350);
-    return () => clearTimeout(t);
-  }, [busqueda]);
 
   useEffect(() => {
     const user = getUsuarioActual();
@@ -86,8 +82,6 @@ export default function MisSolicitudesPage() {
   }, [router]);
 
   const cargar = useCallback(async () => {
-    const q = busquedaDebounced.trim();
-
     const construirParams = (
       estados: EstadoFiltro[],
       opciones: typeof OPCIONES_ESTADO_SOLICITUD_ABIERTAS,
@@ -107,7 +101,6 @@ export default function MisSolicitudesPage() {
       if (fechas && (fechas.desde || fechas.hasta)) {
         params.set("campo_fecha", "creacion");
       }
-      if (q) params.set("search", q);
       return params;
     };
 
@@ -152,7 +145,6 @@ export default function MisSolicitudesPage() {
     filtroCerradas,
     desdeCerradas,
     hastaCerradas,
-    busquedaDebounced,
     showToast,
   ]);
 
@@ -257,7 +249,6 @@ export default function MisSolicitudesPage() {
 
   const hayFiltros =
     !estadosIguales(filtroActivo, defaultActivo) ||
-    !!busqueda ||
     (!esAbiertas &&
       (desdeCerradas !== rangoCerradasInicial.desde ||
         hastaCerradas !== rangoCerradasInicial.hasta));
@@ -281,15 +272,14 @@ export default function MisSolicitudesPage() {
       setDesdeCerradas(r.desde);
       setHastaCerradas(r.hasta);
     }
-    setBusqueda("");
   };
 
-  const selected = useMemo(
+  const selectedModal = useMemo(
     () =>
       [...tareasAbiertas, ...tareasCerradas].find(
-        (t) => t.id === selectedId
+        (t) => t.id === modalId
       ) ?? null,
-    [tareasAbiertas, tareasCerradas, selectedId]
+    [tareasAbiertas, tareasCerradas, modalId]
   );
 
   if (cargando) {
@@ -305,7 +295,7 @@ export default function MisSolicitudesPage() {
   }
 
   return (
-    <div>
+    <div className={tareasStyles.outlookPage}>
       {/* ENCABEZADO - patron admin */}
       <div
         style={{
@@ -355,81 +345,86 @@ export default function MisSolicitudesPage() {
         onChange={(id) => setTab(id as Tab)}
       />
 
-      <div className={layoutStyles.layout} style={{ marginTop: 12 }}>
-        <div className={layoutStyles.filtersContainer}>
-          <section
-            className={filterStyles.filters}
-            aria-label="Filtros de mis solicitudes"
-          >
-            <div className={`${filterStyles.field} ${filterStyles.shortField}`}>
-              <span className={filterStyles.label}>Estado</span>
-              <MultiSelectCheckbox
-                options={opcionesActivas}
-                value={filtroActivo}
-                onChange={(seleccion) =>
-                  handleEstadoChange(seleccion as EstadoFiltro[])
-                }
-                textPrefix="Estado"
-                className={filterStyles.control}
-              />
-            </div>
-
-            {!esAbiertas && (
-              <>
-                <label className={`${filterStyles.field} ${filterStyles.shortField}`}>
-                  <span className={filterStyles.label}>Desde</span>
-                  <input
-                    type="date"
-                    value={desdeCerradas}
-                    max={hastaCerradas || undefined}
-                    onChange={(e) => setDesdeCerradas(e.target.value)}
+      <div className={tareasStyles.outlookFill} style={{ marginTop: 12 }}>
+        <OutlookSolicitudes
+          tareas={esAbiertas ? tareasAbiertas : tareasCerradas}
+          titulo={esAbiertas ? "Solicitudes abiertas" : "Solicitudes cerradas"}
+          error={error}
+          onReintentar={() => void cargar()}
+          seleccionId={seleccionesPorBandeja[tab]}
+          onSeleccionChange={(id) =>
+            setSeleccionesPorBandeja((actual) => ({ ...actual, [tab]: id }))
+          }
+          onActualizar={() => cargar()}
+          onAbrirCompleta={(t) => setModalId(t.id)}
+          textoAbrir="Ver detalle completo"
+          mensajeVacio={
+            caps.puedeCrearSolicitudes
+              ? "No se han encontrado solicitudes"
+              : "Debido a su nivel de usuario, no cuenta con los permisos para crear solicitudes"
+          }
+          filtros={
+            <FiltrosDesplegables
+              hayFiltros={hayFiltros}
+              ariaLabel="Abrir filtros de mis solicitudes"
+            >
+              <section
+                className={`${filterStyles.filters} ${filterStyles.compact}`}
+                aria-label="Filtros de mis solicitudes"
+              >
+                <div className={`${filterStyles.field} ${filterStyles.shortField}`}>
+                  <span className={filterStyles.label}>Estado</span>
+                  <MultiSelectCheckbox
+                    options={opcionesActivas}
+                    value={filtroActivo}
+                    onChange={(seleccion) =>
+                      handleEstadoChange(seleccion as EstadoFiltro[])
+                    }
+                    textPrefix="Estado"
                     className={filterStyles.control}
                   />
-                </label>
-                <label className={`${filterStyles.field} ${filterStyles.shortField}`}>
-                  <span className={filterStyles.label}>Hasta</span>
-                  <input
-                    type="date"
-                    value={hastaCerradas}
-                    min={desdeCerradas || undefined}
-                    onChange={(e) => setHastaCerradas(e.target.value)}
-                    className={filterStyles.control}
-                  />
-                </label>
-              </>
-            )}
+                </div>
 
-            <label className={`${filterStyles.field} ${filterStyles.searchField}`}>
-              <span className={filterStyles.label}>Buscar</span>
-              <input
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-                placeholder="Ticket, asunto o descripción..."
-                className={filterStyles.control}
-              />
-            </label>
+                {!esAbiertas && (
+                  <>
+                    <label className={`${filterStyles.field} ${filterStyles.shortField}`}>
+                      <span className={filterStyles.label}>Desde</span>
+                      <input
+                        type="date"
+                        value={desdeCerradas}
+                        max={hastaCerradas || undefined}
+                        onChange={(e) => setDesdeCerradas(e.target.value)}
+                        className={filterStyles.control}
+                      />
+                    </label>
+                    <label className={`${filterStyles.field} ${filterStyles.shortField}`}>
+                      <span className={filterStyles.label}>Hasta</span>
+                      <input
+                        type="date"
+                        value={hastaCerradas}
+                        min={desdeCerradas || undefined}
+                        onChange={(e) => setHastaCerradas(e.target.value)}
+                        className={filterStyles.control}
+                      />
+                    </label>
+                  </>
+                )}
 
-            <div className={filterStyles.actions}>
-              {hayFiltros && (
-                <button
-                  type="button"
-                  onClick={limpiarFiltros}
-                  className={filterStyles.clearButton}
-                >
-                  Limpiar filtros
-                </button>
-              )}
-            </div>
-          </section>
-        </div>
-
-        <div className={layoutStyles.content}>
-          <ClienteSolicitudesTable
-            tareas={tareasActivas}
-            onSelect={(t) => setSelectedId(t.id)}
-            puedeCrearSolicitudes={caps.puedeCrearSolicitudes}
-          />
-        </div>
+                <div className={filterStyles.actions}>
+                  {hayFiltros && (
+                    <button
+                      type="button"
+                      onClick={limpiarFiltros}
+                      className={filterStyles.clearButton}
+                    >
+                      Limpiar filtros
+                    </button>
+                  )}
+                </div>
+              </section>
+            </FiltrosDesplegables>
+          }
+        />
       </div>
 
       <CrearSolicitudModal
@@ -441,9 +436,9 @@ export default function MisSolicitudesPage() {
       />
 
       <TaskDetailClienteModal
-        key={selected?.id ?? "none"}
-        tarea={selected}
-        onClose={() => setSelectedId(null)}
+        key={selectedModal?.id ?? "none"}
+        tarea={selectedModal}
+        onClose={() => setModalId(null)}
         onRefresh={cargar}
       />
     </div>

@@ -32,6 +32,7 @@ type Props = {
     onBuscar: (e: React.FormEvent) => void;
     onLimpiar: () => void;
     hayFiltros: boolean;
+    compacto?: boolean;
 };
 
 const selectStyle: React.CSSProperties = {
@@ -69,6 +70,7 @@ export default function TaskFilters({
     onBuscar,
     onLimpiar,
     hayFiltros,
+    compacto = false,
 }: Props) {
     const { prioridades } = useCatalogos();
     const fechaDeshabilitada = estadoIgnoraRangoFechas(estado);
@@ -77,7 +79,10 @@ export default function TaskFilters({
         : "Campo de fecha a filtrar";
 
     return (
-        <section className={styles.filters} aria-label="Filtros de tareas">
+        <section
+            className={`${styles.filters} ${compacto ? styles.compact : ""}`}
+            aria-label="Filtros de tareas"
+        >
             <div className={`${styles.field} ${styles.campaignField}`}>
                 <span className={styles.label}>Entidad, campaña y subcampaña</span>
                 <div className={styles.campaignRow}>

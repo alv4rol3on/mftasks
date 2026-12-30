@@ -5,6 +5,7 @@ from .models import (
     ArchivoTarea,
     ArchivoCierre,
     CierreTarea,
+    Reapertura,
     Subtarea,
     TareaLog,
     CalendarioDia,
@@ -260,4 +261,5 @@ admin.site.register(Subtarea)
 admin.site.register(TareaLog)
 admin.site.register(CierreTarea)
 admin.site.register(ArchivoCierre)
+admin.site.register(Reapertura)
 

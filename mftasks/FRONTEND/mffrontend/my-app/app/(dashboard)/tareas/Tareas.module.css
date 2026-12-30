@@ -1,4 +1,6 @@
 .page {
+    height: 100%;
+    min-height: 0;
     --mf-red: var(--color-brand);
     --mf-nav: var(--color-sidebar);
     --mf-page: var(--color-background);
@@ -22,8 +24,10 @@
 .taskSection {
     display: flex;
     flex-direction: column;
+    flex: 1;
     gap: 18px;
     min-width: 0;
+    min-height: 0;
 }
 
 .pageHeader {
@@ -247,8 +251,10 @@
 .taskContent {
     display: flex;
     flex-direction: column;
+    flex: 1;
     gap: 12px;
     min-width: 0;
+    min-height: 0;
 }
 
 @media (min-width: 1025px) {
@@ -282,14 +288,18 @@
 }
 
 .outlookSection {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
     min-height: 0;
 }
 
 .outlookLayout {
     display: grid;
+    flex: 1 1 auto;
     grid-template-columns: minmax(270px, 340px) minmax(0, 1fr);
-    height: min(780px, calc(100vh - 270px));
-    min-height: 480px;
+    height: auto;
+    min-height: 0;
     grid-template-rows: minmax(0, 1fr);
     border: 1px solid var(--mf-border);
     border-radius: 14px;
@@ -785,7 +795,7 @@
 
 .outlookDetailEmpty {
     height: 100%;
-    min-height: 400px;
+    min-height: 0;
 }
 
 .outlookDetailEmpty > span {
@@ -809,8 +819,8 @@
 @media (max-width: 800px) {
     .outlookLayout {
         position: relative;
-        height: min(780px, calc(100dvh - 245px));
-        min-height: 420px;
+        height: auto;
+        min-height: 0;
         grid-template-columns: minmax(0, 1fr);
         grid-template-rows: minmax(0, 1fr);
     }
@@ -939,4 +949,123 @@
     .outlookSubtaskList small {
         grid-column: 2;
     }
+}
+
+.outlookDetailHeading {
+    flex: 1;
+}
+
+.outlookMenuWrap {
+    position: relative;
+    flex: 0 0 auto;
+}
+
+.outlookMenuButton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: 1px solid var(--mf-border);
+    border-radius: 8px;
+    background: var(--color-background);
+    color: var(--mf-text);
+    cursor: pointer;
+    font-size: 18px;
+    line-height: 1;
+}
+
+.outlookMenuButton:hover {
+    background: var(--color-surface);
+}
+
+.outlookMenu {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 30;
+    min-width: 170px;
+    padding: 4px;
+    border: 1px solid var(--mf-border);
+    border-radius: 8px;
+    background: var(--mf-panel);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+
+.outlookMenuItem {
+    display: block;
+    width: 100%;
+    padding: 8px 10px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--mf-text);
+    cursor: pointer;
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+}
+
+.outlookMenuItem:hover {
+    background: var(--color-surface);
+}
+
+.outlookPage {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+}
+
+.outlookFill {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+}
+
+.outlookRoot {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    --mf-red: var(--color-brand);
+    --mf-nav: var(--color-sidebar);
+    --mf-page: var(--color-background);
+    --mf-panel: var(--color-surface);
+    --mf-border: var(--color-border);
+    --mf-text: var(--color-text);
+    --mf-muted: var(--color-text-secondary);
+    --mf-detail: var(--color-detail-header);
+    --mf-waiting: var(--color-waiting);
+    --mf-dev: var(--color-in-progress);
+    --mf-pause: var(--color-paused);
+    --mf-done: var(--color-done);
+    --mf-danger: var(--color-danger);
+    min-width: 0;
+    color: var(--mf-text);
+}
+
+.outlookDetailActions {
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.outlookSecondaryButton {
+    min-height: 36px;
+    padding: 0 14px;
+    border: 1px solid var(--mf-border);
+    border-radius: 8px;
+    background: var(--color-background);
+    color: var(--mf-text);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.outlookSecondaryButton:hover {
+    background: var(--mf-panel);
 }

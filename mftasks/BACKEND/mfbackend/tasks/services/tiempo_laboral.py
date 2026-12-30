@@ -430,6 +430,87 @@ def calcular_tiempo_util_subtarea(
     return timedelta(0)
 
 
+_TIPOS_LOG_CIERRE_TAREA = frozenset({
+    TareaLog.TipoEvento.CIERRE,
+    TareaLog.TipoEvento.CANCELACION,
+})
+
+
+def _segmentos_desarrollo_por_estado_tarea(
+    tarea: Tarea,
+    hasta: datetime,
+) -> list:
+    """Intervalos en los que la Tarea estuvo en desarrollo según logs de Tarea.
+
+    Mantiene abierto el ciclo también durante STAND_BY (ese tiempo se excluye
+    luego con los periodos globales de standby) y cierra al salir a un estado
+    no productivo o al registrar cierre/cancelación. Si no existen logs de
+    estado de Tarea que abran un ciclo, devuelve [] para conservar el fallback
+    histórico por logs de subtarea.
+    """
+    logs = list(
+        TareaLog.objects
+        .filter(tarea=tarea, subtarea__isnull=True)
+        .order_by("fecha", "id")
+    )
+    intervalos = []
+    abierto = None
+
+    for log in logs:
+        tipo = log.tipo_evento
+        estado_nuevo = getattr(log, "estado_nuevo", None)
+
+        if tipo in _TIPOS_LOG_CIERRE_TAREA:
+            if abierto is not None:
+                fin = min(log.fecha, hasta)
+                if fin > abierto:
+                    intervalos.append((abierto, fin))
+                abierto = None
+            continue
+
+        if estado_nuevo == Tarea.Estado.EN_DESARROLLO:
+            if abierto is None:
+                abierto = log.fecha
+            continue
+
+        if estado_nuevo == Tarea.Estado.STAND_BY:
+            continue
+
+        if estado_nuevo:
+            if abierto is not None:
+                fin = min(log.fecha, hasta)
+                if fin > abierto:
+                    intervalos.append((abierto, fin))
+                abierto = None
+
+    if abierto is not None:
+        fin = hasta
+        estados_cerrados = (
+            *Tarea.ESTADOS_FINALIZADOS,
+            Tarea.Estado.REAPERTURA_PENDIENTE,
+            Tarea.Estado.CANCELADO,
+            Tarea.Estado.RECHAZADO,
+        )
+        if tarea.estado in estados_cerrados and tarea.fecha_solucion:
+            fin = min(fin, tarea.fecha_solucion)
+        if fin > abierto:
+            intervalos.append((abierto, fin))
+
+    recortados = []
+    for inicio, fin in intervalos:
+        if not inicio or not fin:
+            continue
+        if inicio < fin:
+            recortados.append((min(inicio, hasta), min(fin, hasta)))
+
+    if not recortados:
+        return []
+
+    unidos = _merge_intervalos(recortados)
+    pausas_globales = obtener_periodos_standby_globales(tarea, hasta=hasta)
+    return _restar_intervalos(unidos, pausas_globales)
+
+
 def obtener_segmentos_desarrollo_tarea(
     tarea: Tarea,
     hasta: Optional[datetime] = None,
@@ -442,6 +523,11 @@ def obtener_segmentos_desarrollo_tarea(
     antiguas que no tengan ningún log.
     """
     hasta = hasta or tarea.fecha_solucion or timezone.now()
+
+    segmentos_estado = _segmentos_desarrollo_por_estado_tarea(tarea, hasta)
+    if segmentos_estado:
+        return segmentos_estado
+
     logs = list(
         TareaLog.objects
         .filter(tarea=tarea, subtarea__isnull=False)
@@ -487,6 +573,12 @@ def _tarea_tiene_logs_desarrollo(tarea: Tarea) -> bool:
         return TareaLog.objects.filter(
             tarea=tarea,
             subtarea__isnull=False,
+            tipo_evento__in=[
+                TareaLog.TipoEvento.INICIO,
+                TareaLog.TipoEvento.FIN,
+                TareaLog.TipoEvento.STANDBY_INICIO,
+                TareaLog.TipoEvento.STANDBY_FIN,
+            ],
         ).exists()
     except Exception:
         return False

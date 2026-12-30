@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import type { CSSProperties } from "react";
 import styles from "./SearchableSelect.module.css";
 
 export interface SearchableSelectOption {
@@ -37,7 +39,9 @@ export default function SearchableSelect({
 }: Props) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const [posicion, setPosicion] = useState<CSSProperties>({});
   const containerRef = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
 
   const accessibleLabel = ariaLabel ?? placeholder;
   const selected = options.find((option) => option.value === value);
@@ -54,9 +58,10 @@ export default function SearchableSelect({
     if (!open) return;
 
     const handlePointerDown = (event: PointerEvent) => {
+      const objetivo = event.target as Node;
       if (
-        containerRef.current &&
-        !containerRef.current.contains(event.target as Node)
+        !containerRef.current?.contains(objetivo) &&
+        !dropdownRef.current?.contains(objetivo)
       ) {
         setOpen(false);
         setSearch("");
@@ -76,6 +81,48 @@ export default function SearchableSelect({
     return () => {
       document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const actualizarPosicion = () => {
+      const container = containerRef.current;
+      if (!container) return;
+
+      const rect = container.getBoundingClientRect();
+      const ancho = Math.max(rect.width, 220);
+      const left = Math.max(
+        8,
+        Math.min(rect.left, window.innerWidth - ancho - 8)
+      );
+      const espacioAbajo = window.innerHeight - rect.bottom;
+      const espacioArriba = rect.top;
+      const mostrarAbajo =
+        espacioAbajo >= 300 || espacioAbajo >= espacioArriba;
+      const disponible = mostrarAbajo
+        ? espacioAbajo - 8
+        : espacioArriba - 8;
+
+      setPosicion({
+        position: "fixed",
+        left,
+        width: ancho,
+        maxHeight: Math.max(160, disponible),
+        overflowY: "auto",
+        ...(mostrarAbajo
+          ? { top: rect.bottom + 5 }
+          : { bottom: window.innerHeight - rect.top + 5 }),
+      });
+    };
+
+    actualizarPosicion();
+    window.addEventListener("resize", actualizarPosicion);
+    window.addEventListener("scroll", actualizarPosicion, true);
+    return () => {
+      window.removeEventListener("resize", actualizarPosicion);
+      window.removeEventListener("scroll", actualizarPosicion, true);
     };
   }, [open]);
 
@@ -104,50 +151,61 @@ export default function SearchableSelect({
         <span className={styles.arrow} aria-hidden="true">▾</span>
       </button>
 
-      {open && !disabled && (
-        <div className={styles.dropdown}>
-          <div className={styles.searchWrapper}>
-            <input
-              autoFocus
-              type="search"
-              className={styles.searchInput}
-              placeholder="Buscar..."
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              aria-label={`Buscar ${accessibleLabel.toLowerCase()}`}
-            />
-          </div>
+      {open &&
+        !disabled &&
+        createPortal(
+          <div
+            ref={dropdownRef}
+            className={styles.dropdown}
+            style={posicion}
+          >
+            <div className={styles.searchWrapper}>
+              <input
+                autoFocus
+                type="search"
+                className={styles.searchInput}
+                placeholder="Buscar..."
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                aria-label={`Buscar ${accessibleLabel.toLowerCase()}`}
+              />
+            </div>
 
-          <div className={styles.options} role="listbox" aria-label={accessibleLabel}>
-            <button
-              type="button"
-              className={`${styles.option} ${value === "" ? styles.optionSelected : ""}`}
-              role="option"
-              aria-selected={value === ""}
-              onClick={() => choose("")}
+            <div
+              className={styles.options}
+              role="listbox"
+              aria-label={accessibleLabel}
             >
-              {placeholder}
-            </button>
-
-            {filteredOptions.map((option) => (
               <button
-                key={option.value}
                 type="button"
-                className={`${styles.option} ${value === option.value ? styles.optionSelected : ""}`}
+                className={`${styles.option} ${value === "" ? styles.optionSelected : ""}`}
                 role="option"
-                aria-selected={value === option.value}
-                onClick={() => choose(option.value)}
+                aria-selected={value === ""}
+                onClick={() => choose("")}
               >
-                {option.label}
+                {placeholder}
               </button>
-            ))}
 
-            {filteredOptions.length === 0 && (
-              <div className={styles.empty}>No se encontraron resultados.</div>
-            )}
-          </div>
-        </div>
-      )}
+              {filteredOptions.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  className={`${styles.option} ${value === option.value ? styles.optionSelected : ""}`}
+                  role="option"
+                  aria-selected={value === option.value}
+                  onClick={() => choose(option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
+
+              {filteredOptions.length === 0 && (
+                <div className={styles.empty}>No se encontraron resultados.</div>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

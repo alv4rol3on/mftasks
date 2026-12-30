@@ -20,10 +20,20 @@ import {
 interface Props {
   open: boolean;
   onClose: () => void;
-  onCreated: () => void;
+  onCreated: (solicitud?: Task) => void;
+  solicitudInicial?: Task | null;
+  titulo?: string;
+  textoEnviar?: string;
 }
 
-export default function CrearSolicitudModal({ open, onClose, onCreated }: Props) {
+export default function CrearSolicitudModal({
+  open,
+  onClose,
+  onCreated,
+  solicitudInicial = null,
+  titulo = "Nueva solicitud",
+  textoEnviar = "Crear solicitud",
+}: Props) {
   const { tiposSolicitud, maxAdjuntoMb } = useCatalogos();
   const maxTotalBytes = mbABytes(maxAdjuntoMb);
   const esAdmin = getUsuarioActual()?.tipo_usuario === "ADMINISTRADOR";
@@ -188,6 +198,28 @@ export default function CrearSolicitudModal({ open, onClose, onCreated }: Props)
       .catch(() => setSubcampanas([]));
   }, [campanaId, campanas, esAdmin]);
 
+  const solicitudInicialId = solicitudInicial?.id ?? null;
+
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    if (!open || !solicitudInicial) return;
+    const base = solicitudInicial;
+
+    setAsunto(base.asunto ?? "");
+    setDescripcion(base.descripcion ?? "");
+    setTipoSolicitud(base.tipo_solicitud ?? "");
+    setDetalleTipoSolicitud(base.detalle_tipo_solicitud ?? "");
+    setEntidadId(typeof base.entidad === "number" ? base.entidad : "");
+    setCampanaId(typeof base.campana === "number" ? base.campana : "");
+    setSubcampanaId(typeof base.subcampana === "number" ? base.subcampana : "");
+    setEquipoId(base.equipo ?? "");
+    setArchivos([]);
+    setError(null);
+    setIntentoEnviar(false);
+    setValidacionAprobacion(null);
+  }, [open, solicitudInicialId, solicitudInicial]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
   if (!open) return null;
 
   if (creada) {
@@ -313,7 +345,7 @@ export default function CrearSolicitudModal({ open, onClose, onCreated }: Props)
       setArchivos([]);
       setIntentoEnviar(false);
 
-      onCreated();
+      onCreated(res);
       setCreada({ ticket: res?.ticket ?? null, asunto: asuntoEnviado });
 
     } catch (e) {
@@ -327,7 +359,7 @@ export default function CrearSolicitudModal({ open, onClose, onCreated }: Props)
 
   return (
     <Modal
-      title="Nueva solicitud"
+      title={titulo}
       onClose={onClose}
       maxWidth={860}
       bodyVariant="plain"
@@ -347,7 +379,7 @@ export default function CrearSolicitudModal({ open, onClose, onCreated }: Props)
               ? "Enviando…"
               : validandoAprobacion
                 ? "Validando aprobación…"
-                : "Crear solicitud"}
+                : textoEnviar}
           </button>
         </>
       }
@@ -523,6 +555,11 @@ export default function CrearSolicitudModal({ open, onClose, onCreated }: Props)
             }}
           >
             <label>Archivos adjuntos (opcional) — máx. {maxAdjuntoMb} MB en total</label>
+            {solicitudInicial && (
+              <p style={{ margin: "0 0 8px", fontSize: 12, color: "var(--color-text-secondary)" }}>
+                Los archivos adjuntos no se copian de la solicitud anterior; puedes agregar nuevos.
+              </p>
+            )}
 
             <div
               className={`${styles.dropZone} ${arrastrando ? styles.dropZoneActive : ""

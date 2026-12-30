@@ -223,3 +223,27 @@
     outline: 2px solid var(--color-detail-header);
     outline-offset: 2px;
 }
+
+.compact {
+    grid-template-columns: 1fr !important;
+    align-items: stretch;
+}
+
+.compact .campaignField,
+.compact .shortField,
+.compact .searchField,
+.compact .actions {
+    grid-column: 1 / -1 !important;
+}
+
+.compact .campaignRow {
+    grid-template-columns: 1fr !important;
+}
+
+.compact .actions {
+    justify-content: flex-start;
+}
+
+.compact .clearButton {
+    width: 100%;
+}

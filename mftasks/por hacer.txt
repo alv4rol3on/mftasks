@@ -9,14 +9,13 @@ por ejemplo hora de correos diarios, nuevo horario, etc.
 
 CAMBIO EN LA REAPERTURA:
 + Cuando una solicitud fue rechazada:
-    - Puedes buscarla en las solciitudes cerradas y darle a los (...) y aparecer
-        una opcion llamada "volver a solicitar" donde abre el modal de crear solicitud
-        y escribe tal cual los detalles que se enviaron la primera vez pero permitiendome
-        darle clic a enviar ya que antes deseo hacer posibles cambios antes de enviar la solciitudes
+    - Puedes buscarla en las solciitudes cerradas y darle a un boton de 3 puntos verticales(⋮) y aparece una opcion llamada "volver a solicitar" 
+    - al seleccionar esta opcion, se abre el modal con el formulario de crear solicitud rellenado con los detalles que se enviaron la primera vez 
+      pero permitiendome darle clic a enviar ya que antes deseo hacer posibles cambios antes de enviar la solciitudes
     - Esto no cuenta como reapertura sino como nueva solicitud
 
 + Cuando una solicitud fue solucionada:
-    - Similar al ejemplo anterior, se da clic a los (...) y la opcion "crear reapertura"
+    - Similar al ejemplo anterior, se da clic a (⋮) y la opcion "crear reapertura"
     - Al dar clic en reapertura se abre el modal del motivo
     - Una vez enviado el motivo se crea una nueva solicitud con el asunto "REAPERTURA [codigo de la solicitud original] - [nombre del asunto original]"
     - las solicitudes de tipo reapertura pertenecen a la tabla reaperturas donde hace referencia al codigo del original, en lugar de descripcion tienen motivo_reapertura y se puede adjuntar imagen

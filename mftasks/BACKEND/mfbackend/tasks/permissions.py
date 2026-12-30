@@ -156,6 +156,14 @@ class PuedeCerrarTarea(BasePermission):
         return puede_cerrar(obj, request.user)
 
 
+class PuedeCrearReapertura(BasePermission):
+
+    def has_object_permission(self, request, view, obj):
+        from .services.reaperturas import puede_crear_reapertura
+
+        return puede_crear_reapertura(request.user, obj)
+
+
 class EsSolicitanteDeTarea(BasePermission):
 
     def has_object_permission(self, request, view, obj):

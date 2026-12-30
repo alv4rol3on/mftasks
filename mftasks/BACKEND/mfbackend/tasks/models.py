@@ -495,6 +495,55 @@ class ArchivoCierre(models.Model):
         return self.nombre
 
 
+class Reapertura(models.Model):
+    """Vincula una solicitud solucionada con la nueva solicitud creada por reapertura."""
+
+    tarea = models.OneToOneField(
+        Tarea,
+        on_delete=models.CASCADE,
+        related_name="datos_reapertura",
+        help_text="Nueva solicitud de trabajo creada por la reapertura.",
+    )
+    tarea_original = models.ForeignKey(
+        Tarea,
+        on_delete=models.CASCADE,
+        related_name="reaperturas_creadas",
+        help_text="Solicitud solucionada que originó la reapertura.",
+    )
+    motivo_reapertura = models.TextField()
+    imagen_adjunto = models.FileField(
+        upload_to="reaperturas/",
+        null=True,
+        blank=True,
+    )
+    fecha_creacion = models.DateTimeField(auto_now_add=True)
+    creado_por = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reaperturas_solicitadas",
+    )
+
+    class Meta:
+        ordering = ["fecha_creacion", "id"]
+        indexes = [
+            models.Index(
+                fields=["tarea_original", "fecha_creacion"],
+                name="idx_reapertura_original_fecha",
+            ),
+        ]
+        constraints = [
+            CheckConstraint(
+                check=~Q(tarea=models.F("tarea_original")),
+                name="chk_reapertura_no_auto",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Reapertura {self.tarea_original_id} -> {self.tarea_id}"
+
+
 class Subtarea(models.Model):
 
     class Estado(models.TextChoices):
@@ -697,6 +746,7 @@ class TareaLog(models.Model):
         CAMBIO_PRIORIDAD = "CAMBIO_PRIORIDAD", "Cambio de prioridad"
         CAMBIO_NOMBRE_SUBTAREA = "CAMBIO_NOMBRE_SUBTAREA", "Cambio de nombre de subtarea"
         CIERRE = "CIERRE", "Cierre de la solicitud"
+        CREACION_REAPERTURA = "CREACION_REAPERTURA", "Creación de reapertura"
 
     tarea = models.ForeignKey(
         Tarea,

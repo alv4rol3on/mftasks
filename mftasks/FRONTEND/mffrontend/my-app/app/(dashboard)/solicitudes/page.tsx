@@ -2,7 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import TaskTableSolicitudes from "@/components/solicitudes/TaskTableSolicitudes";
+import TaskModal from "@/components/solicitudes/TaskModal";
+import OutlookSolicitudes from "@/app/(dashboard)/tareas/OutlookSolicitudes";
+import FiltrosDesplegables from "@/components/filtros/FiltrosDesplegables";
+import { useCatalogos } from "@/components/CatalogosProvider";
+import tareasStyles from "@/app/(dashboard)/tareas/Tareas.module.css";
 import AdminSolicitudesTable from "@/components/solicitudes/AdminSolicitudesTable";
 import FiltroCampanaSubcampana from "@/components/filtros/FiltroCampanaSubcampana";
 import MultiSelectCheckbox from "@/components/ui/MultiSelectCheckbox";
@@ -29,6 +33,9 @@ export default function SolicitudesPage() {
   const [tareas, setTareas] = useState<Task[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [seleccionId, setSeleccionId] = useState<number | null>(null);
+  const [modalId, setModalId] = useState<number | null>(null);
+  const { prioridadOrdenMap } = useCatalogos();
 
   const user = getUsuarioActual();
   const isAdmin = user?.tipo_usuario === "ADMINISTRADOR";
@@ -39,7 +46,6 @@ export default function SolicitudesPage() {
     : ESTADOS_SOLICITUD_POR_DEFECTO;
   const [filtroEstado, setFiltroEstado] =
     useState<EstadoFiltro[]>(estadoPorDefecto);
-  const [busqueda, setBusqueda] = useState("");
   const [campoFecha, setCampoFecha] = useState<"solicitud" | "entrega">("solicitud");
   const rangoInicial = useMemo(() => rangoFechasPorDefecto(), []);
   const [desde, setDesde] = useState(rangoInicial.desde);
@@ -47,15 +53,8 @@ export default function SolicitudesPage() {
   const [filtroEntidad, setFiltroEntidad] = useState<number | "">("");
   const [filtroCampana, setFiltroCampana] = useState<number | "">("");
   const [filtroSubcampana, setFiltroSubcampana] = useState<number | "">("");
-  const [busquedaDebounced, setBusquedaDebounced] = useState("");
   const [perteneceEquipo, setPerteneceEquipo] = useState<boolean | null>(null);
   const [cargandoEquipo, setCargandoEquipo] = useState(true);
-
-
-  useEffect(() => {
-    const t = setTimeout(() => setBusquedaDebounced(busqueda), 350);
-    return () => clearTimeout(t);
-  }, [busqueda]);
 
   // La protección de acceso la resuelve el guard central (redirige a perfil).
   useEffect(() => {
@@ -133,8 +132,6 @@ export default function SolicitudesPage() {
       }
     }
 
-    const q = busquedaDebounced.trim();
-    if (q) params.set("search", q);
     if (filtroEntidad) params.set("entidad", String(filtroEntidad));
     if (filtroCampana) params.set("campana", String(filtroCampana));
     if (filtroSubcampana) params.set("subcampana", String(filtroSubcampana));
@@ -155,7 +152,6 @@ export default function SolicitudesPage() {
     campoFecha,
     desde,
     hasta,
-    busquedaDebounced,
   ]);
 
   {/*const aprobar = async (tarea: Task) => {
@@ -255,7 +251,6 @@ export default function SolicitudesPage() {
 
   const hayFiltros =
     !estadosIguales(filtroEstado, estadoPorDefecto) ||
-    Boolean(busqueda) ||
     (isAdmin &&
       (campoFecha !== "solicitud" ||
         desde !== rangoInicial.desde ||
@@ -266,7 +261,6 @@ export default function SolicitudesPage() {
 
   const limpiarFiltros = () => {
     setFiltroEstado(estadoPorDefecto);
-    setBusqueda("");
     setCampoFecha("solicitud");
     setFiltroEntidad("");
     setFiltroCampana("");
@@ -276,8 +270,27 @@ export default function SolicitudesPage() {
     setHasta(r.hasta);
   };
 
-  const filtrosUI = (
-    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
+  const ordenarSolicitudes = useCallback(
+    (lista: Task[]) =>
+      [...lista].sort((a, b) => {
+        const pa = prioridadOrdenMap[String(a.prioridad ?? "MEDIA")] ?? 0;
+        const pb = prioridadOrdenMap[String(b.prioridad ?? "MEDIA")] ?? 0;
+        if (pa !== pb) return pb - pa;
+        return (
+          new Date(b.fecha_creacion).getTime() -
+          new Date(a.fecha_creacion).getTime()
+        );
+      }),
+    [prioridadOrdenMap]
+  );
+
+  const selectedModal = useMemo(
+    () => tareas.find((t) => t.id === modalId) ?? null,
+    [tareas, modalId]
+  );
+
+  const filtrosContenido = (
+    <div style={{ display: "grid", gap: 10, minWidth: 0, padding: "0 12px 12px" }}>
       <FiltroCampanaSubcampana
         entidadId={filtroEntidad}
         onEntidadChange={setFiltroEntidad}
@@ -287,6 +300,7 @@ export default function SolicitudesPage() {
           setFiltroCampana(campanaId);
           setFiltroSubcampana(subcampanaId);
         }}
+        selectStyle={{ width: "100%", minWidth: 0 }}
       />
       {isAdmin && (
         <MultiSelectCheckbox
@@ -356,16 +370,10 @@ export default function SolicitudesPage() {
           </label>
         </>
       )}
-      <input
-        value={busqueda}
-        onChange={(e) => setBusqueda(e.target.value)}
-        placeholder="Buscar por ticket, asunto, descripción..."
-        style={{ border: "1px solid var(--color-border)", borderRadius: 8, padding: "8px 12px", fontSize: 13, minWidth: 240, flex: 1 }}
-      />
       {hayFiltros && (
         <button
           onClick={limpiarFiltros}
-          style={{ border: "1px solid var(--color-border)", background: "var(--color-background)", color: "var(--color-text)", borderRadius: 8, padding: "8px 12px", fontSize: 12, cursor: "pointer" }}
+          style={{ border: "1px solid var(--color-border)", background: "var(--color-background)", color: "var(--color-text)", borderRadius: 8, padding: "8px 12px", fontSize: 12, cursor: "pointer", width: "100%" }}
         >
           Limpiar
         </button>
@@ -385,14 +393,14 @@ export default function SolicitudesPage() {
           <h2 className="text-lg font-medium" style={{ margin: 0 }}>Centro de solicitudes</h2>
           <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>{tareas.length} resultado{tareas.length === 1 ? "" : "s"} · Solo lectura</span>
         </div>
-        {filtrosUI}
+        <div style={{ marginBottom: 12 }}>{filtrosContenido}</div>
         <AdminSolicitudesTable tareas={tareas} onReload={cargar} />
       </div>
     );
   }
 
   return (
-    <div className="solicitudes-page">
+    <div className={`solicitudes-page ${tareasStyles.outlookPage}`}>
       <div
         style={{
           display: "flex",
@@ -407,8 +415,6 @@ export default function SolicitudesPage() {
 
         <RefreshButton onClick={cargar} loading={cargando} variant="solid" />
       </div>
-
-      {filtrosUI}
 
       {!isAdmin && tareas.length === 0 && !perteneceEquipo ? (
         <div
@@ -431,14 +437,36 @@ export default function SolicitudesPage() {
           </p>
         </div>
       ) : (
-        <TaskTableSolicitudes
-          tareas={tareas}
-          onAprobar={aprobar}
-          onRechazar={rechazar}
-          onAprobarReapertura={aprobarReapertura}
-          onRechazarReapertura={rechazarReapertura}
-          onReload={cargar}
-        />
+        <>
+          <OutlookSolicitudes
+            tareas={tareas}
+            titulo="Solicitudes recibidas"
+            cargando={cargando}
+            error={error}
+            onReintentar={() => void cargar()}
+            seleccionId={seleccionId}
+            onSeleccionChange={setSeleccionId}
+            onActualizar={() => cargar()}
+            onAbrirCompleta={(t) => setModalId(t.id)}
+            textoAbrir="Revisar solicitud"
+            ordenar={ordenarSolicitudes}
+            filtros={
+              <FiltrosDesplegables hayFiltros={hayFiltros}>
+                {filtrosContenido}
+              </FiltrosDesplegables>
+            }
+            mensajeVacio="Por el momento no hay solicitudes pendientes para su revisión"
+          />
+          <TaskModal
+            tarea={selectedModal}
+            onClose={() => setModalId(null)}
+            onAprobar={aprobar}
+            onRechazar={rechazar}
+            onAprobarReapertura={aprobarReapertura}
+            onRechazarReapertura={rechazarReapertura}
+            onReload={cargar}
+          />
+        </>
       )}
     </div>
   );

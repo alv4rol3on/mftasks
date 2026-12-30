@@ -31,7 +31,11 @@ _FIRMAS = {
     "png": (b"\x89PNG\r\n\x1a\n",),
     "jpg": (b"\xff\xd8\xff",),
     "jpeg": (b"\xff\xd8\xff",),
+    "gif": (b"GIF87a", b"GIF89a"),
+    "webp": (b"RIFF",),
 }
+
+EXTENSIONES_IMAGEN_REAPERTURA = {"png", "jpg", "jpeg", "gif", "webp"}
 
 
 def _extension(nombre: str) -> str:
@@ -137,6 +141,43 @@ def validar_archivos(archivos) -> None:
             "archivo": (
                 f"Los archivos adjuntos no pueden superar los {max_mb} MB en total."
             )
+        })
+
+
+def validar_imagen_reapertura(imagen) -> None:
+    """Valida extensión, content-type, firma real y tamaño de la imagen adjunta."""
+    if imagen is None:
+        return
+
+    max_mb = obtener_max_adjunto_mb()
+    max_bytes = max_mb * 1024 * 1024
+
+    if getattr(imagen, "size", 0) > max_bytes:
+        raise ValidationError({
+            "imagen_adjunto": (
+                f"La imagen supera el límite de {max_mb} MB."
+            )
+        })
+
+    extension = _extension(imagen.name)
+
+    if extension not in EXTENSIONES_IMAGEN_REAPERTURA:
+        raise ValidationError({
+            "imagen_adjunto": (
+                "El formato de la imagen no está permitido. "
+                "Usa png, jpg, jpeg, gif o webp."
+            )
+        })
+
+    content_type = (getattr(imagen, "content_type", "") or "").lower()
+    if content_type and not content_type.startswith("image/"):
+        raise ValidationError({
+            "imagen_adjunto": "El archivo enviado no es una imagen."
+        })
+
+    if not _firma_valida(extension, _cabecera(imagen)):
+        raise ValidationError({
+            "imagen_adjunto": "El archivo no parece ser una imagen válida."
         })
 
 

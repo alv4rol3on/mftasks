@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTareaDetalle } from "@/app/(dashboard)/tareas/hooks/useTareaDetalle";
 import { useTareaAcciones } from "@/app/(dashboard)/tareas/hooks/useTareaAcciones";
@@ -20,11 +20,13 @@ import SubtaskBoard from "@/components/tareas/SubtaskBoard";
 import AssignmentPanel from "@/components/tareas/AssignmentPanel";
 import DependencyPanel from "@/components/tareas/DependencyPanel";
 import SubtaskActionDialog from "@/components/tareas/SubtaskActionDialog";
-import type { Subtarea } from "@/lib/types";
+import ReaperturasPanel from "@/components/tareas/ReaperturasPanel";
+import { fetchReaperturas } from "@/lib/services/tareasService";
+import type { Reapertura, Subtarea } from "@/lib/types";
 import styles from "./TareaDetalle.module.css";
 import DescripcionPanel from "./DescripcionPanel";
 
-type TabKey = "descripcion" | "tablero" | "asignaciones" | "dependencias" | "informacion" | "cierre" | "historial";
+type TabKey = "descripcion" | "tablero" | "asignaciones" | "dependencias" | "informacion" | "cierre" | "reaperturas" | "historial";
 type AccionPendiente = { tipo: "pausa" | "solucionar" | "reanudar"; subtarea: Subtarea } | null;
 
 const formatter = new Intl.DateTimeFormat("es-PE", {
@@ -72,21 +74,13 @@ export default function TareaDetalle({
   const todasSubtareasFinalizadas =
     subtareasActivas.length > 0 &&
     subtareasActivas.every((s) => s.estado === "SOLUCIONADO");
-  const idsContador = useMemo(
-    () =>
-      tareaIdContador != null &&
-        estadoTarea === "EN_DESARROLLO" &&
-        activoTarea !== false &&
-        !todasSubtareasFinalizadas
-        ? [tareaIdContador]
-        : [],
-    [
-      tareaIdContador,
-      estadoTarea,
-      activoTarea,
-      todasSubtareasFinalizadas,
-    ]
-  );
+  const idsContador =
+    tareaIdContador != null &&
+    estadoTarea === "EN_DESARROLLO" &&
+    activoTarea !== false &&
+    !todasSubtareasFinalizadas
+      ? [tareaIdContador]
+      : [];
   const { showToast } = useToast();
   const router = useRouter();
 
@@ -103,6 +97,24 @@ export default function TareaDetalle({
     ticket: string | null;
     asunto: string;
   } | null>(null);
+  const [reaperturas, setReaperturas] = useState<Reapertura[]>([]);
+
+  useEffect(() => {
+    if (tareaId == null) return;
+
+    let cancelado = false;
+    fetchReaperturas(tareaId)
+      .then((data) => {
+        if (!cancelado) setReaperturas(data);
+      })
+      .catch(() => {
+        if (!cancelado) setReaperturas([]);
+      });
+
+    return () => {
+      cancelado = true;
+    };
+  }, [tareaId, refreshKey]);
   const usuario = getUsuarioActual();
   const esAdmin = usuario?.tipo_usuario === "ADMINISTRADOR";
 
@@ -290,6 +302,9 @@ export default function TareaDetalle({
     { key: "informacion", label: "Archivos Adicionales" },
     ...(tarea.puede_cerrar || tarea.cierre_disponible || tarea.tiene_cierres
       ? [{ key: "cierre" as TabKey, label: "Cierre" }]
+      : []),
+    ...(reaperturas.length > 0
+      ? [{ key: "reaperturas" as TabKey, label: "Reaperturas" }]
       : []),
     { key: "historial", label: "Historial" },
   ];
@@ -548,6 +563,12 @@ export default function TareaDetalle({
                     });
                   }}
                 />
+              </div>
+            )}
+
+            {tabActual === "reaperturas" && (
+              <div id="detalle-panel-reaperturas" role="tabpanel" aria-labelledby="detalle-tab-reaperturas" className={styles.tabPanel}>
+                <ReaperturasPanel reaperturas={reaperturas} />
               </div>
             )}
           </section>

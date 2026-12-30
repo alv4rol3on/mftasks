@@ -36,11 +36,27 @@ export interface ContadorResponse {
   servidor_ahora: string;
 }
 
-type Snapshot = { raw: ContadorResponse; serverAhora: Date };
+type Snapshot = {
+  raw: ContadorResponse;
+  serverAhora: Date;
+  recibidoEnCliente: number;
+};
 
 const ContadoresContext = createContext<Map<number, ContadorResponse | null> | null>(null);
 const POLL_MS = 30000;
 const VIS_DEBOUNCE_MS = 5000;
+
+function esRecargaDePagina(): boolean {
+  if (typeof performance === "undefined") return false;
+  try {
+    const nav = performance.getEntriesByType("navigation")[0] as
+      | PerformanceNavigationTiming
+      | undefined;
+    return nav?.type === "reload";
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Interpola el restante usando solo segundos laborales entre el snapshot y ahora.
@@ -59,7 +75,18 @@ function interpolate(
     raw.tiempo_tomado_segundos !== null
   )
     return raw;
-  const elapsed = segundosLaboralesEntre(snapshot.serverAhora, now, horario);
+  const transcurridoCliente = Math.max(
+    0,
+    now.getTime() - snapshot.recibidoEnCliente
+  );
+  const ahoraServidor = new Date(
+    snapshot.serverAhora.getTime() + transcurridoCliente
+  );
+  const elapsed = segundosLaboralesEntre(
+    snapshot.serverAhora,
+    ahoraServidor,
+    horario
+  );
   // Firmado: positivo = restante, negativo = excedido (continúa más allá de 0).
   const base = raw.con_retraso ? -(raw.segundos_retraso ?? 0) : raw.segundos_restantes;
   const signed = base - elapsed;
@@ -74,12 +101,31 @@ function interpolate(
 
 function hidratar(clave: string): Map<number, Snapshot | null> {
   if (typeof window === "undefined") return new Map();
+  if (esRecargaDePagina()) return new Map();
   try {
     const raw = sessionStorage.getItem(clave);
     if (!raw) return new Map();
-    const parsed: { id: number; raw: ContadorResponse; serverAhora: string }[] = JSON.parse(raw);
+    const parsed: {
+      id: number;
+      raw: ContadorResponse;
+      serverAhora: string;
+      recibidoEnCliente?: number;
+    }[] = JSON.parse(raw);
     const m = new Map<number, Snapshot | null>();
-    for (const p of parsed) m.set(p.id, { raw: p.raw, serverAhora: new Date(p.serverAhora) });
+    const ahora = Date.now();
+    for (const p of parsed) {
+      const recibido = p.recibidoEnCliente;
+      if (
+        typeof recibido !== "number" ||
+        !Number.isFinite(recibido) ||
+        ahora - recibido > POLL_MS * 2
+      ) {
+        continue;
+      }
+      const serverAhora = new Date(p.serverAhora);
+      if (Number.isNaN(serverAhora.getTime())) continue;
+      m.set(p.id, { raw: p.raw, serverAhora, recibidoEnCliente: recibido });
+    }
     return m;
   } catch {
     return new Map();
@@ -92,7 +138,12 @@ function persistir(clave: string, snapMap: Map<number, Snapshot | null>) {
       .filter(([, v]) => v !== null)
       .map(([id, v]) => {
         const snap = v as Snapshot;
-        return { id, raw: snap.raw, serverAhora: snap.serverAhora.toISOString() };
+        return {
+          id,
+          raw: snap.raw,
+          serverAhora: snap.serverAhora.toISOString(),
+          recibidoEnCliente: snap.recibidoEnCliente,
+        };
       });
     sessionStorage.setItem(clave, JSON.stringify(arr));
   } catch {
@@ -204,12 +255,13 @@ export function ContadoresProvider({
         // desaparezca/reinicie por un fallo de red.
         if (data === null) continue;
 
+        const recibidoEnCliente = Date.now();
         const serverAhora = data.servidor_ahora
           ? new Date(data.servidor_ahora)
-          : new Date();
+          : new Date(recibidoEnCliente);
         if (Number.isNaN(serverAhora.getTime())) continue;
 
-        next.set(id, { raw: data, serverAhora });
+        next.set(id, { raw: data, serverAhora, recibidoEnCliente });
       }
       for (const k of Array.from(next.keys())) {
         if (!idsRef.current.includes(k)) next.delete(k);

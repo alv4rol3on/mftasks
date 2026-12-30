@@ -43,6 +43,7 @@ const ETIQUETAS_EVENTO: Record<string, string> = {
     CAMBIO_NOMBRE_SUBTAREA: "Cambio de nombre de subtarea",
     SOLICITUD_REAPERTURA: "Solicitud de reapertura",
     REAPERTURA_RECHAZADA: "Reapertura rechazada",
+    CREACION_REAPERTURA: "Creación de reapertura",
 };
 
 type Props = {

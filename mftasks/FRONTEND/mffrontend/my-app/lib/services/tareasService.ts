@@ -1,5 +1,5 @@
 import { apiFetch } from "@/lib/api";
-import { CierreTarea, SolicitudOtorgamiento, Task } from "@/lib/types";
+import { CierreTarea, Reapertura, SolicitudOtorgamiento, Task } from "@/lib/types";
 
 interface IniciarPayload {
   fecha_inicio: string;
@@ -281,6 +281,27 @@ export async function crearCierre(
   );
 
   return apiFetch<CierreResponse>(`/api/tasks/tasks/${tareaId}/cierre/`, {
+    method: "POST",
+    body: formData,
+  });
+}
+
+export async function fetchReaperturas(tareaId: number): Promise<Reapertura[]> {
+  return apiFetch<Reapertura[]>(`/api/tasks/tasks/${tareaId}/reaperturas/`);
+}
+
+export async function crearReapertura(
+  tareaId: number,
+  motivo: string,
+  imagen?: File | null
+): Promise<Reapertura> {
+  const formData = new FormData();
+  formData.append("motivo_reapertura", motivo.trim());
+  if (imagen) {
+    formData.append("imagen_adjunto", imagen, imagen.name);
+  }
+
+  return apiFetch<Reapertura>(`/api/tasks/tasks/${tareaId}/reaperturas/`, {
     method: "POST",
     body: formData,
   });

@@ -45,6 +45,7 @@ from .models import (
     ArchivoCierre,
     ArchivoTarea,
     CierreTarea,
+    Reapertura,
     Subtarea,
     Tarea,
     TareaLog,
@@ -66,6 +67,7 @@ from .permissions import (
     es_aprobador_de_tarea,
     puede_resolver_reapertura,
     hay_aprobadores_con_permiso,
+    puede_observar_tarea,
     tiene_permiso_subcampana,
 )
 
@@ -75,6 +77,8 @@ from .serializers import (
     SubtareaSerializer,
     TaskSerializer,
     CierreTareaSerializer,
+    CrearReaperturaSerializer,
+    ReaperturaSerializer,
     TipoDiaSerializer,
     CalendarioDiaSerializer,
     FeriadoSerializer,
@@ -112,6 +116,11 @@ from .services.reabrir_subtarea import (
 from .services.aprobaciones import (
     aprobacion_vencida,
     rechazar_solicitud_vencida,
+)
+from .services.reaperturas import (
+    ReaperturaInvalida,
+    crear_reapertura,
+    listar_reaperturas,
 )
 from .services.otorgamientos import (
     OtorgamientoInvalido,
@@ -374,6 +383,7 @@ class TaskViewSet(viewsets.ModelViewSet):
                 "solicitante",
                 "aprobaciones",
                 "cierres",
+                "reaperturas_creadas",
             )
             .order_by("-fecha_creacion")
         )
@@ -2202,6 +2212,98 @@ class TaskViewSet(viewsets.ModelViewSet):
 
     @action(
         detail=True,
+        methods=["get", "post"],
+        permission_classes=[IsAuthenticatedActivo],
+        url_path="reaperturas",
+    )
+    def reaperturas(self, request, pk=None):
+        tarea = self.get_object()
+
+        if request.method == "GET":
+            reaperturas = listar_reaperturas(tarea)
+            return Response(
+                ReaperturaSerializer(
+                    reaperturas,
+                    many=True,
+                    context={"request": request},
+                ).data
+            )
+
+        serializer = CrearReaperturaSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            reapertura = crear_reapertura(
+                tarea,
+                request.user,
+                serializer.validated_data.get("motivo_reapertura"),
+                imagen=serializer.validated_data.get("imagen_adjunto"),
+            )
+        except ReaperturaInvalida as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(
+            ReaperturaSerializer(
+                reapertura,
+                context={"request": request},
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(
+        detail=True,
+        methods=["get"],
+        permission_classes=[IsAuthenticatedActivo],
+        url_path=r"reaperturas/(?P<reapertura_id>[^/.]+)/imagen",
+    )
+    def imagen_reapertura(self, request, pk=None, reapertura_id=None):
+        tarea = get_object_or_404(Tarea, pk=pk)
+        reapertura = get_object_or_404(
+            Reapertura.objects.select_related("tarea"),
+            id=reapertura_id,
+            tarea_original=tarea,
+        )
+
+        if not (
+            puede_observar_tarea(request.user, tarea)
+            or puede_observar_tarea(request.user, reapertura.tarea)
+        ):
+            return Response(
+                {"detail": "No tienes permiso para ver esta imagen."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if not reapertura.imagen_adjunto:
+            return Response(
+                {"detail": "La reapertura no tiene imagen adjunta."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        try:
+            manejador = reapertura.imagen_adjunto.open("rb")
+        except (FileNotFoundError, OSError):
+            return Response(
+                {"detail": "La imagen no está disponible."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        nombre = nombre_seguro(
+            os.path.basename(reapertura.imagen_adjunto.name),
+            defecto="imagen",
+        )
+        respuesta = FileResponse(
+            manejador,
+            as_attachment=False,
+            filename=nombre,
+        )
+        respuesta["X-Content-Type-Options"] = "nosniff"
+        return respuesta
+
+    @action(
+        detail=True,
         methods=["post"],
         permission_classes=[IsAuthenticatedActivo],
         url_path="aprobar-reapertura",
@@ -2625,6 +2727,21 @@ class TaskViewSet(viewsets.ModelViewSet):
             tarea.standby_por = None
 
         tarea.save()
+
+        if (
+            estado_tarea_anterior == Tarea.Estado.STAND_BY
+            and tarea.estado == Tarea.Estado.EN_DESARROLLO
+        ):
+            registrar_log(
+                tarea=tarea,
+                usuario=request.user,
+                tipo_evento=TareaLog.TipoEvento.STANDBY_FIN,
+                estado_anterior=estado_tarea_anterior,
+                estado_nuevo=tarea.estado,
+                detalle=(
+                    "Tarea reanudada al completar la última subtarea en pausa."
+                ),
+            )
 
         _notificar_reanudacion(tarea, estado_tarea_anterior)
 
@@ -3175,6 +3292,7 @@ class TaskViewSet(viewsets.ModelViewSet):
             )
         _recalcular_progreso_tarea(tarea)
         # si tarea estaba finalizada y ahora hay activa no solucionada, reabrir
+        estado_tarea_anterior_reactivar = tarea.estado
         if tarea.estado in Tarea.ESTADOS_FINALIZADOS:
             tarea.estado = Tarea.Estado.EN_DESARROLLO
             tarea.fecha_solucion = None
@@ -3190,6 +3308,17 @@ class TaskViewSet(viewsets.ModelViewSet):
                     "fecha_limite_confirmacion",
                     "fecha_confirmacion_cliente",
                 ]
+            )
+            registrar_log(
+                tarea=tarea,
+                usuario=request.user,
+                tipo_evento=TareaLog.TipoEvento.CAMBIO_ESTADO,
+                estado_anterior=estado_tarea_anterior_reactivar,
+                estado_nuevo=tarea.estado,
+                detalle=(
+                    "La solicitud volvió a En desarrollo al reactivar la "
+                    f"subtarea {subtarea.codigo or subtarea.id}."
+                ),
             )
         else:
             tarea.save(update_fields=["progreso"])

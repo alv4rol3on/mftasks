@@ -27,7 +27,16 @@ interface ContadorResponseFallback {
   servidor_ahora: string;
 }
 
-type Snap = { raw: ContadorResponseFallback; serverAhora: Date };
+type Snap = {
+  raw: ContadorResponseFallback;
+  serverAhora: Date;
+  recibidoEnCliente: number;
+};
+
+function ahoraServidorEstimado(snap: Snap): Date {
+  const transcurrido = Math.max(0, Date.now() - snap.recibidoEnCliente);
+  return new Date(snap.serverAhora.getTime() + transcurrido);
+}
 
 const COLOR_RETRASO = "var(--color-danger)";
 
@@ -81,14 +90,21 @@ export default function TaskCountdown({
       try {
         const data = await apiFetch<ContadorResponseFallback>(`/api/tasks/tasks/${tareaId}/contador/`);
         if (cancelado) return;
-        const snap: Snap = { raw: data, serverAhora: data.servidor_ahora ? new Date(data.servidor_ahora) : new Date() };
+        const recibidoEnCliente = Date.now();
+        const snap: Snap = {
+          raw: data,
+          serverAhora: data.servidor_ahora
+            ? new Date(data.servidor_ahora)
+            : new Date(recibidoEnCliente),
+          recibidoEnCliente,
+        };
         setSnapshot(snap);
         if (!snap.raw.activo || snap.raw.pausado || snap.raw.finalizado || snap.raw.tiempo_tomado_segundos !== null) {
           setDisplaySec(baseFirmada(snap.raw));
         } else {
           const elapsed = segundosLaboralesEntre(
             snap.serverAhora,
-            new Date(),
+            ahoraServidorEstimado(snap),
             horario
           );
           setDisplaySec(baseFirmada(snap.raw) - elapsed);
@@ -106,7 +122,7 @@ export default function TaskCountdown({
       if (!snap.raw.activo || snap.raw.pausado || snap.raw.finalizado || snap.raw.tiempo_tomado_segundos !== null) return;
       const elapsed = segundosLaboralesEntre(
         snap.serverAhora,
-        new Date(),
+        ahoraServidorEstimado(snap),
         horario
       );
       setDisplaySec(baseFirmada(snap.raw) - elapsed);

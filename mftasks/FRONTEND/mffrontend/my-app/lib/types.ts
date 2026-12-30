@@ -108,6 +108,21 @@ export interface CierreTarea {
     archivos: ArchivoCierre[];
 }
 
+export interface Reapertura {
+    id: number;
+    tarea: number;
+    tarea_ticket: string | null;
+    tarea_asunto: string;
+    tarea_estado: string;
+    tarea_estado_nombre?: string | null;
+    tarea_original: number;
+    motivo_reapertura: string;
+    imagen_url: string | null;
+    fecha_creacion: string;
+    creado_por: number | null;
+    creado_por_nombre: string | null;
+}
+
 export interface AprobacionTarea {
     id: number;
     nivel: string;
@@ -146,6 +161,7 @@ export interface Task {
     cliente_nombre: string;
     entidad?: number | null;
     entidad_nombre?: string | null;
+    campana?: number | null;
     equipo: number;
     equipo_nombre: string;
     subcampana?: number | null;
@@ -167,6 +183,9 @@ export interface Task {
     puede_agregar_informacion?: boolean;
     puede_confirmar_solucion?: boolean;
     puede_reabrir?: boolean;
+    puede_crear_reapertura?: boolean;
+    puede_volver_solicitar?: boolean;
+    reaperturas_restantes?: number;
     puedo_resolver_reapertura?: boolean;
     puede_cerrar?: boolean;
     cierre_disponible?: boolean;
