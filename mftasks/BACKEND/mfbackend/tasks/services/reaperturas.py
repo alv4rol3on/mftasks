@@ -55,9 +55,7 @@ def _puede_por_permisos(usuario, tarea) -> bool:
 
 
 def puede_crear_reapertura(usuario, tarea) -> bool:
-    if not _puede_por_permisos(usuario, tarea):
-        return False
-    return reaperturas_restantes(tarea) > 0
+    return _puede_por_permisos(usuario, tarea)
 
 
 def _validar_contexto_heredado(tarea_original):
@@ -212,10 +210,7 @@ def crear_reapertura(tarea_original, usuario, motivo, imagen=None):
         raise ReaperturaInvalida(
             "Solo el solicitante original puede crear una reapertura de esta solicitud."
         )
-    if reaperturas_restantes(tarea_original) <= 0:
-        raise ReaperturaInvalida(
-            "Se alcanzó el límite de reaperturas permitidas para esta solicitud."
-        )
+
 
     validar_imagen_reapertura(imagen)
 
@@ -233,10 +228,6 @@ def crear_reapertura(tarea_original, usuario, motivo, imagen=None):
         if not _puede_por_permisos(usuario, original):
             raise ReaperturaInvalida(
                 "Solo el solicitante original puede crear una reapertura de esta solicitud."
-            )
-        if reaperturas_restantes(original) <= 0:
-            raise ReaperturaInvalida(
-                "Se alcanzó el límite de reaperturas permitidas para esta solicitud."
             )
 
         _validar_contexto_heredado(original)

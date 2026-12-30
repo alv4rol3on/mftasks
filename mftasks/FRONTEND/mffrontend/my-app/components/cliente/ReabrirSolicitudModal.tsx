@@ -102,9 +102,7 @@ export default function ReabrirSolicitudModal({
         pendiente de aprobación del equipo. Si se aprueba, se reabrirá con el
         plazo y las subtareas que defina el equipo.
       </p>
-      <p style={{ margin: "8px 0 12px", fontSize: 12, color: "var(--color-text-secondary)" }}>
-        Reaperturas restantes: <strong>{restantes}</strong> de {maxReaperturas}.
-      </p>
+
 
       <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         <span style={{ fontSize: 13, fontWeight: 600 }}>

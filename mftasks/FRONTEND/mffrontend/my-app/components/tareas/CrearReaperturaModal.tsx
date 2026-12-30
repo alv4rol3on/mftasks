@@ -116,17 +116,7 @@ export default function CrearReaperturaModal({
         <strong>{tarea.ticket ?? `#${tarea.id}`}</strong>. La solicitud
         original conservará su estado y su historial.
       </p>
-      {typeof tarea.reaperturas_restantes === "number" && (
-        <p
-          style={{
-            margin: "8px 0 12px",
-            fontSize: 12,
-            color: "var(--color-text-secondary)",
-          }}
-        >
-          Reaperturas restantes: <strong>{tarea.reaperturas_restantes}</strong>
-        </p>
-      )}
+
 
       <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         <span style={{ fontSize: 13, fontWeight: 600 }}>
